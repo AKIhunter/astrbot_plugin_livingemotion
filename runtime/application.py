@@ -72,24 +72,6 @@ _INTEREST_NOUN = re.compile(
     r"我(?:最近|最近在|现在|现在在|一直|一直在)?(?:在|正在)?"
     r"(?:玩|学|搞|做|写|研究|追|练|用)([^\s，。！？,.!?、]{2,12})")
 # 这些词不能当兴趣：它们只是句式壳子。
-# 画像会显示在关系页上，可能被截图分享：涉私密的品类一律不进画像。
-_PROFILE_BLOCKED = ("色情", "成人向", "色图", "黄图", "裸", "约炮", "开房",
-                    "nsfw", "porn", "r18", "性爱", "约p")
-
-
-def _profile_safe(items):
-    """滤掉不适合展示在面板上的品类；其余原样保留。"""
-    kept = []
-    for item in items or ():
-        text = str(item).strip()
-        if text and not any(word in text.lower() for word in _PROFILE_BLOCKED):
-            kept.append(text)
-    return kept
-
-
-_INTEREST_STOP = frozenset({"什么", "这个", "那个", "一下", "东西", "什么软件", "啥"})
-
-
 def _rule_profile_hints(lines):
     """不依赖模型的兜底提取：同一说法出现两次以上才算兴趣。
 
@@ -1150,9 +1132,10 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         if not hints or not (hints.get("interests") or hints.get("tags")):
             hints = _rule_profile_hints(lines)
         await self._apply_profile_hints(context, hints)
-        # 有产出就正常节流；空手而归就 30 分钟后再看。
+        # 有产出就正常节流；空手而归 5 分钟后再试。
+        # 模型偶尔会返回空正文（role 不是 assistant），多试几次比一直等更实际。
         wrote = bool((hints or {}).get("interests") or (hints or {}).get("tags"))
-        await self._mark_profile_written(context, retry_in=0 if wrote else 1800)
+        await self._mark_profile_written(context, retry_in=0 if wrote else 300)
 
     @staticmethod
     def _profile_target(context):
@@ -1245,8 +1228,10 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 logger.warning("[LE-profile] 置信度不足 丢弃 confidence=%s",
                                hints.get("confidence"))
                 return
-            interests = _profile_safe(hints.get("interests"))
-            tags = _profile_safe(hints.get("tags"))
+            interests = [str(item).strip() for item in (hints.get("interests") or ())
+                         if str(item).strip()][:6]
+            tags = [str(item).strip() for item in (hints.get("tags") or ())
+                    if str(item).strip()][:4]
             if not interests and not tags:
                 return
             from ..storage.console_data import write_profile
