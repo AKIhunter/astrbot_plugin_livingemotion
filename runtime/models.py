@@ -10,6 +10,8 @@ from datetime import datetime
 from contextvars import ContextVar
 from zoneinfo import ZoneInfo
 
+from astrbot.api import logger
+
 from ..adapters.weather import OpenMeteoWeather
 from ..contracts import prompt_json, stable_key
 from ..services.experience import LENIENT_SAVE, SEALED_DAY, ExperiencePolicy, ExperienceService
@@ -203,6 +205,120 @@ def _provider_binding(provider):
     return OpenAIBinding(provider)
 
 
+def _degradable(error):
+    """只有「模型本身不可用」才值得换：配置或预算类错误换了也一样。"""
+    if isinstance(error, ModelPreflightFailed):
+        return True
+    if isinstance(error, ModelUnavailable):
+        return str(error) not in (
+            "invalid_output_budget", "model_purpose_invalid", "model_request_invalid",
+            "model_token_limit", "context_changed", "context_or_provider_changed",
+        )
+    return True
+
+
+class ModelDegrade:
+    """「默认模型异常 → 备用模型」的 30 分钟降级锁。
+
+    锁落在 runtime_meta 而不是内存：重启一次不该让坏模型马上再撞一轮。
+    """
+
+    KEY = "livingemotion.model.degrade.v1"
+    SECONDS = 1800
+
+    def __init__(self, store, clock):
+        self.store = store
+        self.clock = clock
+
+    async def _read(self):
+        def read(db):
+            row = db.execute("SELECT value FROM runtime_meta WHERE key=?",
+                             (self.KEY,)).fetchone()
+            try:
+                return json.loads(row[0]) if row else {}
+            except (TypeError, ValueError):
+                return {}
+        try:
+            value = await self.store._run(read)
+        except Exception:
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    async def active(self):
+        """仍在降级期内时返回备用 provider id，否则空串。"""
+        value = await self._read()
+        pid = str(value.get("fallback") or "")
+        try:
+            until = float(value.get("until") or 0)
+        except (TypeError, ValueError):
+            return ""
+        return pid if pid and self.clock() < until else ""
+
+    async def mark(self, primary, fallback):
+        value = {"primary": str(primary), "fallback": str(fallback),
+                 "until": self.clock() + self.SECONDS}
+
+        def write(db):
+            db.execute("INSERT INTO runtime_meta(key,value) VALUES(?,?) "
+                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (self.KEY, json.dumps(value)))
+        try:
+            await self.store._run(write)
+        except Exception:
+            pass
+
+
+class FallbackBinding:
+    """一组按顺序尝试的候选模型，前面的挂了自动换后面，并锁 30 分钟。
+
+    fingerprint 取全部候选：降级不改变它，否则 purpose_model 会在生成后
+    误判「provider 变了」，把已经拿到的结果丢掉。
+    """
+
+    def __init__(self, picks, degrade):
+        self.picks = list(picks)
+        self.degrade = degrade
+        self.fingerprint = stable_key(
+            *[binding.fingerprint for _, binding in self.picks])
+        # 面板与审计要报模型名：报主模型，降级细节看日志与 states。
+        self.provider = getattr(self.picks[0][1], "provider", None)
+
+    def _ordered(self, active):
+        front = [pick for pick in self.picks if pick[0] == active]
+        return front + [pick for pick in self.picks if pick[0] != active]
+
+    def count(self, system, data):
+        return self.picks[0][1].count(system, data)
+
+    async def preflight(self):
+        active = await self.degrade.active()
+        for _, binding in self._ordered(active):
+            try:
+                return await binding.preflight()
+            except ModelPreflightFailed:
+                continue
+        raise ModelPreflightFailed("model_preflight_unavailable")
+
+    async def generate(self, system, data, output_tokens, timeout):
+        ordered = self._ordered(await self.degrade.active())
+        last = None
+        for index, (_, binding) in enumerate(ordered):
+            try:
+                return await binding.generate(system, data, output_tokens, timeout)
+            except Exception as exc:  # noqa: BLE001 - 换一个上游再试正是本类职责
+                if not _degradable(exc):
+                    raise
+                last = exc
+                if index + 1 >= len(ordered):
+                    raise
+                # 换到手就锁 30 分钟：这段时间内不再先撞一次坏模型。
+                await self.degrade.mark(self.picks[0][0], ordered[index + 1][0])
+                logger.warning("[LE-model] %s 不可用(%s:%s)，改用 %s 并锁 %d 分钟",
+                               self.picks[0][0], type(exc).__name__, exc,
+                               ordered[index + 1][0], self.degrade.SECONDS // 60)
+        raise last or ModelUnavailable("model_unavailable")
+
+
 class Generation:
     async def model_binding(self, context, purpose="", delivery=False):
         # delivery=True：承诺兑现没有实时事件，严格版校验会在选模型这一步
@@ -220,19 +336,49 @@ class Generation:
                       if c.route and c.persona_id == self.config.persona_id), None)
         return await self._select_model_binding(purpose, route)
 
+    async def _host_model_chain(self, route):
+        """快速开始页的「默认生成模型」与「备用生成模型」。
+
+        只读宿主为这个会话解析出来的 agent_runner 配置，不越界去碰别的插件，
+        也不替用户猜别的 provider。
+        """
+        reader = getattr(self.host, "get_config", None)
+        if reader is None:
+            return "", []
+        try:
+            # 没有会话路由时读全局那份（手动写日记/梦境在重启后就是这种情形），
+            # 仍然是宿主的默认生成模型，不另找来源。
+            conf = reader(route) if route else reader()
+            if inspect.isawaitable(conf):
+                conf = await conf
+            runner = (conf or {}).get("agent_runner") or {}
+            model = (runner.get("config") or {}).get("model") or {}
+            primary = str(model.get("provider_id") or "")
+            fallbacks = [str(pid) for pid in (model.get("fallback_provider_ids") or [])
+                         if str(pid)]
+        except Exception:  # noqa: BLE001 - 宿主结构不明时当作没配，退回旧发现方式。
+            return "", []
+        return primary, fallbacks
+
     async def _select_model_binding(self, purpose, route=None):
         selected = getattr(self.config, purpose + "_provider_id", "") if purpose in (
             "diary", "dream", "catchup", "closing", "behavior", "emotion",
         ) else ""
         candidates = [selected, self.config.provider_id]
         if not any(candidates) and route:
-            try:
-                candidates.append(await self.host.get_current_chat_provider_id(route))
-            except Exception:  # noqa: BLE001 - optional native provider discovery.
-                pass
+            # 页面没选具体模型：跟随快速开始的默认生成模型，再退它的备用生成模型。
+            primary, fallbacks = await self._host_model_chain(route)
+            candidates.append(primary)
+            candidates.extend(fallbacks)
+            if not primary:
+                try:
+                    candidates.append(await self.host.get_current_chat_provider_id(route))
+                except Exception:  # noqa: BLE001 - optional native provider discovery.
+                    pass
         if self.config.fallback_provider_id:
             candidates.append(self.config.fallback_provider_id)
         failure = "model_unavailable"
+        picks = []
         for pid in dict.fromkeys(candidates):
             if not pid:
                 continue
@@ -241,14 +387,19 @@ class Generation:
                 # Host managers and existing asynchronous fixtures both occur.
                 if inspect.isawaitable(provider):
                     provider = await provider
-                return _provider_binding(provider)
+                picks.append((pid, _provider_binding(provider)))
             except ModelUnavailable as exc:
                 failure = (str(exc) if str(exc) in (
                     "provider_budget_contract_unsupported", "model_unavailable")
                     else "model_unavailable")
             except (ValueError, AttributeError, ImportError, TypeError):
                 continue
-        raise ModelUnavailable(failure)
+        if not picks:
+            raise ModelUnavailable(failure)
+        if len(picks) == 1:
+            return picks[0][1]
+        # 有多个候选才装兜底：主模型异常自动换备用，并把降级锁 30 分钟。
+        return FallbackBinding(picks, ModelDegrade(self.store, self.store.clock))
 
     async def model_preflight(self, context, purpose=""):
         """Validate selection without generating text or exposing provider secrets."""
