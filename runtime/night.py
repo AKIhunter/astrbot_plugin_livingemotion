@@ -874,6 +874,17 @@ class NightRuntime:
             if closing is not None and self.effective_mode(context) == "active":
                 await closing(context)
             night = await self.advance_scope(context)
+            # 画像整理与睡眠无关：到点就在后台跑一次，不阻塞主调度循环。
+            # 消息进归档后一直攒着，这里只负责"定期把攒的东西读一遍"。
+            try:
+                enabled = getattr(self.config, "profile_autofill_enabled", True)
+                due = await self._profile_due(context) if enabled else False
+                if enabled and due and len(self._actions) < self.config.queue_size:
+                    task = asyncio.create_task(self.maybe_refresh_profile(context))
+                    self._actions.add(task)
+                    task.add_done_callback(self._actions.discard)
+            except Exception as exc:
+                logger.warning("[LE-profile] tick 判断失败 exc=%s", type(exc).__name__)
             if night is not None and night.phase == NightPhase.WAKING:
                 # 自然醒且这一夜确有未读时才主动爬楼，不等群里有人说话。
                 try:

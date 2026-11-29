@@ -19,6 +19,7 @@ from astrbot.api import logger
 
 from ..config import Config
 from ..contracts import (
+    ActorRole,
     BehaviorIntent,
     CommitResult,
     Context,
@@ -928,6 +929,27 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
             return [{**dict(row), "metadata_json": json.loads(row["metadata_json"])}
                     for row in rows]
         return await self._run(read)
+
+    async def recent_human_bodies(self, context: Context, *, limit: int = 20) -> list[str]:
+        """该会话最近的若干条人类发言，按时间升序返回。画像整理用。
+
+        read_window 是按 seq 升序的最旧一批，不适合"看最近在聊什么"。
+        """
+        if type(limit) is not int or not 1 <= limit <= 60:
+            raise ValueError("invalid window limit")
+        cutoff = self._now() - self.config.window_days * 86400
+
+        def read(db: sqlite3.Connection) -> list[str]:
+            rows = db.execute(
+                """SELECT w.body FROM body_window w JOIN events e ON e.seq=w.seq
+                   WHERE w.scope_key=? AND e.actor_role=? AND w.occurred_at>?
+                   ORDER BY w.seq DESC LIMIT ?""",
+                (context.scope_key, ActorRole.HUMAN.value, cutoff, limit),
+            ).fetchall()
+            # 查询为了取"最近"用了倒序，返回前恢复时间顺序。
+            return [str(row["body"] or "").strip() for row in reversed(rows)]
+
+        return [line for line in await self._run(read) if line]
 
     async def recent_dialogue(self, event: Event, *, limit: int = 8) -> list[dict[str, Any]]:
         """Latest same-account, same-persona dialogue up to this event, in time order."""

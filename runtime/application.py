@@ -68,6 +68,45 @@ from .manual_experience import ManualExperienceRuntime
 from .persona_style import PersonaStyle
 
 SUFFIX = "<!--livingemotion:state:v1-->"
+_INTEREST_NOUN = re.compile(
+    r"我(?:最近|最近在|现在|现在在|一直|一直在)?(?:在|正在)?"
+    r"(?:玩|学|搞|做|写|研究|追|练|用)([^\s，。！？,.!?、]{2,12})")
+# 这些词不能当兴趣：它们只是句式壳子。
+# 画像会显示在关系页上，可能被截图分享：涉私密的品类一律不进画像。
+_PROFILE_BLOCKED = ("色情", "成人向", "色图", "黄图", "裸", "约炮", "开房",
+                    "nsfw", "porn", "r18", "性爱", "约p")
+
+
+def _profile_safe(items):
+    """滤掉不适合展示在面板上的品类；其余原样保留。"""
+    kept = []
+    for item in items or ():
+        text = str(item).strip()
+        if text and not any(word in text.lower() for word in _PROFILE_BLOCKED):
+            kept.append(text)
+    return kept
+
+
+_INTEREST_STOP = frozenset({"什么", "这个", "那个", "一下", "东西", "什么软件", "啥"})
+
+
+def _rule_profile_hints(lines):
+    """不依赖模型的兜底提取：同一说法出现两次以上才算兴趣。
+
+    模型不可用（provider 抖动）时用它，宁可少写也不写错。
+    """
+    counts = {}
+    for line in lines:
+        for match in _INTEREST_NOUN.finditer(str(line)):
+            word = match.group(1).strip()
+            if 2 <= len(word) <= 12 and word not in _INTEREST_STOP:
+                counts[word] = counts.get(word, 0) + 1
+    picked = [word for word, count in
+              sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+              if count >= 2][:6]
+    return {"interests": picked, "tags": [], "confidence": 0.6 if picked else 0.0}
+
+
 CATCHUP_SUFFIX = "<!--livingemotion:crawled_history:v2-->"
 MEMORY_SUFFIX = "<!--livingemotion:memory:v2-->"
 PENDING_SUFFIX = "<!--livingemotion:pending_promise:v1-->"
@@ -429,7 +468,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             except Exception:
                 pass
         try:
-            return await self.catchup.prepare(
+            result = await self.catchup.prepare(
                 context, exclude_source_id="",
                 wake_key=stable_key(context.scope_key,
                                     night.sleep_started_at, night.wake_at),
@@ -440,6 +479,10 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             # 补答失败只是少一句，不能让夜间任务循环卡在这里。
             logger.warning("[LE-catchup] 醒后补答失败 exc=%s", type(exc).__name__)
             return None
+        # 自然醒这条路径才是白天真正会走的：不在这里写画像，画像就永远空着
+        # （2026-11-29 白天实测 0 条的根因）。
+        await self._apply_profile_hints(context, result.profile)
+        return result
 
     async def _read_history(self, context, transcript, key, include_items):
         source = await self.bridge.current(context)
@@ -1047,22 +1090,122 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             getattr(result, "chain", ()) or ()))
         await self.flush_promises(Context.from_dict(raw), event, reply_text=text)
 
+    _PROFILE_WRITE_KEY = "livingemotion.profile.last_write.v1:"
+
+    async def _profile_due(self, context) -> bool:
+        """按自己的节拍判断要不要整理画像；与睡眠、与有没有人说话都无关。"""
+        interval = max(1, int(getattr(self.config, "profile_autofill_interval_hours", 6))) * 3600
+        key = self._PROFILE_WRITE_KEY + context.scope_key
+
+        def read(db):
+            row = db.execute("SELECT value FROM runtime_meta WHERE key=?", (key,)).fetchone()
+            try:
+                return float(json.loads(row[0])) if row else 0.0
+            except (TypeError, ValueError):
+                return 0.0
+
+        return self.store.clock() - await self.store._run(read) >= interval
+
+    async def _mark_profile_written(self, context, *, retry_in: float = 0.0) -> None:
+        """记下这次整理的时间；retry_in>0 表示"提前到期"，用于失败后短冷却。"""
+        key = self._PROFILE_WRITE_KEY + context.scope_key
+        now = self.store.clock() - max(0.0, retry_in)
+
+        def write(db):
+            db.execute("INSERT INTO runtime_meta(key,value) VALUES(?,?) "
+                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (key, json.dumps(now)))
+
+        await self.store._run(write)
+
+    async def maybe_refresh_profile(self, context):
+        """画像整理：定时读最近消息、提炼、写库。
+
+        由 tick 调用。不看 night 相位、也不要求有人正在说话——消息进归档后
+        一直攒着，到点读一遍就够了。这才是"监听 → 归档 → 提炼 → 画像"的
+        独立链路，不被睡眠机制牵连。
+        """
+        if not getattr(self.config, "profile_autofill_enabled", True):
+            return
+        # 不要求 route：画像只写库、不发消息。重启后从库里恢复的会话没有
+        # route，卡这一条会让整理永远跑不起来（2026-11-29 实测）。
+        if context.scene_kind == SceneKind.PUBLIC_COMMENT:
+            return
+        try:
+            if not await self._profile_due(context):
+                return
+            lines = await self.store.recent_human_bodies(context, limit=12)
+        except Exception:
+            return
+        # 样本太少不提炼，避免把一句客套话当爱好。
+        if len(lines) < 3:
+            return
+        logger.warning("[LE-profile] 开始整理 scope=%s 样本=%d", context.scope_key[:12], len(lines))
+        hints = None
+        try:
+            hints = await self._extract_profile(self._profile_target(context), lines[-10:])
+        except Exception as exc:
+            logger.warning("[LE-profile] 模型提炼失败，转规则兜底 exc=%s:%s",
+                           type(exc).__name__, exc)
+        if not hints or not (hints.get("interests") or hints.get("tags")):
+            hints = _rule_profile_hints(lines)
+        await self._apply_profile_hints(context, hints)
+        # 有产出就正常节流；空手而归就 30 分钟后再看。
+        wrote = bool((hints or {}).get("interests") or (hints or {}).get("tags"))
+        await self._mark_profile_written(context, retry_in=0 if wrote else 1800)
+
+    @staticmethod
+    def _profile_target(context):
+        """画像只写库，但模型绑定要一个可用会话——重启后从库里恢复的 context
+        没有 route，这里按会话表重建一份，不改原对象。"""
+        if context.route:
+            return context
+        try:
+            from dataclasses import replace as _replace
+
+            from ..contracts import rebuild_route
+            return _replace(context, route=rebuild_route(context))
+        except Exception:
+            return context
+
+    async def _extract_profile(self, context, lines):
+        """一次轻量提炼：只吃最近若干条，输出兴趣/标签/置信度。"""
+        from ..services.catchup import parse_profile
+        system = ("从这些对话里提取「这个人稳定的兴趣、长期偏好、习惯」。"
+                  "只要对话里明确提到过他喜欢、在做、长期关注的东西，就记下来；"
+                  "一次性的琐事和情绪化抱怨不算。有 1-2 条明确线索就给 0.6 以上，"
+                  "完全看不出来才返回空数组。只输出JSON。")
+        data = prompt_json({
+            "messages": lines,
+            "required": {"interests": ["每条不超过12字，最多6条，没有就空数组"],
+                         "tags": ["稳定的身份或习惯标签，最多4条"],
+                         "confidence": "0到1，证据不足给低分"},
+            "note": "每条消息最多 120 字",
+        })
+        raw = await self.purpose_model(
+            context, "catchup", system, data,
+            # 按秒取键：按小时取会在重试时撞上同一个 job（reservation_exists）。
+            stable_key("profile-extract", context.scope_key,
+                       int(self.store.clock())),
+            max_output_tokens=min(256, self.config.model_output_tokens),
+            # 画像整理不是回复：重启后 bridge 没有实时来源，严格校验会一直
+            # 判 context_changed。delivery 版允许按会话表重建来源。
+            delivery=True,
+        )
+        return parse_profile(raw)
+
     async def _prepare_catchup(self, event, request, context):
         if not self.config.catchup_enabled:
             return
         started = None
         try:
             night = await self.night_snapshot(context)
-            # 只在醒后窗口内读历史。清醒轮次既不读也不发：
-            # ① LE 不负责给被动回复装配上下文，那是 LH 的活；
-            # ② 这里的读取会把消息标成已处理，等于替主动行为做了「不回」的决定；
-            # ③ 顺手补发就是 2026-11-27 19:21 群里那条的来源。
+            # 这里只管一件事：醒后窗口内给"刚醒那几句"补一份历史摘要。
+            # 画像不走这条路——它有自己的定时器，与睡眠、与有没有人说话都无关。
             deadline = night.wake_window_deadline
             if deadline is None or self.store.clock() >= deadline:
                 return
             started = time.monotonic()
-            # 窗口内也只读、只注入摘要，发送交给 _wake_catchup_if_unread，
-            # 避免同一次醒来既走 tick 又走回复钩子发两遍。
             result = await self.catchup.prepare(
                 context, exclude_source_id=str(event.message_obj.message_id),
                 wake_key=stable_key(context.scope_key, night.sleep_started_at, night.wake_at),
@@ -1078,7 +1221,6 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 ))
             if result.blocked:
                 event.set_extra("livingemotion:historical_send_unknown", True)
-            await self._apply_profile_hints(context, result.profile)
         except (ValueError, TimeoutError):
             event.set_extra("livingemotion:catchup_status", "reading_pending")
         except Exception as exc:
@@ -1099,15 +1241,19 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         if not hints or not getattr(self.config, "profile_autofill_enabled", False):
             return
         try:
-            if float(hints.get("confidence") or 0.0) < 0.6:
+            if float(hints.get("confidence") or 0.0) < 0.4:
+                logger.warning("[LE-profile] 置信度不足 丢弃 confidence=%s",
+                               hints.get("confidence"))
                 return
-            interests = list(hints.get("interests") or ())
-            tags = list(hints.get("tags") or ())
+            interests = _profile_safe(hints.get("interests"))
+            tags = _profile_safe(hints.get("tags"))
             if not interests and not tags:
                 return
             from ..storage.console_data import write_profile
             await write_profile(self.store, context, interests=interests,
                                 tags=tags, merge=True)
+            logger.warning("[LE-profile] 已写入 interests=%s tags=%s scope=%s",
+                           interests, tags, context.scope_key[:12])
         except Exception as exc:
             logger.warning("[LE-profile] 画像沉淀失败 exc=%s", type(exc).__name__)
 

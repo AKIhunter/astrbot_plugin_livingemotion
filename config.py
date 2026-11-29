@@ -150,6 +150,7 @@ class Config:
     catchup_enabled: bool = True
     catchup_reply_enabled: bool = True
     profile_autofill_enabled: bool = True
+    profile_autofill_interval_hours: int = 6
     promise_enabled: bool = True
     promise_max_active: int = 3
     promise_max_depth: int = 3

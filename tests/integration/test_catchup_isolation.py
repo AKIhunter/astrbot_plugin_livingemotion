@@ -59,19 +59,20 @@ async def test_unexpected_error_never_blocks_the_reply():
 
 @pytest.mark.asyncio
 async def test_awake_turn_never_reads_history():
-    """清醒轮次直接返回：不读、不注入、也不留准备耗时。"""
+    """清醒轮次不读：这个钩子只负责醒后窗口的摘要，画像走独立定时器。"""
     calls = []
 
     async def prepare(*args, **kwargs):
         calls.append(kwargs)
         raise AssertionError("清醒轮次不该读历史")
 
-    app = make_app(night=SimpleNamespace(wake_window_deadline=None))
+    app = make_app(night=SimpleNamespace(wake_window_deadline=None,
+                                         sleep_started_at=0.0, wake_at=0.0))
     app.catchup = SimpleNamespace(prepare=prepare)
     event, seen = make_event()
     request = SimpleNamespace(extra_user_content_parts=[])
 
-    await app._prepare_catchup(event, request, None)
+    await app._prepare_catchup(event, request, SimpleNamespace(scope_key="scope-1"))
     assert calls == [] and request.extra_user_content_parts == []
     assert "livingemotion:wake_prepare_seconds" not in seen
 

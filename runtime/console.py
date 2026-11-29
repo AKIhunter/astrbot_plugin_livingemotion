@@ -218,6 +218,7 @@ FIELD_LABELS = {
     "recovery_follow_wake_at": "补觉按起床时间截止",
     "recovery_max_minutes": "补觉最长时长",
     "catchup_reply_enabled": "醒后历史补答", "profile_autofill_enabled": "画像自动整理",
+    "profile_autofill_interval_hours": "画像整理间隔（小时）",
     "closing_enabled": "睡前晚安",
     "closing_random": "道别语随机生成", "closing_lead_minutes": "晚安提前量",
     "diary_provider_id": "日记模型", "dream_provider_id": "梦境模型",

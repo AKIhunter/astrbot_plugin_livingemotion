@@ -8,7 +8,7 @@ import pytest
 from astrbot_plugin_livingemotion.config import Config
 from astrbot_plugin_livingemotion.contracts import ActorRole, ContentKind, Context, Event, EvidenceRef
 from astrbot_plugin_livingemotion.services.catchup import (
-    FullCatchupService, parse_reading, transcript_parts,
+    FullCatchupService, parse_profile, parse_reading, transcript_parts,
 )
 from astrbot_plugin_livingemotion.storage import SQLiteStore
 from astrbot_plugin_livingemotion.storage.catchup import CatchupArchive
@@ -316,3 +316,16 @@ def test_parse_reading_keeps_profile_hints():
 def test_parse_reading_without_profile_is_empty_not_error():
     got = parse_reading({"summary": "只有摘要"})
     assert got["profile"] == {"interests": [], "tags": [], "confidence": 0.0}
+
+
+def test_parse_profile_accepts_hints():
+    """独立画像提炼的输出解析：脏项丢弃、置信度透传。"""
+    got = parse_profile({"interests": ["摄影", "  "], "tags": ["夜猫"], "confidence": 0.7})
+    assert got["interests"] == ["摄影"]
+    assert got["tags"] == ["夜猫"]
+    assert got["confidence"] == 0.7
+
+
+def test_parse_profile_rejects_non_json_text():
+    """模型回一段散文就当没提炼出来，不能写坏画像。"""
+    assert parse_profile("这些兴趣看起来是摄影和爬山") is None

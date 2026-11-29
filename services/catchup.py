@@ -314,44 +314,59 @@ def transcript_parts(rows, *, byte_budget=2048):
     return parts
 
 
-def parse_reading(value):
+def _decode_json_object(value):
+    """从模型输出里抠出第一个 JSON 对象；拿不到就返回 None。"""
     if isinstance(value, dict):
-        data = value
-    elif isinstance(value, str):
-        decoder = json.JSONDecoder()
-        data = None
-        for offset, char in enumerate(value):
-            if char == "{":
-                try:
-                    candidate, _ = decoder.raw_decode(value[offset:])
-                except ValueError:
-                    continue
-                if isinstance(candidate, dict):
-                    data = candidate
-                    break
-    else:
-        data = None
+        return value
+    if not isinstance(value, str):
+        return None
+    decoder = json.JSONDecoder()
+    for offset, char in enumerate(value):
+        if char != "{":
+            continue
+        try:
+            candidate, _ = decoder.raw_decode(value[offset:])
+        except ValueError:
+            continue
+        if isinstance(candidate, dict):
+            return candidate
+    return None
+
+
+def _hint_items(data, name, limit):
+    raw = data.get(name)
+    if not isinstance(raw, list):
+        return []
+    return [str(entry).strip()[:12] for entry in raw if str(entry).strip()][:limit]
+
+
+def _hint_confidence(data):
+    value = data.get("confidence")
+    return (float(value) if isinstance(value, (int, float))
+            and not isinstance(value, bool) else 0.0)
+
+
+def parse_profile(value):
+    """独立画像提炼的输出解析；与读历史共用同一套校验口径。"""
+    data = _decode_json_object(value)
+    if not isinstance(data, dict):
+        return None
+    return {"interests": _hint_items(data, "interests", 6),
+            "tags": _hint_items(data, "tags", 4),
+            "confidence": _hint_confidence(data)}
+
+
+def parse_reading(value):
+    data = _decode_json_object(value)
     if not isinstance(data, dict) or not isinstance(data.get("summary"), str):
         raise ValueError("catchup_reading_failed")
     if not data["summary"].strip():
         raise ValueError("catchup_reading_empty")
-    # 画像线索随这次阅读一起产出，不额外加一次模型调用。模型给不准就当没有。
-    def items_of(name, limit):
-        raw = data.get(name)
-        if not isinstance(raw, list):
-            return []
-        return [str(entry).strip()[:12] for entry in raw if str(entry).strip()][:limit]
-
-    confidence = data.get("confidence")
     return {"summary": data["summary"][:2000],
             "items": data.get("items", []) if isinstance(data.get("items", []), list) else [],
-            "profile": {
-                "interests": items_of("interests", 6),
-                "tags": items_of("tags", 4),
-                "confidence": (float(confidence)
-                               if isinstance(confidence, (int, float))
-                               and not isinstance(confidence, bool) else 0.0),
-            }}
+            "profile": {"interests": _hint_items(data, "interests", 6),
+                        "tags": _hint_items(data, "tags", 4),
+                        "confidence": _hint_confidence(data)}}
 
 
 def _merge_profile(readings):
