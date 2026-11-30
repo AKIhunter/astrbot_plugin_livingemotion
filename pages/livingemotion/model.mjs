@@ -1,4 +1,4 @@
-import { t, locale, controlled, resource } from "./i18n.mjs?v=0.13.1-20261130";
+import { t, locale, controlled, resource } from "./i18n.mjs?v=0.13.2-20261130";
 export const PAGE_SIZE = 10;
 export const SECTIONS = resource({
   overview: ["01", "PERSONAL TELEMETRY", "TA"],
