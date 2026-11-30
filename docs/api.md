@@ -100,6 +100,8 @@ global汇总真实来源，不创建全局发送路由。state/configuration可�
 | --- | --- | --- |
 | GET state | 可选S | revision、config、actions、状态/健康、selection、action_target |
 | GET configuration | 同state | 轻量config对象；保存前优先读它 |
+| GET emotion-dimension-preview | target=user或conversation；可选context_id | 维度切换前的只读预览：将合并/清空的记录数、涉及账号数、当前会话能否拿到初始值 |
+| POST emotion-dimension-migrate | expected_revision、confirmed=true；可选reason | 已切到用户维度但历史未合并时补做合并；幂等并写审计 |
 | GET scopes | 可选S | 人格、平台、会话选择及counts |
 | GET records | S、kind=emotion/behavior/diary/dream、分页/query | items/total；行为含完整promises与总数，私人体验含正文/来源 |
 | POST config | patch、expected_revision；可选context_id/reason/receipt=state或config | 原生保存、运行态替换与回执 |
@@ -107,6 +109,8 @@ global汇总真实来源，不创建全局发送路由。state/configuration可�
 | POST action | context_id/action/expected_revision/confirmed=true；可选reason、置顶字段或promise_id | 下述动作；最终复核业务守卫 |
 | GET relationships | S、分页/query、limit、graph_scope=matched/all | items为日列表；nodes与live_items实时；list_snapshot提供日期/时区/计算时间 |
 | POST relationship | persona_id/platform/account_id或context_id、expected_version、score/frozen/note、reason | CAS编辑好感；需编辑许可 |
+| POST profile | persona_id、platform/account_id或context_id、interests/tags/note | 读写单个对象的兴趣、标签与备注；空数组清除 |
+| POST self-profile | persona_id、interests/tags/note | 读写人格自画像；只影响当前人格 |
 | GET energy | S、分页、event_type | 精力事件与曲线 |
 | GET settings-options | 无 | 人格、chat/embedding模型选项，不含密钥 |
 | GET persona-description | persona_id | 原生人格说明，最多16000字符 |
