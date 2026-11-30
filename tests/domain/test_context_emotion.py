@@ -23,6 +23,7 @@ DENIAL = "你从没帮我解决路由超时"
 REPAIR = "路由超时确实是你帮我解决的，刚才那句我收回，对不起"
 WARM = "你真的好可爱。我喜欢跟你待在一起。"
 HURT = "你就是个废物"
+UNFAIR = "虽然你没做错，但我就是要怪你"
 
 
 def deferred(state, event, *appraisals, at=None, **kwargs):
@@ -530,6 +531,48 @@ def test_source_timestamp_and_processing_timestamp_are_separate(le_event):
     result = apply_context_emotions(first["state"], later, Relationship(score=500),
                                     now=event.occurred_at + .9, enabled=True)
     assert not result["state"]["items"]
+
+
+@pytest.mark.parametrize("repair", [
+    "我刚才不该怪你",
+    "刚才不该怪你",
+    "我之前不该怪你",
+    "刚刚不该怪你",
+    "我不该怪你",
+])
+def test_unfair_repair_accepts_same_speaker_with_or_without_first_person(le_event, repair):
+    first, _ = transition(le_event, UNFAIR)
+    result, _ = transition(le_event, repair, first["state"], offset=1)
+    assert result["applied"]
+    assert result["state"]["items"][0]["intensity"] == pytest.approx(
+        first["state"]["items"][0]["intensity"] * .4, rel=1e-3)
+
+
+@pytest.mark.parametrize("repair", [
+    "刚才不该怪你？",
+    "刚才不该怪你，不是吗",
+    "我刚才不该怪你吗？",
+    "难道我刚才不该怪你",
+    "他说我刚才不该怪你",
+    "他说刚才不该怪你",
+])
+def test_unfair_repair_rejects_question_or_reported_speech(le_event, repair):
+    first, _ = transition(le_event, UNFAIR)
+    result, _ = transition(le_event, repair, first["state"], offset=1)
+    assert not result["applied"]
+    assert result["state"]["items"][0]["kind"] == "wronged"
+
+
+def test_unfair_repair_does_not_cross_accounts(le_event):
+    first, _ = transition(le_event, UNFAIR)
+    other = replace(
+        le_event, source_id="other-repair", actor_id="other", body="刚才不该怪你",
+        occurred_at=le_event.occurred_at + 1,
+        context=replace(le_event.context, account_id="other"))
+    result = apply_context_emotions(
+        first["state"], other, Relationship(score=500), now=other.occurred_at, enabled=True)
+    assert not result["applied"]
+    assert first["state"]["items"][0]["kind"] == "wronged"
 
 
 @pytest.mark.parametrize("repair,expected", [

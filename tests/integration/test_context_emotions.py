@@ -464,6 +464,28 @@ async def test_bad_optional_metadata_and_clear_do_not_poison_legacy(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_unfair_repair_without_first_person_is_same_account_only(tmp_path):
+    app, _, _, clock = await local_app(tmp_path, context_emotions_dimension="user")
+    try:
+        _, a, _ = await ingest(app, "a-unfair", "虽然你没做错，但我就是要怪你", account="a")
+        person_a = await app.store.context_emotion_record(a)
+        before = person_a.value["context_emotions"]["items"][0]["intensity"]
+        clock[0] += 1
+        _, b, _ = await ingest(app, "b-repair", "刚才不该怪你", account="b")
+        unchanged = await app.store.context_emotion_record(a)
+        assert unchanged.value["context_emotions"]["items"][0]["intensity"] == pytest.approx(
+            before, abs=.01)
+        person_b = await app.store.context_emotion_record(b)
+        assert person_b is None or not person_b.value["context_emotions"]["items"]
+        clock[0] += 1
+        _, a2, _ = await ingest(app, "a-repair", "刚才不该怪你", account="a")
+        repaired = await app.store.context_emotion_record(a2)
+        assert repaired.value["context_emotions"]["items"][0]["intensity"] < before * .5
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
 async def test_console_collected_zero_subthreshold_decay_and_global_isolation(tmp_path):
     app, _, native, clock = await local_app(tmp_path)
     try:

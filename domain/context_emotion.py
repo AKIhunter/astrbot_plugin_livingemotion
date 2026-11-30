@@ -128,8 +128,13 @@ _BOUNDARY_WITHDRAW = re.compile(
 _INTIMACY_WITHDRAW = re.compile(
     r"我收回(?:刚才|之前)的(?:要求|边界)[，,](?:现在)?(?:可以|不介意)(?:暧昧|亲密|撒娇)(?:了)?")
 _BOUNDARY_DISCLAIMED = re.compile(r"(?<!开玩笑)才怪|开玩笑的|这是反话")
-_UNFAIR_REPAIR = re.compile(r"(?:(?:是)?我(?:刚才|之前)?不该(?:怪你|责怪你|冤枉你)"
-                            r"|我为.{0,8}(?:怪你|冤枉你).{0,8}道歉)(?:了)?")
+# 同一发言者可以直接道歉，不必重复「我」；跨账号的修复由状态归属天然隔离。
+_UNFAIR_REPAIR = re.compile(
+    r"(?:(?:是)?(?:我)?(?:刚才|之前|刚刚|方才)?不该(?:怪你|责怪你|冤枉你)"
+    r"|我为.{0,8}(?:怪你|冤枉你).{0,8}道歉)(?:了)?")
+# 反问不是修复：「刚才不该怪你？」「……不是吗」「……好吗」。
+_REPAIR_QUESTION_TAIL = re.compile(
+    r"^\s*(?:[?？]|[，,]\s*(?:不是吗|不是么|对吧|对么|好吗|行吗|好不好|行不行|不成))")
 _HARM_REPAIR = re.compile(
     r"(?:(?:是)?我(?:刚才|之前)?不该(?:骂你|贬低你|说你是(?:个|一个)?" + _INSULT + r")"
     r"|我为.{0,8}(?:骂你|贬低你).{0,8}道歉)(?:了)?")
@@ -173,8 +178,15 @@ def _parts(span):
 
 
 def _repair_span(body, pattern):
-    return next((part for span in _direct_clauses(body)
-                 for part in _parts(span) if pattern.fullmatch(part)), "")
+    for span in _direct_clauses(body):
+        for part in _parts(span):
+            if not pattern.fullmatch(part):
+                continue
+            index = body.find(part)
+            if index >= 0 and _REPAIR_QUESTION_TAIL.match(body[index + len(part):]):
+                continue
+            return part
+    return ""
 
 
 def _topic(text):
