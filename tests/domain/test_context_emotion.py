@@ -60,6 +60,92 @@ def test_explicit_current_evidence(le_event, body, kind):
 
 
 @pytest.mark.parametrize("body", [
+    "虽然你没有做错，但我就要怪你",
+    "不是你的错，可我还是怨你",
+    "错不在你，都是你害的",
+    "你是无辜的，我却要怪你",
+    "你没有做错任何事，但我还是要怪你",
+    "这不是你的错，我觉得都是你害的",
+    "错不在你，这明明都是你害的",
+    "不是你的错，我却觉得都是你害的",
+    "你没有责任，但我就是要怪你",
+    "你并没有做错，我却怨你",
+    "不是你的错，都怪你",
+    "不是你的错，全是你的错",
+    "不是你的错，都赖你",
+    "不是你的错，把责任都推给你",
+    "你没有做错，我依然要怪你",
+    "你没做错，我只是怪你",
+    "你没做错，我反而怪你",
+    "你根本没有做错，但我就是要怪你",
+    "这根本就不是你的错，我却要怪你",
+    "你明明没做错，却把责任都推给你",
+    "这根本不是你的错，都是你的责任",
+    "你本来就没有做错，责任都推给你",
+    "不是你的错，我觉得是你的错",
+    "不是你的错，是你害的",
+])
+def test_unfair_blame_paraphrases_create_wronged(le_event, body):
+    """无责说法 + 归责说法按语义组合，不依赖某一条字面量。"""
+    result, _ = transition(le_event, body)
+    assert result["applied"]
+    row = result["state"]["items"][0]
+    assert row["kind"] == "wronged"
+    assert row["cause_code"] == "admitted_unfair_blame"
+
+
+@pytest.mark.parametrize("body", [
+    "你没做错，别自责",
+    "不是你的错，别自责",
+    "不是你的错，我不怪你",
+    "不是你的错，我也没有怪你",
+    "不是你的错，我为什么要怪你",
+    "你没做错，我怪你吗",
+    "你没做错，我怪你干嘛",
+    "你没做错，我怪你做什么",
+    "你没做错，我怪你才怪",
+    "不是你的错，我不觉得都是你害的",
+    "不是你的错，我不认为这都是你害的",
+    "不是你的错，都是你陪着我",
+    "不是你的错，别怪自己",
+    "错不在你，别把责任都揽自己身上",
+    "你没有错，是我不好",
+    "你根本没有做错，别自责",
+    "这根本就不是你的错，我不怪你",
+    "你本来就没有做错，都是你陪着我",
+    "不是你的错，我不觉得是你的错",
+    "他说不是你的错，但都是你害的",
+    "如果我说不是你的错，但我就要怪你",
+])
+def test_comfort_denials_and_reported_blame_do_not_create_wronged(le_event, body):
+    """安慰、否认、反问和转述不能因为出现无责说法就产生委屈。"""
+    result, _ = transition(le_event, body)
+    assert not result["state"]["items"]
+
+
+def test_model_evidence_accepts_no_fault_paraphrase(le_event):
+    body = "虽然你没有做错，但我就要怪你"
+    _, event = transition(le_event, body)
+    appraisal = ContextAppraisal("wronged", "admitted_unfair_blame", body)
+    result = deferred(None, event, appraisal)
+    assert result["applied"]
+    assert result["state"]["items"][0]["cause_code"] == "admitted_unfair_blame"
+
+
+@pytest.mark.parametrize("body", [
+    "不是你的错，别自责",
+    "你没做错，别自责",
+    "不是你的错，我不怪你",
+])
+def test_model_evidence_rejects_comfort_without_blame(le_event, body):
+    """模型证据只有安慰、没有归责时，不能凭“无责”三个字写成委屈。"""
+    _, event = transition(le_event, body)
+    appraisal = ContextAppraisal("wronged", "admitted_unfair_blame", body)
+    result = deferred(None, event, appraisal)
+    assert not result["applied"]
+
+
+@pytest.mark.parametrize("body", [
     '他说“我喜欢你”', '请翻译“你就是废物”', "他说我喜欢你",
     "你不是废物", "我不是说你没用", "我不喜欢你", "我喜欢你写的代码",
     "你好可爱", "我盯着你看",

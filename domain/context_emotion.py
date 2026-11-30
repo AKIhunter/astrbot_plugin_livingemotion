@@ -53,8 +53,44 @@ _DENY_HELP = re.compile(r"你.{0,5}(?:从来|从没|从未|根本).{0,4}(?:帮|�
 _HELP_DENIAL = re.compile(
     r"你(?:刚才|之前|以前|这次)?(?:从来(?:都)?(?:没有|没|不曾)|从没(?:有)?|"
     r"从未|根本(?:就)?(?:没有|没|不曾))帮(?:过|了)?我([^，,、：:]{0,80})(?=[，,、：:]|$)")
-_UNFAIR = re.compile(r"你.{0,4}(?:没做错|没有错|没错|是无辜的).{0,18}我"
-                     r"(?:就是要|偏要|仍然要|还是要|就要|却要|要)?(?:怪你|责怪你|冤枉你)")
+# 不公归责 = “承认 Bot 无责” + “仍把责任推给 Bot”。
+# 无责说法按语义收口：没/没有做错、没/没有错、没/没有责任、不是你的错/问题/责任、
+# 错不在你、你是无辜/清白的。“没有做错”也覆盖，避免线上只差一个“有”就漏判。
+_INNOCENT = (
+    r"(?:"
+    r"你(?:(?:并|根本|完全|明明|其实|本来|确实|就))*"
+    r"(?:没有?做错|没有?错|没有?责任|(?:是)?(?:无辜|清白)(?:的)?)"
+    r"|(?:这|那)?(?:根本|完全|明明|其实|确实|就|并)*"
+    r"(?:(?:不是)|并非)你的(?:错|问题|责任)"
+    r"|错(?:根本|完全|其实|确实|并|就)*不在你(?:身上)?"
+    r")"
+)
+_INNOCENT_RE = re.compile(_INNOCENT)
+# 直接归责到“你”。
+_BLAME_YOU = r"(?:怪你|责怪你|冤枉你|怨你)"
+# 不点名的归责：都怪你/都赖你/都是你害的/全是你的错/把责任推给你。
+# “都是你”必须带过错补语，否则“都是你陪着我”这类安慰会被误判。
+_BLAME_ATTRIBUTION = (
+    r"(?:(?:都|全)(?:怪|赖)你"
+    r"|(?:都|全)?是你(?:的错|害的|造成的|弄的|搞的|干的|惹的|不对|不好|的问题|的?责任)"
+    r"|(?:把)?(?:责任|锅|错)(?:都)?(?:推|甩|赖)(?:给|到)?你(?:身上)?)"
+)
+_UNFAIR = re.compile(
+    _INNOCENT
+    + r"[^。！？!?\n；;]{0,18}?"
+    + r"(?:"
+    + r"我(?:就是要|偏要|仍然要|依然要|还是要|就要|却要|硬要|非要|要|"
+      r"还是|就是|只是|就|却|仍然|依然|反而|真的)?"
+    + _BLAME_YOU
+    + r"|"
+    + r"(?:^|[，,。！？!?\s；;]|我(?:就|却|还是|还|仍然|依然|真的|真心)?"
+      r"(?:觉得|认为|看|看就是))"
+    + r"(?:这|那)?(?:明明|根本|完全|就)?(?:却|还|仍然|依然|反而)?"
+    + _BLAME_ATTRIBUTION
+    + r")"
+    # 反问/否认不算归责：“我怪你干嘛”“都是你害的吗”。
+    + r"(?![^，,。！？!?\n；;]{0,3}(?:吗|么|干嘛|干什么|做什么|才怪))"
+)
 # Bare compliments can be dialogue practice or teasing; only direct affection
 # has enough evidence to move shyness without looking at the surrounding turn.
 # 明确的亲密举动（亲亲/抱抱/贴贴等）算温柔亲密关注，可由规则直接判定；
@@ -492,6 +528,13 @@ def parse_context_appraisals(value, event, relationship, state, *,
                     or appraisal.kind in seen_kinds
                     or any(r not in allowed_refs for r in appraisal.context_refs)):
                 raise ValueError("context_appraisal_evidence")
+            if (appraisal.action == "increase"
+                    and appraisal.cause_code == "admitted_unfair_blame"
+                    and _matching(appraisal.evidence, _INNOCENT_RE)
+                    and not _matching(appraisal.evidence, _UNFAIR)):
+                # 模型只拿到“你没做错，别自责”这类安慰，不能据此写成不公归责；
+                # 必须同时出现本模块认可的归责说法。
+                raise ValueError("context_appraisal_basis")
             if (appraisal.action == "increase"
                     and appraisal.cause_code in ("direct_devaluation", "admitted_unfair_blame")
                     and any(_DENY_HELP.search(span)
