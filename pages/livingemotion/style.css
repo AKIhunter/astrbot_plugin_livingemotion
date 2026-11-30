@@ -411,7 +411,7 @@ dialog h2 { margin: 12px 0 16px; } dialog input { width: 100%; margin-top: 8px; 
   pointer-events: none; }
 .graph-detail .float-card { pointer-events: auto; }
 .graph-detail .float-card h2 { font-size: 16px; }
-.graph-detail .key-values { font-size: 13px; }
+.graph-detail .key-values { font-size: 13px; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 14px; }
 .graph-detail[hidden] { display: none; }
 .graph-detail.entering { animation: graph-detail-in .3s cubic-bezier(.22, .61, .36, 1) both; }
 @keyframes graph-detail-in {

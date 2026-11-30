@@ -174,6 +174,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         self._config_fault = False
         self._task_fault = ""
         self._actions = set()
+        # 同一 scope 的画像整理只允许一个在飞；写回/失败/取消后再释放。
+        self._profile_inflight: set[str] = set()
         self._last_cleanup = 0
         self._admin = object()
         self._pending_replies = OrderedDict()
@@ -1101,6 +1103,21 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         await self.store._run(write)
 
     async def maybe_refresh_profile(self, context):
+        """同一 scope 的画像整理串行化；写回前重复触发直接跳过。
+
+        tick 会按 context 逐个发起任务，多个 context 可能共享同一个
+        scope_key。这里在真正读模型前占位，异常或取消都通过 finally 释放。
+        """
+        key = context.scope_key
+        if key in self._profile_inflight:
+            return
+        self._profile_inflight.add(key)
+        try:
+            await self._refresh_profile(context)
+        finally:
+            self._profile_inflight.discard(key)
+
+    async def _refresh_profile(self, context):
         """画像整理：定时读最近消息、提炼、写库。
 
         由 tick 调用。不看 night 相位、也不要求有人正在说话——消息进归档后

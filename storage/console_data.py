@@ -354,9 +354,17 @@ def _relationship_node(db, sources, config=None):
                               applied_version=raw.get("_relationship_override_version", 0))
     stage = relationship_stage_dto(relation.score, config)
     # 画像由 LivingEmotion 自己沉淀（监听消息时写入），这里只读出来给浮层用。
+    # 画像按账号存在各会话的 states 表；读取要跨该账号的全部来源会话取最新，
+    # 不能只查 sources[0]，否则会在最近活跃会话变化后“明明写了却看不到”。
+    scope_keys = tuple(dict.fromkeys(source.scope_key for source in sources))
+    placeholders = ",".join("?" for _ in scope_keys)
     profile_row = db.execute(
-        "SELECT value_json FROM states WHERE scope_key=? AND kind='profile' AND record_key=?",
-        (context.scope_key, context.account_id),
+        "SELECT s.value_json FROM states s JOIN scopes g "
+        "ON g.scope_key=s.scope_key AND g.generation=s.generation "
+        f"WHERE s.kind='profile' AND s.record_key=? "
+        f"AND s.scope_key IN ({placeholders}) "
+        "ORDER BY s.updated_at DESC, s.scope_key DESC LIMIT 1",
+        (context.account_id, *scope_keys),
     ).fetchone()
     profile = json.loads(profile_row["value_json"]) if profile_row else {}
     return {

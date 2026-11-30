@@ -281,6 +281,19 @@ const bridge = {
       return { status: "ok", data: { api_version: 1, dimension: "user", direction: "merge",
         records: 3, accounts: 2, created: 2, updated: 0, kept: 0 } };
     }
+    if (path === "console/self-profile") {
+      if (Object.keys(payload).some(key => !["persona_id", "interests", "tags", "note"].includes(key))) {
+        return fail("validation_error", "非法自画像字段");
+      }
+      const profile = {
+        interests: Array.isArray(payload.interests) ? payload.interests.slice(0, 12) : [],
+        tags: Array.isArray(payload.tags) ? payload.tags.slice(0, 12) : [],
+        note: String(payload.note || "").slice(0, 500),
+        updated_at: 1_800_000_000,
+      };
+      data.persona.profile = profile;
+      return { status: "ok", data: { api_version: 1, profile } };
+    }
     if (path === "console/relationship") {
       if (Object.keys(payload).some(key => !["persona_id", "context_id", "platform", "account_id", "score", "frozen", "note", "expected_version", "reason"].includes(key))) {
         return fail("validation_error", "非法关系字段");

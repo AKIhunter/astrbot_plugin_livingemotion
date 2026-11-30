@@ -11,7 +11,7 @@ export function makeState(contextId = "fixture-a") {
     selection: { persona_id: "fixture-persona", view_scope: contextId === "fixture-b" ? "group" : "private", context_id: contextId },
     state_mode: "scene", capabilities: ["config.write", "behavior.preview", "relationship.write"],
     config,
-    persona: { name: "测试人格", id: "fixture-persona", source: "AstrBot 当前会话（合成）", revision: "persona-3", description: "仅用于前端测试。没有模型或真实账号。" },
+    persona: { name: "测试人格", id: "fixture-persona", source: "AstrBot 当前会话（合成）", revision: "persona-3", description: "仅用于前端测试。没有模型或真实账号。", profile: {} },
     bot_state: {
       label: "平静而关切", reason: "倾听让压力轻微上升，仍然愿意把注意力留给对方。",
       baseline: { pleasure: .5, arousal: .3, stress: 0, social_need: .3 },
@@ -86,8 +86,15 @@ export function makeRelationships() {
     id: `fixture-persona/${index % 2 ? "bilibili" : "qq"}/${10001 + Math.floor(index / 2)}`,
     persona_id: "fixture-persona", platform: index % 2 ? "bilibili" : "qq", account_id: String(10001 + Math.floor(index / 2)),
     label: `合成人物 ${index + 1}`, score: 42 + index % 50, raw: (42 + index % 50) * 10, normalized: (42 + index % 50) / 100,
-    stage: "熟悉", trust: index % 2 ? null : .6, familiarity: .7, boundary: null, frozen: false,
-    source_completeness: "完整（合成）", sources: [], version: 0,
+    stage: "熟悉", trust: index % 2 ? null : .6, boundary: null, frozen: false,
+    source_completeness: "完整（合成）", version: 0,
+    familiarity: index === 1 ? null : .7,
+    note: index === 0 ? "合成关系备注" : "",
+    sources: index === 0 ? [
+      { context_id: "a".repeat(64), platform: "qq", view_scope: "group", scene_id: "900001" },
+      { context_id: "b".repeat(64), platform: "qq", view_scope: "private", scene_id: "900002" },
+    ] : [],
+    profile: index === 0 ? { interests: ["合成爱好"], tags: ["合成标签"], note: "合成画像备注" } : undefined,
   }));
 }
 export function makePeerEdges(nodes) {

@@ -8,8 +8,17 @@ import pytest
 
 from astrbot_plugin_livingemotion.contracts import CommitResult, StateWrite
 from astrbot_plugin_livingemotion.storage.console_data import (
-    ProfileWriteRejected, write_profile,
+    ProfileWriteRejected, read_self_profile, write_profile, write_self_profile,
 )
+
+
+@pytest.mark.asyncio
+async def test_self_profile_roundtrip_by_persona(le_store):
+    value = await write_self_profile(le_store, "persona-1", interests=["AI"],
+                                     tags=["bot"], note="自画像备注")
+    read = await le_store._run(lambda db: read_self_profile(db, "persona-1"))
+    assert read == value
+    assert await le_store._run(lambda db: read_self_profile(db, "persona-2")) == {}
 
 
 @pytest.mark.asyncio

@@ -577,7 +577,17 @@ TA 情绪雷达，实线为当前，虚线为领域基准；数值见下方|TA e
 选中账号详情|Selected account details|選択アカウントの詳細
 未记录昵称|No nickname recorded|表示名の記録なし
 亲近阶段|Relationship stage|関係段階
+关系阶段|Relationship stage|関係段階
 好感|Affinity|好感度
+熟悉度（累计互动）|Familiarity (cumulative interaction)|馴染み度（累積交流）
+暂无计分互动|No scored interactions yet|評価対象の交流はまだありません
+关系备注|Relationship note|関係メモ
+数据来源（排查用）|Data sources (diagnostics)|データソース（調査用）
+群 {0}|Group {0}|グループ {0}
+私聊 {0}|Direct chat {0}|ダイレクトチャット {0}
+自画像|Self portrait|セルフポートレート
+编辑自画像|Edit self portrait|セルフポートレートを編集
+保存自画像|Save self portrait|セルフポートレートを保存
 信任|Trust|信頼
 边界|Boundaries|境界
 来源完整性|Source completeness|出典の完全性

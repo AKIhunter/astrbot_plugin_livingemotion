@@ -357,11 +357,12 @@ export function mountRelationships(root, {
     void detail.offsetWidth;
     detail.classList.add("entering");
   }
-  // 画像区块：用户画像与自画像共用同一套渲染，空的时候说清楚而不是留白。
-  function profileBlock(profile, emptyText) {
-    const section = node("section", undefined, "profile-block");
-    section.append(node("h3", t("画像")));
+  // 画像区块：用户画像与自画像共用同一套渲染；没有内容时整块不渲染。
+  function profileBlock(profile, title = t("画像")) {
     const interests = list(profile?.interests), tags = list(profile?.tags);
+    if (!interests.length && !tags.length && !profile?.note) return null;
+    const section = node("section", undefined, "profile-block");
+    section.append(node("h3", title));
     if (interests.length) {
       section.append(node("p", `${t("爱好")} · ${interests.join("、")}`, "profile-tags"));
     }
@@ -369,9 +370,6 @@ export function mountRelationships(root, {
       section.append(node("p", `${t("标签")} · ${tags.join("、")}`, "profile-tags"));
     }
     if (profile?.note) section.append(node("p", text(profile.note), "hint"));
-    if (!interests.length && !tags.length && !profile?.note) {
-      section.append(node("p", emptyText, "hint"));
-    }
     return section;
   }
   // 画像编辑：爱好与标签按顿号/逗号/换行切，保存后原地刷新，不重建 3D 图。
@@ -383,32 +381,32 @@ export function mountRelationships(root, {
     input.value = value;
     return { input, row: labelled(label, input) };
   }
-  function profileEditor(item) {
+  function profileForm(profile, persist, prefix = "profile", title = t("画像"),
+                       saveLabel = t("保存画像")) {
     const wrap = node("section", undefined, "profile-block");
-    wrap.append(node("h3", t("画像")));
+    wrap.append(node("h3", title));
     const form = node("form", undefined, "profile-edit");
     const interests = profileInput(t("爱好 · 顿号或逗号分隔"),
-      (item.profile?.interests || []).join("、"));
-    const tags = profileInput(t("标签 · 顿号或逗号分隔"), (item.profile?.tags || []).join("、"));
-    const note = profileInput(t("备注"), text(item.profile?.note, ""), true);
+      (profile?.interests || []).join("、"));
+    const tags = profileInput(t("标签 · 顿号或逗号分隔"), (profile?.tags || []).join("、"));
+    const note = profileInput(t("备注"), text(profile?.note, ""), true);
+    interests.input.id = `${prefix}-interests`;
+    tags.input.id = `${prefix}-tags`;
+    note.input.id = `${prefix}-note`;
     const error = node("p", undefined, "error-text");
     error.setAttribute("role", "alert");
-    const save = node("button", t("保存画像"));
+    const save = node("button", saveLabel);
     save.type = "submit"; save.className = "primary";
     form.append(interests.row, tags.row, note.row, error, save);
     form.addEventListener("submit", async event => {
       event.preventDefault();
       save.disabled = true;
       try {
-        const result = await api.profile({
-          persona_id: selection.persona_id, platform: item.platform,
-          account_id: item.account_id, context_id: selection.context_id || "",
+        await persist({
           interests: splitItems(interests.input.value),
           tags: splitItems(tags.input.value),
           note: note.input.value.slice(0, 500),
         });
-        item.profile = result?.profile || item.profile;
-        show(item);
       } catch (exc) {
         error.textContent = String(exc?.message || exc);
         save.disabled = false;
@@ -417,8 +415,26 @@ export function mountRelationships(root, {
     wrap.append(form);
     return wrap;
   }
-  // 点中心节点看 TA 自己：人格说明 + 自画像，标签与爱好同用户画像一致。
-  function showSelf() {
+  function profileEditor(item) {
+    return profileForm(item.profile, async values => {
+      const result = await api.profile({
+        persona_id: selection.persona_id, platform: item.platform,
+        account_id: item.account_id, context_id: selection.context_id || "",
+        ...values,
+      });
+      item.profile = result?.profile || item.profile;
+      show(item);
+    }, "relationship-profile");
+  }
+  function selfProfileEditor() {
+    return profileForm(persona.profile, async values => {
+      const result = await api.selfProfile({ persona_id: selection.persona_id, ...values });
+      persona.profile = result?.profile || persona.profile;
+      showSelf();
+    }, "self-profile", t("自画像"), t("保存自画像"));
+  }
+  // 点中心节点看 TA 自己：人格说明 + 自画像；有写权限时可进入编辑。
+  function showSelf(editing = false) {
     selected = null;
     card.replaceChildren(); openDetail();
     hint.textContent = t("TA 自己");
@@ -427,8 +443,12 @@ export function mountRelationships(root, {
       node("p", t("TA 自己"), "hint"));
     const dl = node("dl", undefined, "key-values");
     dl.append(node("dt", t("人格说明")), node("dd", text(persona.description, t("未提供"))));
-    card.append(dl, profileBlock(persona.profile, t("还没有自画像记录。")),
-      button(t("收起详情"), hideDetail));
+    card.append(dl);
+    const profile = editing ? null : profileBlock(persona.profile, t("自画像"));
+    if (profile) card.append(profile);
+    if (editing) card.append(selfProfileEditor());
+    else if (canWrite()) card.append(button(t("编辑自画像"), () => showSelf(true)));
+    card.append(button(t("收起详情"), hideDetail));
     world.querySelectorAll("[data-node-id]").forEach(element => element.classList.remove("selected"));
     world.querySelectorAll("[data-edge-source]").forEach(element => element.classList.remove("selected-edge"));
   }
@@ -439,20 +459,24 @@ export function mountRelationships(root, {
       node("p", `${text(item.platform)} / ${text(item.account_id)}`, "hint"));
     card.querySelector("h2").tabIndex = -1;
     const dl = node("dl", undefined, "key-values");
-    for (const [label, value] of [
-      [t("亲近阶段"), stageLabel(item)], [t("好感"), relationshipScore(item) === null ? t("未提供") : relationshipScore(item).toFixed(1)],
-      [t("熟悉"), item.familiarity === null ? t("未建立") : percent(item.familiarity)],
-      [t("备注"), text(item.note, "")], [t("自动好感变化"), item.frozen ? t("已冻结") : t("未冻结")],
-      [t("来源完整性"), text(item.source_completeness, t("未提供"))], [t("版本"), text(item.version)],
-    ]) dl.append(node("dt", label), node("dd", value));
+    const note = text(item.note, "");
+    const rows = [
+      [t("关系阶段"), stageLabel(item)], [t("好感"), relationshipScore(item) === null ? t("未提供") : relationshipScore(item).toFixed(1)],
+      [t("熟悉度（累计互动）"), item.familiarity === null ? t("暂无计分互动") : percent(item.familiarity)],
+    ];
+    if (note.trim()) rows.push([t("关系备注"), note]);
+    rows.push([t("自动好感变化"), item.frozen ? t("已冻结") : t("未冻结")]);
+    for (const [label, value] of rows) dl.append(node("dt", label), node("dd", value));
     card.append(dl);
-    // 基础信息之后紧跟画像：打开编辑时直接给输入框，否则只读展示。
-    card.append(editEnabled ? profileEditor(item)
-      : profileBlock(item.profile, t("还没有画像记录。")));
-    const sources = node("details"); sources.append(node("summary", t("真实来源会话")));
+    // 基础信息之后紧跟画像：打开编辑时直接给输入框，否则只在有内容时展示。
+    const profile = editEnabled ? profileEditor(item) : profileBlock(item.profile);
+    if (profile) card.append(profile);
+    const sources = node("details"); sources.append(node("summary", t("数据来源（排查用）")));
     const sourceBody = node("div", undefined, "details-content");
-    for (const source of list(item.sources)) sourceBody.append(node("p",
-      `${text(source.platform)} / ${text(source.view_scope)} / ${text(source.scene_id)} · ${text(source.context_id)}`, "micro"));
+    for (const source of list(item.sources)) {
+      const scene = source.view_scope === "group" ? t("群 {0}", [text(source.scene_id)]) : t("私聊 {0}", [text(source.scene_id)]);
+      sourceBody.append(node("p", `${text(source.platform)} · ${scene}`, "micro"));
+    }
     if (!sourceBody.childElementCount) sourceBody.append(node("p", t("未提供来源会话，不推测关系维度。"), "hint"));
     sources.append(sourceBody); card.append(sources);
     const peers = list(graph?.peer_edges).filter(edge => edge.source === item.id || edge.target === item.id);
@@ -743,7 +767,7 @@ export function mountRelationships(root, {
     const wrapper = node("div", undefined, "table-wrap"), table = node("table"), head = node("thead"), tr = node("tr");
     wrapper.tabIndex = 0; wrapper.setAttribute("role", "region"); wrapper.setAttribute("aria-label", t("关系表，可左右滚动；每页10条"));
     table.className = "relationship-table";
-    for (const title of [t("人物"), t("好感"), t("亲近阶段"), t("详情")]) { const th = node("th", title); th.scope = "col"; tr.append(th); }
+    for (const title of [t("人物"), t("好感"), t("关系阶段"), t("详情")]) { const th = node("th", title); th.scope = "col"; tr.append(th); }
     head.append(tr); table.append(head);
     const body = node("tbody");
     const items = data.page_size === 10 ? list(data.items) : data.items.slice((page - 1) * 10, page * 10);
