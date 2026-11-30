@@ -92,6 +92,8 @@ if (scenario === "malformed-optional") {
   data.health = [null, { name: "无效状态", status: "__proto__" }];
   data.config.fields.find(item => item.key === "mode").options.unshift(null);
 }
+if (scenario === "emotion-migration") data.config.values.context_emotions_dimension = "conversation";
+if (scenario === "emotion-migration-user") data.config.values.context_emotions_dimension = "user";
 if (scenario === "host-theme") document.documentElement.setAttribute("data-theme", "dark");
 const bridge = {
   async apiGet(path, params) {
@@ -165,6 +167,13 @@ const bridge = {
       const text = (saved || `合成风格摘要：${params.persona_id}。`).slice(0, 2000);
       return { status: "ok", data: { api_version: 1, persona_id: params.persona_id,
         text, characters: text.length, custom: Boolean(saved), available: true } };
+    }
+    if (path === "console/emotion-dimension-preview") {
+      if (scenario === "emotion-migration-error") return fail("unavailable", "合成迁移预览失败");
+      const dimension = data.config.values.context_emotions_dimension || "conversation";
+      return { status: "ok", data: { api_version: 1, dimension,
+        target: params.target, direction: params.target === "user" ? "merge" : "split",
+        records: 3, accounts: 2, kept_accounts: 0, current_context: true } };
     }
     if (path === "console/emotion-images") return { status: "ok", data: { api_version: 1, moods: [] } };
     if (path === "console/relationships") {
@@ -265,6 +274,12 @@ const bridge = {
       try { sessionStorage.setItem(configKey, JSON.stringify(data.config)); } catch (_) {}
       if (["save-timeout", "save-fast-timeout"].includes(scenario)) return fail("timeout", "合成配置写入后回执超时");
       return { status: "ok", data: payload.receipt === "config" ? { api_version: 1, config: clone(data.config) } : clone(data) };
+    }
+    if (path === "console/emotion-dimension-migrate") {
+      if (payload.confirmed !== true) return fail("validation_error", "需要确认后才合并");
+      if (scenario === "emotion-migration-error") return fail("unavailable", "合成合并失败");
+      return { status: "ok", data: { api_version: 1, dimension: "user", direction: "merge",
+        records: 3, accounts: 2, created: 2, updated: 0, kept: 0 } };
     }
     if (path === "console/relationship") {
       if (Object.keys(payload).some(key => !["persona_id", "context_id", "platform", "account_id", "score", "frozen", "note", "expected_version", "reason"].includes(key))) {

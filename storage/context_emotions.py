@@ -7,6 +7,9 @@
 import json
 
 from ..contracts import StateRecord, account_person_key
+from ..emotion_dimension_migration import (
+    fork_to_conversation, merge_to_people, preview_fork, preview_merge,
+)
 
 PERSON_KIND = "context_emotion"
 
@@ -67,3 +70,31 @@ class ContextEmotionStore:
             (key, PERSON_KIND, write.expected_version + 1, now, payload),
         )
         return {f"{PERSON_KIND}": write.expected_version + 1}
+
+    async def context_emotion_merge_preview(self):
+        """切到用户维度前预览：会合并多少条会话记录、涉及多少账号。"""
+        return await self._run(lambda db: preview_merge(db))
+
+    async def context_emotion_fork_preview(self):
+        """切回会话维度前预览：会清空多少条会话记录。"""
+        return await self._run(lambda db: preview_fork(db))
+
+    async def merge_context_emotions_to_person(self, *, actor_id, reason):
+        """把历史会话情绪补合并到人级记录；幂等，可重复调用。"""
+        return await self._run(lambda db: merge_to_people(
+            db, actor_id=actor_id, reason=reason, now=self._now()))
+
+    async def fork_context_emotions_to_conversation(self, *, context=None,
+                                                    actor_id, reason):
+        """拆回会话维度：当前会话拿合并值，其余会话清零。"""
+        token = ({"account_key": context.account_key,
+                  "persona_revision": context.persona_revision,
+                  "identity_revision": context.identity_revision,
+                  "audience": list(context.audience)} if context else None)
+        return await self._run(lambda db: fork_to_conversation(
+            db,
+            current_scope_key=context.scope_key if context else None,
+            current_generation=(self._generation(db, context) if context else None),
+            current_account_id=context.account_id if context else None,
+            current_token=token,
+            actor_id=actor_id, reason=reason, now=self._now()))

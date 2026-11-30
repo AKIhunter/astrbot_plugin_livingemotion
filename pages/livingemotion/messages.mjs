@@ -1107,5 +1107,24 @@ LivingEmotion 风格摘要|LivingEmotion style summary|LivingEmotion スタイ�
 发送中|Sending|送信中
 待处理|Pending|処理待ち
 今日额度占用 {0}/{1} · 平台确认 {2} · 未知 {3} · 取消 {4} · 失败 {5} · 处理中 {6}|Today's quota used {0}/{1} · Confirmed {2} · Unknown {3} · Cancelled {4} · Failed {5} · In progress {6}|本日の使用枠 {0}/{1} · 確認済み {2} · 不明 {3} · 取消 {4} · 失敗 {5} · 処理中 {6}
-旧样本未记录情绪基准，部分历史曲线按默认基准推算。|Older samples lack an emotion baseline; parts of this history use the default baseline.|古いサンプルには感情基準がなく、一部の履歴は既定の基準で推算しています。`;
+旧样本未记录情绪基准，部分历史曲线按默认基准推算。|Older samples lack an emotion baseline; parts of this history use the default baseline.|古いサンプルには感情基準がなく、一部の履歴は既定の基準で推算しています。
+切换对象情绪维度|Switch object emotion dimension|対象感情の単位を切り替え
+将合并 {0} 条会话情绪记录，涉及 {1} 个账号。合并后同一 QQ 在各群和私聊共用一条记录。|Merge {0} conversation emotion records across {1} accounts. After merging, one QQ shares one record across groups and private chats.|会話ごとの感情記録 {0} 件を {1} アカウント分統合します。統合後は同じ QQ がグループと個人チャットで 1 件の記録を共有します。
+将清空 {0} 条会话情绪记录，涉及 {1} 个账号；只把当前账号的合并情绪复制到当前会话，其余会话从零开始。|Clear {0} conversation emotion records across {1} accounts; only the current account's merged emotions are copied into the current conversation, and all other conversations start from zero.|会話ごとの感情記録 {0} 件を {1} アカウント分消去します。現在のアカウントの統合済み感情だけを現在の会話にコピーし、他の会話はゼロから始めます。
+没有需要合并的历史记录，但切换后各会话的历史分布不再参与读取。|No historical records need merging, but per-conversation distributions will no longer be read after switching.|統合が必要な履歴はありませんが、切り替え後は会話ごとの分布を読みません。
+当前未选择具体会话：切换后所有会话都从零开始。|No specific conversation is selected: all conversations will start from zero after switching.|具体的な会話が選択されていません。切り替え後はすべての会話がゼロから始まります。
+此操作不可逆，已合并的历史分布无法恢复。|This action cannot be undone; merged historical distributions cannot be restored.|この操作は元に戻せません。統合済みの履歴分布は復元できません。
+确认切换并保存|Confirm switch and save|切り替えて保存
+迁移影响读取失败，未保存。请稍后重试。|Could not read the migration impact; nothing was saved. Try again later.|移行の影響を読み取れませんでした。保存していません。後でもう一度お試しください。
+已取消切换，其他修改保留待保存。|Switch cancelled; other edits are kept for saving.|切り替えを中止しました。他の変更は保存待ちとして保持しています。
+已合并 {0} 条会话情绪记录，涉及 {1} 个账号。|Merged {0} conversation emotion records across {1} accounts.|会話ごとの感情記録 {0} 件を {1} アカウント分統合しました。
+已清空 {0} 条会话情绪记录，涉及 {1} 个账号。|Cleared {0} conversation emotion records across {1} accounts.|会話ごとの感情記録 {0} 件を {1} アカウント分消去しました。
+检测到 {0} 条历史会话情绪记录尚未合并，涉及 {1} 个账号。|{0} historical conversation emotion records across {1} accounts have not been merged yet.|履歴の会話感情記録 {0} 件（{1} アカウント）がまだ統合されていません。
+立即合并历史情绪|Merge historical emotions now|履歴の感情を今すぐ統合
+确认合并历史情绪|Confirm historical emotion merge|履歴感情の統合を確認
+立即合并|Merge now|今すぐ統合
+已合并 {0} 条记录，涉及 {1} 个账号。|Merged {0} records across {1} accounts.|記録 {0} 件を {1} アカウント分統合しました。
+历史会话情绪已是最新，无需合并。|Historical conversation emotions are up to date; no merge needed.|履歴の会話感情は最新です。統合は不要です。
+合并失败，请稍后重试。|Merge failed; try again later.|統合に失敗しました。後でもう一度お試しください。
+迁移结果无效，请刷新后核对。|Invalid migration result; refresh and verify.|移行結果が無効です。更新して確認してください。`;
 export const messages = Object.fromEntries((rows + "\n" + more + "\n" + shell + "\n" + daily + "\n" + saveBar).split("\n").map(row => { const [key, en, ja] = row.split("|"); return [key, [en, ja]]; }));

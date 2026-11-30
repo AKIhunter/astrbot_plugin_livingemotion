@@ -11,6 +11,7 @@ PLUGIN_NAME = "astrbot_plugin_livingemotion"
 RESPONSE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 ROUTES = (
     ("state", "GET"), ("records", "GET"), ("config", "POST"), ("configuration", "GET"),
+    ("emotion-dimension-preview", "GET"), ("emotion-dimension-migrate", "POST"),
     ("preview", "POST"), ("action", "POST"),
     ("scopes", "GET"), ("relationships", "GET"), ("relationship", "POST"),
     ("profile", "POST"), ("self-profile", "POST"),
@@ -54,6 +55,12 @@ class PageAPI:
 
     async def configuration(self):
         return await self._dispatch("configuration")
+
+    async def emotion_dimension_preview(self):
+        return await self._dispatch("emotion-dimension-preview")
+
+    async def emotion_dimension_migrate(self):
+        return await self._dispatch("emotion-dimension-migrate")
 
     async def preview(self):
         return await self._dispatch("preview")
@@ -160,7 +167,8 @@ class PageAPI:
             else:
                 parameters = await body_parameters(operation, request)
             if operation in ("config", "action", "relationship", "memory-sync", "experience-generate",
-                             "behavior-simulate", "style-summary-save", "style-summary-draft"):
+                             "behavior-simulate", "style-summary-save", "style-summary-draft",
+                             "emotion-dimension-migrate"):
                 parameters["actor_id"] = actor_id
             # Parsing may yield; never start business work on a stopped instance.
             if self._closed:

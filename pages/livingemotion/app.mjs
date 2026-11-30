@@ -1346,7 +1346,8 @@ const personaStyleApi = {
   },
 };
 function renderSettings() {
-  settingsView($("settings"), state, state.options, updateControls, personaDescriptionLoader, personaStyleApi);
+  settingsView($("settings"), state, state.options, updateControls, personaDescriptionLoader,
+    personaStyleApi, emotionMigrationApi);
 }
 function navigateToSettings(group) {
   navigate("settings");
@@ -1811,6 +1812,105 @@ async function refreshState(automatic) {
     state.loading = false; updateControls();
   }
 }
+// 维度切换的不可逆确认。返回 false 表示用户取消或预览失败，调用方不要保存。
+function emotionMigrationDialog(titleText, bodyText, confirmLabel) {
+  return new Promise(resolve => {
+    const dialog = node("dialog", undefined, "emotion-migration-dialog");
+    const title = node("h2", titleText);
+    title.id = "emotion-migration-title";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const body = node("p", bodyText);
+    const warning = node("p", t("此操作不可逆，已合并的历史分布无法恢复。"),
+      "emotion-migration-warning");
+    const cancel = button(t("取消"), () => finish(false));
+    const confirm = button(confirmLabel, () => finish(true), "primary");
+    const actions = node("div", undefined, "simulation-actions");
+    actions.append(cancel, confirm);
+    dialog.append(title, body, warning, actions);
+    function finish(value) {
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    }
+    dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+async function confirmEmotionDimensionChange(target) {
+  let preview;
+  try {
+    preview = await api.emotionDimensionPreview(target, state.contextId);
+  } catch (error) {
+    handleError(error);
+    notify(t("迁移影响读取失败，未保存。请稍后重试。"), "warning");
+    return undefined;
+  }
+  if (!preview || preview.api_version !== 1 || preview.target !== target ||
+      preview.direction !== (target === "user" ? "merge" : "split")) {
+    notify(t("迁移影响读取失败，未保存。请稍后重试。"), "warning");
+    return undefined;
+  }
+  const records = Number(preview.records) || 0;
+  const accounts = Number(preview.accounts) || 0;
+  let body = target === "user"
+    ? (records > 0
+      ? t("将合并 {0} 条会话情绪记录，涉及 {1} 个账号。合并后同一 QQ 在各群和私聊共用一条记录。",
+        [String(records), String(accounts)])
+      : t("没有需要合并的历史记录，但切换后各会话的历史分布不再参与读取。"))
+    : t("将清空 {0} 条会话情绪记录，涉及 {1} 个账号；只把当前账号的合并情绪复制到当前会话，其余会话从零开始。",
+      [String(records), String(accounts)]);
+  if (target === "conversation" && preview.current_context !== true) {
+    body += t("当前未选择具体会话：切换后所有会话都从零开始。");
+  }
+  const confirmed = await emotionMigrationDialog(t("切换对象情绪维度"), body,
+    t("确认切换并保存"));
+  return confirmed ? preview : null;
+}
+// 已切到用户维度但历史未合并：设置页按钮触发的一次性合并。
+async function mergeHistoricalEmotions(box) {
+  if (!canWrite() || state.writing) return;
+  let preview;
+  try {
+    preview = await api.emotionDimensionPreview("user", state.contextId);
+  } catch (error) { handleError(error); return; }
+  if (!preview || preview.api_version !== 1 || !(preview.records > 0)) {
+    notify(t("历史会话情绪已是最新，无需合并。"));
+    if (box) box.hidden = true;
+    return;
+  }
+  const confirmed = await emotionMigrationDialog(t("确认合并历史情绪"),
+    t("将合并 {0} 条会话情绪记录，涉及 {1} 个账号。合并后同一 QQ 在各群和私聊共用一条记录。",
+      [String(preview.records), String(preview.accounts)]),
+    t("立即合并"));
+  if (!confirmed) return;
+  state.writing = true; updateControls();
+  notify("");
+  try {
+    const result = await api.migrateEmotionDimension({
+      expected_revision: state.data.revision,
+      reason: "控制台合并对象情绪历史记录",
+      confirmed: true,
+    });
+    if (!result || result.api_version !== 1) {
+      throw new PageError("invalid_response", t("迁移结果无效，请刷新后核对。"));
+    }
+    notify(t("已合并 {0} 条记录，涉及 {1} 个账号。", [
+      String(result.records), String(result.accounts)]));
+    if (box) box.hidden = true;
+    void loadState({ automatic: true });
+  } catch (error) {
+    handleError(error);
+    notify(t("合并失败，请稍后重试。"), "warning");
+  } finally {
+    state.writing = false; updateControls();
+  }
+}
+const emotionMigrationApi = {
+  preview: () => api.emotionDimensionPreview("user", state.contextId),
+  run: box => mergeHistoricalEmotions(box),
+};
+
 async function saveConfig() {
   if ($("save").disabled) return;
   const invalid = $("settings").querySelector(":invalid");
@@ -1819,7 +1919,7 @@ async function saveConfig() {
   // 使此前自动读取的旧响应失效，不能覆盖新保存的配置回执。
   const generation = ++state.generation;
   const compact = state.data.capabilities.includes("config.receipt");
-  let saved = false, submitted = false;
+  let saved = false, submitted = false, migrationPreview = null;
   state.writing = true; updateControls();
   notify("");
   try {
@@ -1830,6 +1930,19 @@ async function saveConfig() {
     if (state.conflict) return;
     if (!Object.keys(state.draft).length) {
       notify(t("最新配置已包含你的修改。")); return;
+    }
+    // 维度切换会合并或清空历史对象情绪，必须先给不可逆提示再保存。
+    const targetDimension = state.draft.context_emotions_dimension;
+    if (typeof targetDimension === "string" &&
+        targetDimension !== text(state.data.config.values.context_emotions_dimension, "")) {
+      migrationPreview = await confirmEmotionDimensionChange(targetDimension);
+      if (!migrationPreview) {
+        delete state.draft.context_emotions_dimension;
+        const select = $("settings").querySelector("#config-context_emotions_dimension");
+        if (select) select.value = text(state.data.config.values.context_emotions_dimension, "conversation");
+        if (migrationPreview === null) notify(t("已取消切换，其他修改保留待保存。"));
+        return;
+      }
     }
     submitted = true;
     const previousPersona = text(state.data?.config?.values?.persona_id, "");
@@ -1854,7 +1967,15 @@ async function saveConfig() {
     saved = true;
     state.stale = false;
     syncSettingsValues($("settings"), state);
-    notify(t("已保存到原生配置。"));
+    if (migrationPreview && migrationPreview.direction === "merge") {
+      notify(t("已保存到原生配置。") + " " + t("已合并 {0} 条会话情绪记录，涉及 {1} 个账号。",
+        [String(migrationPreview.records), String(migrationPreview.accounts)]));
+    } else if (migrationPreview && migrationPreview.direction === "split") {
+      notify(t("已保存到原生配置。") + " " + t("已清空 {0} 条会话情绪记录，涉及 {1} 个账号。",
+        [String(migrationPreview.records), String(migrationPreview.accounts)]));
+    } else {
+      notify(t("已保存到原生配置。"));
+    }
   } catch (error) {
     if (generation !== state.generation) return;
     if (pageError(error).code === "version_conflict" && !saved) {

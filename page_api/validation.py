@@ -20,6 +20,7 @@ ACTIONS = frozenset({
 QUERY_FIELDS = {
     "state": SCOPE_FIELDS,
     "configuration": SCOPE_FIELDS,
+    "emotion-dimension-preview": frozenset({"target", "context_id"}),
     "records": SCOPE_FIELDS | {"kind", "page", "page_size", "query"},
     "scopes": SCOPE_FIELDS,
     "relationships": SCOPE_FIELDS | {"page", "page_size", "query", "limit", "graph_scope"},
@@ -33,6 +34,7 @@ QUERY_FIELDS = {
 }
 BODY_FIELDS = {
     "config": frozenset({"context_id", "expected_revision", "patch", "reason", "receipt"}),
+    "emotion-dimension-migrate": frozenset({"expected_revision", "reason", "confirmed"}),
     "preview": frozenset({"context_id"}),
     "action": frozenset({"context_id", "action", "expected_revision", "reason", "confirmed",
                          "entry_id", "pinned", "expected_pinned", "promise_id"}),
@@ -94,6 +96,12 @@ def query_parameters(operation: str, query) -> dict:
         values[key] = items[0]
     if operation == "settings-options":
         return {}
+    if operation == "emotion-dimension-preview":
+        target = values.get("target")
+        if target not in ("user", "conversation"):
+            invalid()
+        return {"target": target,
+                "context_id": text(values.get("context_id", ""), 512, required=False)}
     if operation in ("persona-description", "style-summary"):
         return {"persona_id": text(values.get("persona_id"), 512)}
     if operation == "experience-task":
@@ -258,6 +266,12 @@ async def body_parameters(operation: str, request) -> dict:
                 "reason": text(values.get("reason") or "控制台编辑风格摘要", 1000).strip()}
     if operation == "style-summary-draft":
         return {"persona_id": text(values.get("persona_id"), 512)}
+    if operation == "emotion-dimension-migrate":
+        if values.get("confirmed") is not True:
+            invalid()
+        return {"expected_revision": revision(values.get("expected_revision")),
+                "reason": text(values.get("reason") or "控制台合并对象情绪历史记录", 1000).strip(),
+                "confirmed": True}
     if operation == "experience-generate":
         if values.get("kind") not in ("diary", "dream"):
             invalid()

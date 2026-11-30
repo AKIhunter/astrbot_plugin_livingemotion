@@ -383,7 +383,27 @@ function renderCouplingStatus(section, state) {
   section.append(box);
 }
 
-export function renderSettings(root, state, options, updateControls, descriptionLoader, styleApi) {
+// 「已切到用户维度、历史未合并」的补合并入口；只在检测到待合并记录时显示。
+function emotionMigrationNotice(migrationApi) {
+  if (!migrationApi) return null;
+  const box = node("div", undefined, "emotion-migration");
+  const textLine = node("p", "", "hint");
+  const action = button(t("立即合并历史情绪"), () => migrationApi.run(box), "primary");
+  action.disabled = true;
+  box.hidden = true;
+  box.append(textLine, action);
+  void Promise.resolve().then(() => migrationApi.preview()).then(preview => {
+    if (!preview || preview.dimension !== "user" || !(preview.records > 0)) return;
+    textLine.textContent = t("检测到 {0} 条历史会话情绪记录尚未合并，涉及 {1} 个账号。", [
+      String(preview.records), String(preview.accounts)]);
+    action.disabled = false;
+    box.hidden = false;
+  }).catch(() => { /* 读取失败不阻塞设置页；保存时仍会再次校验。 */ });
+  return box;
+}
+
+export function renderSettings(root, state, options, updateControls, descriptionLoader, styleApi,
+  migrationApi) {
   const experienceOnly = state.section === "experience";
   // 配置里 persona_id 为空表示跟随宿主当前会话人格，风格摘要仍需按该人格读写。
   const sessionPersona = text(state.data?.persona?.id ?? state.data?.selection?.persona_id, "");
@@ -647,6 +667,11 @@ export function renderSettings(root, state, options, updateControls, description
         control = node("div", undefined, "number-list-control"); control.append(input, suggestions);
       }
       wrapper.append(description, control);
+      if (field.key === "context_emotions_dimension" &&
+          state.data.config.values.context_emotions_dimension === "user") {
+        const notice = emotionMigrationNotice(migrationApi);
+        if (notice) wrapper.append(notice);
+      }
       // 已经有二级分组的字段（长夜的五张卡），一律留在自己的卡片里：
       // 关键词（limit/read/lead 之类）只用来给「没有分组」的字段兜底，
       // 否则「唤醒回复轮数」会因为有 limit 被扔进高级设置，卡片里就少一项。

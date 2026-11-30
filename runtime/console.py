@@ -1941,6 +1941,68 @@ class Console:
             "groups": self._settings_groups(), "reasons": reasons,
         }
 
+    async def _migration_context(self, context_id):
+        """把页面当前落点解析成一个真实会话；没有就不复制初始值。"""
+        if not context_id:
+            return None
+        context = self._contexts.get(context_id)
+        if context is not None:
+            return context
+        # 用户维度会按人级键选中一个 QQ 的全部会话；优先取本进程里最新的一条。
+        matches = [c for c in self._contexts.values()
+                   if contracts.account_person_key(c) == context_id]
+        if matches:
+            return matches[-1]
+        try:
+            for candidate in await self.store.list_contexts(limit=512):
+                if (candidate.account_key == context_id
+                        or contracts.account_person_key(candidate) == context_id):
+                    return candidate
+        except Exception:
+            return None
+        return None
+
+    async def _migrate_emotion_dimension(self, target, *, context_id, actor_id, reason):
+        if target == "user":
+            return await self.store.merge_context_emotions_to_person(
+                actor_id=actor_id, reason=reason)
+        context = await self._migration_context(context_id)
+        return await self.store.fork_context_emotions_to_conversation(
+            context=context, actor_id=actor_id, reason=reason)
+
+    async def console_emotion_dimension_preview(self, target="user", context_id=""):
+        """切换前预览；只读，不写审计。"""
+        self._open()
+        await self.refresh_config()
+        if target not in ("user", "conversation"):
+            raise ApplicationError("validation_error", "Invalid emotion dimension target")
+        if target == "user":
+            stats = await self.store.context_emotion_merge_preview()
+        else:
+            stats = await self.store.context_emotion_fork_preview()
+            stats["current_context"] = await self._migration_context(context_id) is not None
+        return {"api_version": 1, "dimension": self.config.context_emotions_dimension,
+                "target": target,
+                "direction": "merge" if target == "user" else "split", **stats}
+
+    async def console_emotion_dimension_migrate(self, expected_revision, reason, actor_id,
+                                                confirmed):
+        """已切到用户维度但历史记录未合并时，补做一次性合并。"""
+        self._open()
+        self._actor(actor_id, reason)
+        if confirmed is not True:
+            raise ApplicationError("validation_error", "Explicit confirmation is required")
+        await self.refresh_config()
+        async with self._config_lock:
+            if expected_revision not in (self.config_revision, self.revision):
+                raise ApplicationError("version_conflict", "Configuration changed; refresh first")
+            if self.config.context_emotions_dimension != "user":
+                raise ApplicationError("validation_error",
+                                       "Only the user dimension can merge historical records")
+            stats = await self.store.merge_context_emotions_to_person(
+                actor_id=actor_id, reason=reason)
+        return {"api_version": 1, "dimension": "user", **stats}
+
     async def update_config(self, patch, *, expected_revision, reason, actor_id, context_id="", receipt="state"):
         self._open()
         if receipt not in ("state", "config"):
@@ -1982,6 +2044,8 @@ class Console:
                 updated = Config.from_mapping({**to_dict(self.config), **patch})
             except (ValueError, TypeError, KeyError, OverflowError):
                 raise ApplicationError("validation_error", "Invalid configuration value") from None
+            dimension_changed = (
+                updated.context_emotions_dimension != self.config.context_emotions_dimension)
             old = dict(self.native_config)
             self.native_config.update(patch)
             try:
@@ -1992,6 +2056,25 @@ class Console:
                 self.native_config.clear()
                 self.native_config.update(old)
                 raise ApplicationError("unavailable", "Native configuration could not be saved") from None
+            if dimension_changed:
+                # 配置已落盘；迁移失败时回滚配置，避免切换成功但历史数据没处理。
+                try:
+                    await self._migrate_emotion_dimension(
+                        updated.context_emotions_dimension, context_id=context_id,
+                        actor_id=actor_id, reason=reason)
+                except Exception:
+                    logger.warning("[LE-config] 对象情绪维度迁移失败，回滚配置", exc_info=True)
+                    self.native_config.clear()
+                    self.native_config.update(old)
+                    try:
+                        saved = self.native_config.save_config()
+                        if inspect.isawaitable(saved):
+                            await saved
+                    except Exception:
+                        logger.warning("[LE-config] 回滚原生配置失败，请检查配置文件",
+                                       exc_info=True)
+                    raise ApplicationError(
+                        "unavailable", "对象情绪维度迁移失败，配置未保存。") from None
             await self._replace_config(updated)
             await self.store.append_audit(action="config.update", actor_id=actor_id,
                                           reason=reason, value={"fields": sorted(patch)})

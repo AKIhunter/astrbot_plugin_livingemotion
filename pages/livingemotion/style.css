@@ -61,6 +61,14 @@
 .behavior-simulation-dialog { width: min(340px, calc(100% - 32px)); border: 1px solid var(--line); padding: 24px; background: var(--surface); color: var(--text); }
 .behavior-simulation-dialog::backdrop { background: rgb(0 0 0 / .45); }
 .behavior-simulation-dialog select { display: block; width: 100%; margin: 8px 0 20px; }
+.emotion-migration { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--subtle); }
+.emotion-migration p { margin: 0 0 8px; }
+.emotion-migration-warning { margin: 12px 0; padding: 10px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--warn, #a15c00) 12%, transparent);
+  color: var(--text); font-weight: 600; }
+.emotion-migration-dialog { width: min(420px, calc(100% - 32px)); }
+.emotion-migration-dialog p { margin: 0 0 8px; line-height: 1.7; }
 .simulation-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .sub-tabs.experience-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
   position: relative; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
