@@ -1,11 +1,12 @@
 """对象情绪维度切换的历史迁移：会话→人级合并、人级→会话拆分、补合并与幂等。"""
-import json
 
 import pytest
-
 from astrbot_plugin_livingemotion import emotion_dimension_migration as migration
 from astrbot_plugin_livingemotion.contracts import (
-    Context, SceneKind, StateWrite, account_person_key,
+    Context,
+    SceneKind,
+    StateWrite,
+    account_person_key,
 )
 from astrbot_plugin_livingemotion.domain.context_emotion import empty_state
 from astrbot_plugin_livingemotion.runtime.application import ApplicationError
@@ -28,7 +29,7 @@ async def scene_state(app, context):
 
 @pytest.mark.asyncio
 async def test_switch_to_user_merges_latest_scene_record_and_keeps_audit(tmp_path):
-    app, _, native, clock = await local_app(tmp_path)
+    app, _, _, clock = await local_app(tmp_path)
     try:
         _, group = await group_ingest(app, "warm", UNFAIR, "g1", "a")
         group_state = await scene_state(app, group)

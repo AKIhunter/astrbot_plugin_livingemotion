@@ -8,7 +8,10 @@ import json
 
 from ..contracts import StateRecord, account_person_key
 from ..emotion_dimension_migration import (
-    fork_to_conversation, merge_to_people, preview_fork, preview_merge,
+    fork_to_conversation,
+    merge_to_people,
+    preview_fork,
+    preview_merge,
 )
 
 PERSON_KIND = "context_emotion"
