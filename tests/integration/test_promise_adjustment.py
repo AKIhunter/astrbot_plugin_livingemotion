@@ -47,6 +47,28 @@ async def test_legacy_waiting_is_asked_once_across_restart(scenario):
     assert s.peer.calls == 0 and not s.sends
 
 
+async def test_exhausted_task_is_terminal_and_asks_adjust_or_cancel(scenario):
+    s = scenario
+    pid = await handoff(s, kind="rate_limited")
+    await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
+    await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
+    row = await s.service.promises.get(pid)
+    assert (row["status"], row["last_error"]) == ("failed", "retry_exhausted")
+
+    s.app.purpose_model = AsyncMock(return_value="你啊，想改改画面，还是这次就算了？")
+    notice = AsyncMock(return_value="sent")
+    s.app.send_promise_notice = notice
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    text = notice.call_args.args[1]
+    assert "改" in text and "算了" in text and "保留" not in text
+    s.app.purpose_model.assert_awaited_once()
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "failed" and row["adjustment_notice_state"] == "sent"
+    await s.service.run_due()
+    notice.assert_awaited_once()
+
+
 async def test_lh_already_asked_never_gets_second_question(scenario):
     s = scenario
     notice = isolate_notice(s)

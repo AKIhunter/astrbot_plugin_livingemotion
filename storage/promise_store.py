@@ -711,9 +711,9 @@ class PromiseStore:
                 tries = int(row["retry_count"] or 0)
                 if tries >= max_retry:
                     db.execute(
-                        """UPDATE promises SET status='failed', updated_at=?, last_error=?
+                        """UPDATE promises SET status='failed', updated_at=?, last_error='retry_exhausted'
                            WHERE promise_id=?""",
-                        (now, str(error or "retry_exhausted")[:300], promise_id))
+                        (now, promise_id))
                     return {"status": "exhausted", "retry_count": tries}
                 db.execute(
                     """UPDATE promises SET status='scheduled', due_at=?, updated_at=?,
@@ -728,6 +728,17 @@ class PromiseStore:
             "at": now, "promise_id": promise_id, "due_at": retry_at, **result,
         })
         return result
+
+    async def fail_retry_exhausted(self, promise_id: str) -> bool:
+        """额度用尽：直接结束任务，不留在 waiting/待办里。"""
+        await self.ensure()
+        now = self.store.clock()
+        changed = await self.store._run(lambda db: db.execute(
+            """UPDATE promises SET status='failed', last_error='retry_exhausted', updated_at=?
+               WHERE promise_id=?
+               AND status IN ('waiting','unknown','scheduled','running')""",
+            (now, promise_id)))
+        return changed.rowcount == 1
 
     async def reclaim(self, promise_id: str) -> dict[str, Any]:
         """把卡在 running/unknown 的行拉回 scheduled，供重启后自愈。"""
@@ -840,11 +851,16 @@ class PromiseStore:
 
         def read(db):
             rows = db.execute(
-                """SELECT * FROM promises WHERE status IN ('waiting','unknown')
-                   AND last_error IN ('content_rejected','prompt_too_long','prompt_adjustment_required',
-                                      'provider_error','result_unknown','delivery_unknown',
-                                      'quota_exhausted','rate_limited','image_action_unknown',
-                                      'action_interrupted','image_rejected','image_unavailable')
+                """SELECT * FROM promises WHERE (
+                       (status IN ('waiting','unknown')
+                        AND last_error IN ('content_rejected','prompt_too_long',
+                                           'prompt_adjustment_required','provider_error',
+                                           'result_unknown','delivery_unknown','quota_exhausted',
+                                           'rate_limited','image_action_unknown','action_interrupted',
+                                           'image_rejected','image_unavailable'))
+                       OR (status='failed' AND last_error='retry_exhausted'
+                           AND handoff_key!='')
+                     )
                    AND adjustment_notice_state IN ('','rejected')
                    AND adjustment_notice_attempt<3 AND adjustment_notice_retry_at<=?
                    ORDER BY updated_at,promise_id LIMIT ?""",
@@ -904,8 +920,11 @@ class PromiseStore:
                 if (not row or row["scope_key"] != context.scope_key
                         or row["handoff_account_key"] not in ("", context.account_key)
                         or row["generation"] != self.store._generation(db, context)
-                        or row["status"] not in ("waiting", "unknown")
-                        or row["last_error"] not in NOTICE_KINDS
+                        or not (row["status"] in ("waiting", "unknown")
+                                or (row["status"] == "failed"
+                                    and row["last_error"] == "retry_exhausted"))
+                        or (row["last_error"] not in NOTICE_KINDS
+                            and row["last_error"] != "retry_exhausted")
                         or row["adjustment_notice_state"] not in ("", "rejected")
                         or row["adjustment_notice_attempt"] >= 3
                         or row["adjustment_notice_retry_at"] > now):
@@ -923,7 +942,9 @@ class PromiseStore:
         await self.ensure()
         await self.store._run(lambda db: db.execute(
             """UPDATE promises SET adjustment_notice_retry_at=?
-               WHERE promise_id=? AND status IN ('waiting','unknown')
+               WHERE promise_id=?
+               AND (status IN ('waiting','unknown')
+                    OR (status='failed' AND last_error='retry_exhausted'))
                AND adjustment_notice_state IN ('','rejected')""", (retry_at, promise_id)))
 
     async def finish_adjustment_notice(self, promise_id: str, attempt: int, *,
@@ -935,7 +956,9 @@ class PromiseStore:
         def write(db):
             changed = db.execute(
                 """UPDATE promises SET adjustment_notice_state=?,adjustment_notice_retry_at=?
-                   WHERE promise_id=? AND status IN ('waiting','unknown')
+                   WHERE promise_id=?
+                   AND (status IN ('waiting','unknown')
+                        OR (status='failed' AND last_error='retry_exhausted'))
                    AND adjustment_notice_state='sending' AND adjustment_notice_attempt=?
                    AND action_result_json=?""",
                 (state, retry_at, promise_id, attempt, payload))

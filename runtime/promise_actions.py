@@ -36,6 +36,8 @@ class ImagePromiseAction:
 
     async def run(self, context, row):
         pid = row["promise_id"]
+        if row.get("last_error") == "retry_exhausted":
+            return {"status": "exhausted"}
         store = self.service.promises
         revision = self.app.revision
         generation = int(row.get("generation") or 0)

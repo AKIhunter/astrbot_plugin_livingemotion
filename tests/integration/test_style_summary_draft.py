@@ -180,11 +180,11 @@ async def test_unusable_persona_is_rejected_before_any_model_call(tmp_path, monk
 @pytest.mark.parametrize("fault,code,status,message", [
     ("timeout", "timeout", 504, "模型响应超时（上限 30 秒），没有生成草稿"),
     # 结果未知（上游没给出可用正文）不是超时：分开报，并带上原因码。
-    ("unknown", "empty_response", 502, "模型没有返回正文（model_output_invalid，用时 <n> 秒），没有生成草稿"),
-    ("provider", "empty_response", 502, "模型没有返回正文（provider_result_unknown，用时 <n> 秒），没有生成草稿"),
+    ("unknown", "empty_response", 502, "模型没有返回正文（model_output_invalid，用时 <n> 秒），可以换个模型再试"),
+    ("provider", "empty_response", 502, "模型没有返回正文（provider_result_unknown，用时 <n> 秒），可以换个模型再试"),
     ("crash", "unavailable", 503, "模型生成失败，没有生成草稿"),
-    ("blank", "empty_response", 502, "模型没有返回正文（output_unusable，用时 <n> 秒），没有生成草稿"),
-    ("nul", "empty_response", 502, "模型没有返回正文（output_unusable，用时 <n> 秒），没有生成草稿"),
+    ("blank", "empty_response", 502, "模型没有返回正文（output_unusable，用时 <n> 秒），可以换个模型再试"),
+    ("nul", "empty_response", 502, "模型没有返回正文（output_unusable，用时 <n> 秒），可以换个模型再试"),
 ])
 async def test_model_failure_is_a_clean_error_and_writes_nothing(tmp_path, monkeypatch, fault, code, status, message):
     app, bindings, _ = await make_app(tmp_path, monkeypatch, {"provider_id": "main"})

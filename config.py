@@ -117,6 +117,7 @@ class Config:
     # 加人格都装不下，日记/梦境永远 input_token_limit。32768 字节约
     # 11k 汉字，主流模型都吃得下。
     model_input_tokens: int = 32768
+    # 兼容保留：仅用于 LE 内部额度估算，不再作为请求的 max_tokens。
     model_output_tokens: int = 1024
     model_timeout_seconds: int = 30
     window_days: int = 7

@@ -400,7 +400,7 @@ class LivingEmotionAPI:
                 return self._result("unavailable", "promise_actions_disabled")
             failure = event.get_extra("_livinghello_image_failure")
             if (not isinstance(failure, dict)
-                    or failure.get("notified") is not True
+                    or type(failure.get("notified", False)) is not bool
                     or failure.get("kind") not in {
                         "content_rejected", "rate_limited", "provider_error", "result_unknown",
                         "delivery_unknown", "quota_exhausted", "prompt_too_long", "prompt_adjustment_required"}

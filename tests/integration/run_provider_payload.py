@@ -85,7 +85,7 @@ def main():
                 self.assertEqual(len(self.calls), 1)
                 wire = self.calls[0]
                 self.assertEqual(wire["model"], "qwen-plus")
-                self.assertEqual(wire["max_tokens"], 64)
+                self.assertNotIn("max_tokens", wire)
                 self.assertEqual(wire["n"], 1)
                 self.assertFalse(wire["stream"])
                 self.assertEqual(len(wire["messages"]), 2)
@@ -101,7 +101,7 @@ def main():
                 self.provider.set_model("deployment-alias/qwen3-instruct")
                 binding = OpenAIBinding(self.provider)
                 self.assertEqual(await binding.generate("rules", "data", 32, 2), "ok")
-                self.assertEqual(self.calls[0]["max_tokens"], 32)
+                self.assertNotIn("max_tokens", self.calls[0])
 
             async def test_transient_503_does_not_retry_any_layer(self):
                 self.status = 503

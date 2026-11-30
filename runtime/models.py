@@ -137,7 +137,8 @@ class OpenAIBinding:
             "temperature", "top_p", "top_k", "min_p", "presence_penalty",
             "frequency_penalty", "repetition_penalty", "seed",
         ) if isinstance(original, dict) and key in original}
-        extra.update(max_tokens=output_tokens, n=1)
+        # 输出预算只用于 LE 自己的额度记账；不再写进请求，让模型自行决定正文长度。
+        extra.update(n=1)
         if "qwen" in provider.get_model().lower():
             extra.update(enable_thinking=False, chat_template_kwargs={"enable_thinking": False})
         provider.provider_config["custom_extra_body"] = extra
@@ -192,9 +193,10 @@ class RouterBinding:
     async def generate(self, system, data, output_tokens, timeout):
         if type(output_tokens) is not int or not 1 <= output_tokens <= 8192:
             raise ModelUnavailable("invalid_output_budget")
+        # 不传 max_tokens：Router/上游自行决定输出长度；output_tokens 仅用于记账。
         response = await asyncio.wait_for(self.provider.text_chat(
             prompt=data, system_prompt=system, contexts=[], func_tool=None,
-            max_tokens=output_tokens, request_max_retries=1,
+            request_max_retries=1,
         ), timeout)
         return _completion(response)
 
@@ -455,6 +457,9 @@ class Generation:
                             max_output_tokens=None, delivery=False):
         """One budgeted dispatch. Never call inside another model=True worker.
 
+        max_output_tokens 仅为兼容旧调用保留，用作 LE 内部额度估算；
+        不再作为请求的 max_tokens 传给模型。
+
         delivery=True 时用 validate_delivery：承诺兑现发生在到点那一刻，
         用户上一次说话可能是几十分钟前、甚至跨了一次重启，严格版校验
         （要求实时事件）会直接判失败——实测整句只花 170ms 就退成死模板。
@@ -468,7 +473,7 @@ class Generation:
         tokens = binding.count(system, data)
         output = self.config.model_output_tokens if max_output_tokens is None else max_output_tokens
         if (type(tokens) is not int or not 0 < tokens <= self.config.model_input_tokens
-                or type(output) is not int or not 1 <= output <= self.config.model_output_tokens):
+                or type(output) is not int or not 1 <= output <= 8192):
             raise ModelUnavailable("model_token_limit")
         generation = await self.store.get_generation(context)
         watermark = await self.store.human_watermark(context)

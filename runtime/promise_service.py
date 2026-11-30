@@ -527,20 +527,14 @@ class PromiseService:
                     artifact = {}
             except (ValueError, TypeError):
                 artifact = {}
-            await self.promises.defer(
+            result = await self.promises.defer(
                 promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,
                 error=str(outcome.get("reason") or "image_" + str(status)),
                 no_penalty=outcome.get("reason") == "image_executor_version",
                 max_retry=max(0, self.retry_limit - int(artifact.get("prompt_retry_count") or 0)))
-            current = await self.promises.get(promise_id)
-            if current and current["status"] == "failed":
-                # 确定失败耗尽预算也有一次说明和取消入口，随后按等待期限结束。
+            if result.get("status") == "exhausted":
+                # 额度用尽就是失败终态；不再 hold 成 waiting/待办。
                 artifact.update(kind="image_" + str(status), retry_exhausted=True)
-                if current.get("action_state") == "generated":
-                    artifact["stage"] = "delivery"
-                await self.promises.hold_image_failure(
-                    context, promise_id, artifact, expect=("failed",),
-                    state="generated" if current.get("action_state") == "generated" else "held")
             return False
         try:
             composed = await self._compose(context, row)
@@ -647,51 +641,61 @@ class PromiseService:
 
         async def still_waiting():
             current = await self.promises.get(pid) or {}
-            return (current.get("status") in ("waiting", "unknown")
+            return ((current.get("status") in ("waiting", "unknown")
+                     or (current.get("status") == "failed"
+                         and current.get("last_error") == "retry_exhausted"))
                     and current.get("adjustment_notice_state") == "sending"
                     and current.get("adjustment_notice_attempt") == attempt
                     and current.get("action_result_json") == payload)
 
-        # 目标导向 + 人格化（2026-11-22 定稿）：失败不重复用户消息、不问「怎么改」，
-        # 用 closing 模型按人格/情绪/关系生成一句生活化的「晚点给」话术；
-        # 生成失败回退到固定借口。承诺 defer 重试在后台继续，用户无感。
+        # 额度用尽：不说「晚点给 / 先保留」，让模型按人设和上下文问改画面还是算了。
+        # 尚未耗尽：保留原有的等待/核对说明，避免把未知结果伪装成改画面。
+        exhausted = claimed.get("last_error") == "retry_exhausted"
         kind = artifact.get("kind") or claimed.get("last_error")
         prompt_text_stopped = str(artifact.get("reason_code") or "").startswith("prompt_text_")
+        persona = await self.app.persona_style(
+            context.persona_id, getattr(self.app.config, "persona_prompt", ""))
+        try:
+            emo = await self.app._snapshot(context, "emotion", {}) or {}
+            mood = emo.get("mood") or emo.get("value") or {}
+            mood_desc = "、".join(
+                f"{k}{v:+.1f}" for k, v in list(mood.items())[:3]) if isinstance(mood, dict) and mood else "平静"
+        except Exception:
+            mood_desc = "平静"
         text = None
         try:
-            # 未知结果不能用「重新拍」借口掩盖；也无需额外付费生成核对说明。
-            if prompt_text_stopped or kind in {"result_unknown", "delivery_unknown"}:
-                raise ValueError("unknown_result_notice")
-            persona = await self.app.persona_style(
-                context.persona_id, getattr(self.app.config, "persona_prompt", ""))
-            try:
-                emo = await self.app._snapshot(context, "emotion", {}) or {}
-                mood = emo.get("mood") or emo.get("value") or {}
-                mood_desc = "、".join(
-                    f"{k}{v:+.1f}" for k, v in list(mood.items())[:3]) if isinstance(mood, dict) and mood else "平静"
-            except Exception:
-                mood_desc = "平静"
             from ..contracts import prompt_json
-            text = await self.app.purpose_model(
-                context, "closing",
+            if not exhausted and (prompt_text_stopped
+                                  or kind in {"result_unknown", "delivery_unknown"}):
+                raise ValueError("non_retry_notice")
+            system = (
+                "你答应给对方生图，自动重试额度已经用完。不要承诺稍后补上，"
+                "也不要说「先保留」。请用你的人设、当前情绪和聊天上下文，"
+                "用一两句生活化的口语问对方：是想调整一下画面再试，还是这次算了。"
+                "只输出这句话本身，不要固定模板，不要解释内部重试或额度细节。"
+            ) if exhausted else (
                 "你正在和关系亲密的人聊天。刚才答应给对方拍一张图片，但后台出了点小状况，"
                 "一时半会儿出不来。请按你的人设和当前情绪，用一两句生活化的口语告诉对方"
                 "「晚点才能给」，可以找个自然的借口（手机卡了、网络抽了、拍到一半出问题等），"
                 "语气要符合你们当下的关系和你的情绪状态。"
                 "只输出这句话本身，不要解释原因细节，不要承诺具体时间。"
-                "不要重复对方的消息，不要问对方该怎么办。",
+                "不要重复对方的消息，不要问对方该怎么办。"
+            )
+            text = await self.app.purpose_model(
+                context, "closing", system,
                 prompt_json({"persona": persona[:800], "mood": mood_desc,
                              "relation": str(getattr(context, "relation", "亲密"))}),
-                stable_key("promise-excuse", pid, str(artifact.get("request_id")),
+                stable_key("promise-exhausted" if exhausted else "promise-excuse",
+                           pid, str(artifact.get("request_id")),
                            str(claimed.get("adjustment_notice_attempt") or 0)),
                 max_output_tokens=120, delivery=True)
             text = (text or "").strip().strip('"')[:120]
         except Exception:
             text = None
-        if prompt_text_stopped:
+        if prompt_text_stopped and not exhausted:
             text = "这张的画面描述还没准备好。你可以补一句想要的画面，我再试。"
         if not text:
-            text = {
+            text = "这次没弄成，你想改改画面，还是算了？" if exhausted else {
                 "result_unknown": "这张还没拿到结果，我先核对一下，暂时不重复生成。",
                 "delivery_unknown": "图片已经做好了，不过还不确定你有没有收到，我先核对一下。",
             }.get(kind, "这张暂时还没弄好，我先保留着。")

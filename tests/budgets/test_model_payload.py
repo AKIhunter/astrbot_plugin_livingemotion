@@ -22,7 +22,7 @@ async def test_real_provider_request_local_wire_payload(rig, wire, record_proper
         "thinking_disabled": payload.get("enable_thinking") is False,
     })
     assert result == "ok" and len(wire.requests) == 1
-    assert payload["max_tokens"] == 23 and payload["n"] == 1
+    assert "max_tokens" not in payload and payload["n"] == 1
     assert payload["model"] == "qwen-offline-fixture" and "max_completion_tokens" not in payload
     assert [m["role"] for m in payload["messages"]] == ["system", "user"]
     assert "tools" not in payload and "tool_choice" not in payload
@@ -149,7 +149,7 @@ async def test_live_experience_wire_budget_and_persisted_purpose_limit(
     assert denied["reason_code"] == (
         "experience_exists" if purpose == "diary" else "experience_attempt_limit")
     assert len(wire.requests) == (1 if purpose == "diary" else 2)
-    assert all(p["max_tokens"] == 1024 and p["n"] == 1 for p in wire.requests)
+    assert all("max_tokens" not in p and p["n"] == 1 for p in wire.requests)
     assert wire.unchanged()
 
 
@@ -251,5 +251,5 @@ async def test_real_emotion_refinement_payload_budget(rig, wire, record_property
         "max_tokens": wire.requests[0].get("max_tokens") if wire.requests else None,
         "persisted_outcomes": await rig.rows(),
     })
-    assert len(wire.requests) == 1 and wire.requests[0]["max_tokens"] == 1024
+    assert len(wire.requests) == 1 and "max_tokens" not in wire.requests[0]
     assert (await rig.rows())[0]["purpose"] == "emotion" and wire.unchanged()

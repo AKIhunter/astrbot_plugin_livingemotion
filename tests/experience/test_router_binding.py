@@ -40,7 +40,14 @@ async def test_router_binding_forwards_budget_without_openai_contract():
     call = provider.calls[0]
     assert call["prompt"] == "data" and call["system_prompt"] == "sys"
     assert call["contexts"] == [] and call["func_tool"] is None
-    assert call["max_tokens"] == 64 and call["request_max_retries"] == 1
+    assert "max_tokens" not in call and call["request_max_retries"] == 1
+
+
+async def test_router_binding_does_not_truncate_by_output_budget():
+    text = "长" * 2000
+    provider = router(text=text)
+    assert await RouterBinding(provider).generate("sys", "data", 8, 1) == text
+    assert "max_tokens" not in provider.calls[0]
 
 
 async def test_router_binding_only_accepts_pinned_upstreams():

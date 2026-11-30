@@ -59,7 +59,7 @@ async def native_transports(core, e, *, final=False):
             result = await binding.generate("Synthetic system.", "Synthetic input.", 64, 2)
             e.check("transport.product_chat_response", result == "Synthetic.")
             payload = wires[-1]["payload"]
-            e.check("transport.product_wire_budget", payload.get("max_tokens") == 64
+            e.check("transport.product_wire_budget", "max_tokens" not in payload
                     and payload.get("n") == 1)
             e.check("transport.product_host_provider_unchanged",
                     json.dumps(chat.provider_config, sort_keys=True) == before_config)

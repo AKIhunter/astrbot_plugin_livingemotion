@@ -201,7 +201,7 @@ FIELD_LABELS = {
     "emotion_quiet_start_hour": "情绪静默开始（小时）",
     "emotion_quiet_end_hour": "情绪静默结束（小时）",
     "emotion_intensity": "情绪强度",
-    "model_input_tokens": "模型输入上限", "model_output_tokens": "模型输出上限",
+    "model_input_tokens": "模型输入上限", "model_output_tokens": "模型输出预算（兼容）",
     "model_timeout_seconds": "模型调用超时", "window_days": "聊天素材保留时间",
     "window_per_scope": "每个会话素材上限", "window_global": "全部素材上限",
     "body_max_chars": "单条素材字数上限", "event_days": "事件保留时间",
@@ -1851,7 +1851,7 @@ class Console:
 
             def no_body(reason):
                 # 原因码与用时进日志：用时远小于超时上限，就说明不是超时。
-                return f"模型没有返回正文（{reason}，用时 {time.monotonic() - started:.1f} 秒），没有生成草稿"
+                return f"模型没有返回正文（{reason}，用时 {time.monotonic() - started:.1f} 秒），可以换个模型再试"
 
             try:
                 raw = await asyncio.wait_for(binding.generate(

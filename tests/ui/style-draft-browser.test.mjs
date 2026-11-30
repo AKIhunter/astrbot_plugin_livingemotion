@@ -145,7 +145,7 @@ try {
     await named(page, FILL).click();
     await requested(page);
     await page.evaluate(() => window.__fixture.releaseDraft("empty_response"));
-    await metaHas(page, "模型没有返回正文，没有生成草稿。可以调大「模型输出上限」，或换个模型再试。");
+    await metaHas(page, "模型没有返回正文，没有生成草稿。可以换个模型再试");
     assert.ok(!(await meta(page).textContent()).includes("超时"));
     assert.equal(await area(page).inputValue(), summaryText(PERSONA));
     assert.equal(await named(page, FILL).isEnabled(), true);

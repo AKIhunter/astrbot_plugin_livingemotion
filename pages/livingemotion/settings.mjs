@@ -139,7 +139,7 @@ function styleDraftFailure(error) {
     validation_error: t("该人格没有可用的设定，无法生成。"),
     unavailable: t("模型不可用或生成失败，没有生成草稿。"),
     // 模型调用成功结束却没有正文（例如输出额度被用完）：和超时、模型不可用分开提示。
-    empty_response: t("模型没有返回正文，没有生成草稿。可以调大「模型输出上限」，或换个模型再试。"),
+    empty_response: t("模型没有返回正文，没有生成草稿。可以换个模型再试。"),
     timeout: t("等待模型超时，没有生成草稿，可以重试。"),
   }[error?.code] || t("自动填写失败；请稍后重试。");
 }

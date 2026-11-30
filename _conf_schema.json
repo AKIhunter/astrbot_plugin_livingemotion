@@ -739,7 +739,7 @@
   "model_output_tokens": {
     "type": "int",
     "default": 1024,
-    "description": "普通后台任务请求输出1–8192 Token。日记/梦境独立使用8192 Token输出预算，正文最多2000字；路由上游自己的输出限制仍生效。例：1024。"
+    "description": "兼容保留：旧配置仍可加载；该值不再作为模型请求的 max_tokens，模型自行决定输出长度。范围1–8192，仅用于 LE 内部额度估算。例：1024。"
   },
   "model_timeout_seconds": {
     "type": "int",
