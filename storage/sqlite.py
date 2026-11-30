@@ -314,7 +314,7 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
         for write in writes:
             if write.kind not in STATE_KINDS:
                 raise ValueError("invalid state kind")
-            if write.kind in ("observation", "relationship") and (
+            if write.kind in ("observation", "relationship", "profile") and (
                 not context.account_id or write.record_key != context.account_id
             ):
                 raise ValueError("account-scoped state requires source account record_key")

@@ -1638,7 +1638,13 @@ class Console:
         try:
             value = await write_profile(self.store, context, interests=interests,
                                         tags=tags, note=note)
-        except ValueError:
+        except ValueError as exc:
+            code = getattr(exc, "code", None)
+            if code == "version_conflict":
+                raise ApplicationError(
+                    "version_conflict", "Profile changed; refresh first") from None
+            if code == "write_rejected":
+                raise ApplicationError("validation_error", "Profile write rejected") from None
             raise ApplicationError("validation_error", "Invalid profile") from None
         return {"api_version": 1, "profile": value}
 

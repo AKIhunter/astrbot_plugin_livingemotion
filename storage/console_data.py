@@ -37,6 +37,16 @@ def _merge_items(old, new, limit=12):
     return merged[:limit]
 
 
+class ProfileWriteRejected(ValueError):
+    """画像写入未被存储层接受；调用方不得把它当成已写入。"""
+
+    def __init__(self, reason_code):
+        self.reason_code = reason_code
+        self.code = ("version_conflict" if reason_code == "version_conflict"
+                     else "write_rejected")
+        super().__init__(f"profile write rejected: {reason_code}")
+
+
 async def write_profile(store, context, *, interests=None, tags=None, note=None,
                         merge=False):
     """用户画像：兴趣与标签全量替换（merge=True 时只追加），note 覆盖。
@@ -59,11 +69,14 @@ async def write_profile(store, context, *, interests=None, tags=None, note=None,
         "note": str(note if note is not None else old.get("note") or "")[:500],
         "updated_at": store.clock(),
     }
-    await store.write_states(
+    result = await store.write_states(
         context, await store.get_generation(context),
         (StateWrite("profile", value, expected_version=current.version if current else 0,
                     record_key=context.account_id),),
     )
+    # 存储层拒绝时不能返回 value：上层会把“没落库”写成“已写入”。
+    if not result.accepted:
+        raise ProfileWriteRejected(result.reason_code)
     return value
 
 

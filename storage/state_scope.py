@@ -233,7 +233,9 @@ class StateScopeStore:
                 value = self._source_value(value, context)
             return StateRecord(kind, value, row["version"],
                                self._generation(db, context), row["updated_at"], "", owner)
-        record_key = context.account_id if kind in ("relationship", "observation") else ""
+        # 画像与关系/观察一样按账号存在会话 states 表，读回必须用同一个 QQ 号。
+        record_key = (context.account_id if kind in ("relationship", "observation", "profile")
+                      else "")
         row = db.execute("SELECT * FROM states WHERE scope_key=? AND kind=? AND record_key=?",
                          (context.scope_key, kind, record_key)).fetchone()
         return StateRecord(kind, json.loads(row["value_json"]), row["version"], row["generation"],
@@ -291,10 +293,18 @@ class StateScopeStore:
         versions = {}
         checked = set()
         for write in writes:
+            if write.kind not in ("bot", "night"):
+                # 画像按账号落在会话 states 表，不需要人级 owner 票据；
+                # 若先做 _check_owner，shared 模式会以 state_owner_required
+                # 拒绝整笔写入。
+                versions.update(self._write_scene_states(
+                    db, context, generation, (write,), now, encoded,
+                ))
+                continue
             if write.owner not in checked:
                 self._check_owner(db, context, write.owner)
                 checked.add(write.owner)
-            if write.kind not in ("bot", "night") or write.owner.mode == "scene":
+            if write.owner.mode == "scene":
                 versions.update(self._write_scene_states(
                     db, context, generation, (write,), now, encoded,
                 ))

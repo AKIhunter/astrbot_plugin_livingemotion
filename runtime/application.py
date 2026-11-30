@@ -1240,7 +1240,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             logger.warning("[LE-profile] 已写入 interests=%s tags=%s scope=%s",
                            interests, tags, context.scope_key[:12])
         except Exception as exc:
-            logger.warning("[LE-profile] 画像沉淀失败 exc=%s", type(exc).__name__)
+            logger.warning("[LE-profile] 画像沉淀失败 exc=%s reason=%s",
+                           type(exc).__name__, getattr(exc, "reason_code", "-"))
 
     def behavior_policy(self):
         def minute(value):

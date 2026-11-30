@@ -6,8 +6,10 @@
 
 import pytest
 
-from astrbot_plugin_livingemotion.contracts import StateWrite
-from astrbot_plugin_livingemotion.storage.console_data import write_profile
+from astrbot_plugin_livingemotion.contracts import CommitResult, StateWrite
+from astrbot_plugin_livingemotion.storage.console_data import (
+    ProfileWriteRejected, write_profile,
+)
 
 
 @pytest.mark.asyncio
@@ -22,6 +24,51 @@ async def test_profile_roundtrip_and_partial_update(le_store, le_event):
     value = await write_profile(le_store, context, note="改过备注")
     assert value["interests"] == ["摄影", "猫"] and value["tags"] == ["老友"]
     assert value["note"] == "改过备注"
+
+
+@pytest.mark.parametrize("shared", [True, False])
+@pytest.mark.asyncio
+async def test_profile_persists_with_state_mode(le_store, le_event, shared):
+    """shared / scene 两种 owner 模式下都要真正落库，并能按同一个 QQ 号读回。"""
+    context = le_event.context
+    await le_store.initialize_state_mode(context, shared=shared)
+    await write_profile(le_store, context, interests=["摄影"], tags=["老友"])
+    record = await le_store.get_state(context, "profile", context.account_id)
+    assert record is not None and record.value["interests"] == ["摄影"]
+    # 第二次写必须读得到旧版本并递增，不能退回版本 0 再冲突。
+    value = await write_profile(le_store, context, interests=["摄影", "爬山"], merge=True)
+    record = await le_store.get_state(context, "profile", context.account_id)
+    assert record is not None and record.value == value
+    assert record.value["interests"] == ["摄影", "爬山"]
+    assert record.version == 2
+
+
+@pytest.mark.parametrize("reason,code", [
+    ("version_conflict", "version_conflict"),
+    ("state_owner_required", "write_rejected"),
+])
+@pytest.mark.asyncio
+async def test_profile_write_rejection_is_visible(le_store, le_event, monkeypatch,
+                                                  reason, code):
+    """存储层拒绝时必须抛错，不能把没落库的值当成已写入返回。"""
+    async def reject(*args, **kwargs):
+        return CommitResult("rejected", reason)
+
+    monkeypatch.setattr(le_store, "write_states", reject)
+    with pytest.raises(ProfileWriteRejected) as exc:
+        await write_profile(le_store, le_event.context, interests=["摄影"])
+    assert exc.value.reason_code == reason
+    assert exc.value.code == code
+
+
+@pytest.mark.asyncio
+async def test_profile_requires_account_record_key(le_store, le_event):
+    """画像必须用 QQ 号当 record_key，空键会写出读不回来的行。"""
+    context = le_event.context
+    with pytest.raises(ValueError, match="account-scoped"):
+        await le_store.write_states(
+            context, await le_store.get_generation(context),
+            (StateWrite("profile", {"interests": ["摄影"]}),))
 
 
 @pytest.mark.asyncio

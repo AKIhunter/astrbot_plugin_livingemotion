@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.12.6-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.12.7-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,9 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.12.6`（2026-11-28）
+当前版本：`v0.12.7`（2026-11-30）
 
-- 防抖或 LH 在生成前拦下请求时，LE 不再提前占用回复 ID；同一消息再次送达时可正常判定。详见[诊断日志](docs/diagnostics.md)。
+- 用户画像在共享状态模式下被 owner 校验拒写却仍显示「已写入」；现在按 QQ 号落库并读回，写入失败会明确报错。
 
 完整变化与历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 
