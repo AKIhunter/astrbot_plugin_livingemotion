@@ -141,6 +141,22 @@ export function behaviorReason(value) {
 export const EMOTIONS = resource({ joy: t("喜悦"), anger: t("愤怒"), sadness: t("悲伤"), fear: t("恐惧"), surprise: t("惊讶"), affection: t("关爱") });
 export const ANALYSIS_DIMENSIONS = resource({ valence: t("情感效价"), arousal: t("唤醒"), stress: t("压力"), social_need: t("社交需求"), control: t("掌控感"), certainty: t("确定感") });
 export const AFFECT_LABELS = resource({ calm: t("平静"), neutral: t("平常"), happy: t("开心"), joyful: t("喜悦"), sad: t("悲伤"), anxious: t("焦虑"), angry: t("愤怒"), tired: t("疲惫"), excited: t("兴奋"), caring: t("关切"), lonely: t("孤独"), content: t("满足"), strained: t("紧绷"), tense: t("紧张"), concerned: t("担忧"), subdued: t("低落"), alert: t("警觉"), seeking_company: t("渴望陪伴") });
+// 对象情绪进入顶部标签的阈值与优先级：与后端表达阈值一致，同为 0.20。
+export const OBJECT_EMOTION_THRESHOLD = 0.20;
+export const OBJECT_EMOTION_ORDER = ["wronged", "hurt", "shyness"];
+export function strongestObjectEmotion(emotions, threshold = OBJECT_EMOTION_THRESHOLD) {
+  const values = object(emotions);
+  let best = null;
+  OBJECT_EMOTION_ORDER.forEach((kind, index) => {
+    const intensity = Number(values[kind]);
+    if (!Number.isFinite(intensity) || intensity < threshold) return;
+    if (!best || intensity > best.intensity ||
+        intensity === best.intensity && index < best.index) {
+      best = { kind, intensity, index };
+    }
+  });
+  return best ? { kind: best.kind, intensity: best.intensity } : null;
+}
 export function affectLabel(value, fallback = t("未提供")) {
   const raw = text(value, "");
   const labels = raw.split(",").map(label => label.trim()).filter(Boolean);

@@ -5,6 +5,7 @@ import {
   reasons, hasRevision, date, expired, normalizeState, normalizeRecords, baselineDimensions, scopeParams, NIGHT_STATES,
   behaviorFields, behaviorReason, emotionAnalysis, emotionOwnership, BOT_DIMENSIONS, ANALYSIS_DIMENSIONS, affectLabel, analysisBasis,
   experienceStatus, reasonExplanation, resultLabel, AFFECT_LABELS, modelDiagnosticText,
+  strongestObjectEmotion,
 } from "./model.mjs?v=eff0d6f932b0";
 import { radar3d } from "./charts/radar3d.mjs?v=eff0d6f932b0";
 import { mountRelationships, emotionExplainer } from "./charts/relationships.mjs?v=draft-errors-20261126";
@@ -332,6 +333,14 @@ function feelingCard() {
   card.append(time);
   return card;
 }
+// 选中具体对象时，顶部优先显示该对象可表达的最强情绪；否则沿用全局四维标签。
+const OBJECT_EMOTION_TITLES = { wronged: "委屈", hurt: "受伤", shyness: "害羞" };
+function objectEmotionHeroLabel() {
+  const data = object(state.data?.context_emotions);
+  if (data.enabled !== true || !text(data.target, "")) return "";
+  const top = strongestObjectEmotion(data.emotions);
+  return top ? t(OBJECT_EMOTION_TITLES[top.kind]) : "";
+}
 function botHero() {
   const bot = state.data.bot_state;
   const hero = node("section", undefined, "hero");
@@ -352,7 +361,8 @@ function botHero() {
     return hero;
   }
   moodLine.append(identity);
-  main.append(node("h2", affectLabel(bot.label, t("尚无 TA 状态")), "hero-value"),
+  const objectLabel = objectEmotionHeroLabel();
+  main.append(node("h2", objectLabel || affectLabel(bot.label, t("尚无 TA 状态")), "hero-value"),
     node("p", text(bot.reason, t("等待有来源的互动与状态评估。不会以对方情绪替代 TA 感受。")), "hero-note"));
   const chips = node("div", undefined, "hero-chips");
   chips.append(node("span", `${t("更新")} ${date(bot.updated_at)}`, "chip"));

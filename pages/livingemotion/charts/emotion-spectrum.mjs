@@ -1,6 +1,6 @@
 import { node, button, svgNode } from "../dom.mjs?v=eff0d6f932b0";
 import { t } from "../i18n.mjs?v=eff0d6f932b0";
-import { emotionAnalysis, affectLabel, object, unit } from "../model.mjs?v=eff0d6f932b0";
+import { emotionAnalysis, affectLabel, object, unit, strongestObjectEmotion } from "../model.mjs?v=eff0d6f932b0";
 
 const emotions = [
   ["joy", "喜悦"], ["anger", "愤怒"], ["sadness", "悲伤"],
@@ -32,8 +32,14 @@ export function emotionSpectrum(data) {
   // 抽象情绪符号不额外推断某种情绪；状态名称始终使用运行时标签。
   glyph.append(svgNode("path", { fill: "currentColor",
     d: "M2 2h1v2H2zM6 2h1v2H6zM2 6h1v1H2zM3 7h3v1H3zM6 6h1v1H6z" }));
+  // 选中具体对象时，顶部优先显示该对象可表达的最强情绪；否则回退人格四维标签。
+  const objectTop = scoped ? strongestObjectEmotion(local) : null;
+  const objectTitle = objectTop
+    ? values.find(item => item.key === objectTop.kind)?.name || ""
+    : "";
   summary.append(node("p", t("此刻状态"), "ta-emotion-eyebrow"), glyph,
-    node("h2", affectLabel(object(data.bot_state).label, t("未采集")), "ta-emotion-word"));
+    node("h2", objectTitle || affectLabel(object(data.bot_state).label, t("未采集")),
+      "ta-emotion-word"));
   const strength = node("div", undefined, "ta-emotion-strength");
   strength.append(node("span", strongest ? `${t("最强")} · ${strongest.name}` : t("最强分量")),
     node("strong", strongest ? score(strongest.value) : t("未采集")));

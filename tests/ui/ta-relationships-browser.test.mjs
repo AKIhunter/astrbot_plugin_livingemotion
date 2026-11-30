@@ -59,6 +59,8 @@ try {
     await page.locator("#context-emotion-picker").selectOption("");
     await page.waitForFunction(() => document.querySelector('[data-emotion="wronged"]')?.dataset.value === "uncollected");
     check(`${width}_global_not_fake_zero`, await page.locator('[data-emotion="hurt"]').first().getAttribute("data-value") === "uncollected");
+    check(`${width}_global_keeps_bot_label`,
+      (await page.locator(".ta-emotion-word").textContent()).trim() !== "委屈");
     const layout = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
       overflow: [...document.querySelectorAll("#content *")].map(el => ({
         tag: el.tagName, id: el.id, className: el.className,
@@ -90,6 +92,8 @@ try {
   check("person_selection_request", call.payload.context_id === "person-80001" &&
     call.payload.view_scope === "private" && call.payload.platform === "qq");
   check("person_emotion_collected", await person.locator('[data-emotion="wronged"]').first().getAttribute("data-value") !== "uncollected");
+  check("person_hero_uses_object_emotion",
+    (await person.locator(".ta-emotion-word").textContent()).trim() === "委屈");
   await person.clock.fastForward(60001);
   await person.waitForFunction(() => document.querySelector("#content")?.getAttribute("aria-busy") === "false");
   check("person_auto_refresh_keeps_selection", await picker.inputValue() === "person-80001");

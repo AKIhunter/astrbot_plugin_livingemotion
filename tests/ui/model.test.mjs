@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { normalizeState, normalizeRecords, percent, unit, fieldValue, safeKey, expired, scopeParams, baselineDimensions, energyValue } from "../../pages/livingemotion/model.mjs";
+import { normalizeState, normalizeRecords, percent, unit, fieldValue, safeKey, expired, scopeParams, baselineDimensions, energyValue, strongestObjectEmotion, OBJECT_EMOTION_THRESHOLD } from "../../pages/livingemotion/model.mjs";
 import { createApi, unwrap, pageError } from "../../pages/livingemotion/api.mjs";
 import { makeState, nativeDTO, makeRelationships } from "./fixtures.mjs";
 import { graphData, NODE_CAP, spreadPeople, separatePeople, projectPoint, CENTER_CLEARANCE, PERSON_SPACING } from "../../pages/livingemotion/charts/relationships.mjs";
@@ -165,6 +165,18 @@ test("生产页面无注入 sink、外部资源、fixture 或直接网络调用�
   assert.notEqual(themeIndex, -1); assert.notEqual(styleIndex, -1);
   assert.ok(themeIndex < styleIndex);
   assert.ok(html.includes('src="/api/plugin/page/bridge-sdk.js"'));
+});
+test("对象情绪顶部标签：最强项过阈值才显示，否则回退", () => {
+  assert.equal(OBJECT_EMOTION_THRESHOLD, 0.20);
+  assert.deepEqual(strongestObjectEmotion({ wronged: 0.4, hurt: 0.2, shyness: 0 }),
+    { kind: "wronged", intensity: 0.4 });
+  assert.deepEqual(strongestObjectEmotion({ wronged: 0.1, hurt: 0.5, shyness: 0.2 }),
+    { kind: "hurt", intensity: 0.5 });
+  assert.deepEqual(strongestObjectEmotion({ wronged: 0.2, hurt: 0.2, shyness: 0 }),
+    { kind: "wronged", intensity: 0.2 });
+  assert.equal(strongestObjectEmotion({ wronged: 0.19, hurt: 0.1, shyness: 0 }), null);
+  assert.equal(strongestObjectEmotion({}), null);
+  assert.equal(strongestObjectEmotion(null), null);
 });
 test("合成页面在带缓存版本的应用入口前注入桥，生产入口保持隔离", async () => {
   const { server, url } = await startServer();
