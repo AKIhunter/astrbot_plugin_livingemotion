@@ -70,12 +70,12 @@
 .emotion-migration-dialog { width: min(420px, calc(100% - 32px)); }
 .emotion-migration-dialog p { margin: 0 0 8px; line-height: 1.7; }
 .simulation-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.sub-tabs.experience-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
+.sub-tabs.experience-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0;
   position: relative; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .sub-tabs.experience-tabs [role="tab"] { z-index: 1; width: 100%; background: transparent; border-color: transparent; }
 .sub-tabs.experience-tabs [aria-selected="true"] { background: transparent; color: var(--accent-ink); border-color: transparent; }
 .experience-tab-indicator { position: absolute; left: 4px; top: 4px; bottom: 4px;
-  width: calc((100% - 8px) / 3); background: var(--accent-bg); border-radius: 8px;
+  width: calc((100% - 8px) / 2); background: var(--accent-bg); border-radius: 8px;
   transform: translateX(calc(var(--tab-index, 0) * 100%));
   transition: transform 280ms cubic-bezier(.22,.61,.36,1); pointer-events: none; }
 .experience-book { height: clamp(480px, 68vh, 760px); position: relative; }

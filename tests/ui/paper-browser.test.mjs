@@ -33,9 +33,8 @@ try {
     assert.notEqual(await page.locator(".emotion-tooltip").textContent(), end);
     await page.keyboard.press("Home");
     await page.screenshot({ path: `/tmp/livingemotion-paper-20261109/ta-${width}-${colorScheme}.png`, fullPage: true });
-    await page.locator('[data-section="experience"]').click();
-    await page.locator("#record-body[aria-busy=false]").waitFor();
-    await page.getByRole("tab", { name: "设置", exact: true }).click();
+    await page.locator('[data-section="settings"]').click();
+    await page.locator('[data-settings-jump="experience"]').click();
     const pool = page.locator("#config-dream_theme_pool");
     assert.equal(await pool.evaluate(el => el.tagName), "TEXTAREA");
     await pool.fill("赛博朋克\n绿野仙踪\n生活日常");
@@ -44,6 +43,8 @@ try {
     const save = await page.evaluate(() => window.__fixture.calls.find(c => c.path === "console/config"));
     assert.ok(save.payload.expected_revision);
     assert.equal(save.payload.reason, "控制台保存配置");
+    await page.locator('[data-section="experience"]').click();
+    await page.locator("#record-body[aria-busy=false]").waitFor();
     await page.getByRole("tab", { name: "日记", exact: true }).click();
     const paper = page.locator(".paper-sheet").first();
     await paper.locator("summary").click();

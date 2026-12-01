@@ -264,7 +264,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             if self.lifecycle is not None and getattr(self.lifecycle, "_promise_task", None) is None:
                 self.lifecycle.attach_promise_runner(self._promise_tick)
             logger.warning("[LE-promise] 到期扫描已挂载 tick=%ss enabled=%s",
-                           getattr(self.config, "promise_tick_seconds", 60),
+                           getattr(self.config, "promise_tick_seconds", 15),
                            getattr(self.config, "promise_enabled", "?"))
         except Exception as exc:
             logger.warning("[LE-promise] 到期扫描挂载失败 %r", exc)

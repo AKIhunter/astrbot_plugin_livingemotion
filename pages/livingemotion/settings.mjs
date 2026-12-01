@@ -1,5 +1,5 @@
-import { t, locale, controlled, resource } from "./i18n.mjs?v=0.13.4-20261201";
-import { object, list, text, fieldValue, stageNames, DEFAULT_STAGE_NAMES } from "./model.mjs?v=0.13.4-20261201";
+import { t, locale, controlled, resource } from "./i18n.mjs?v=0.13.5-20261201";
+import { object, list, text, fieldValue, stageNames, DEFAULT_STAGE_NAMES } from "./model.mjs?v=0.13.5-20261201";
 import { fieldHelp, localizedFieldLabel } from "./config-resources.mjs?v=ta-omissions-20261119-r3";
 import { node, button } from "./dom.mjs?v=eff0d6f932b0";
 import { renderPromptInjection, syncPromptInjection } from "./prompt-injection.mjs?v=0.6.0";
@@ -404,19 +404,14 @@ function emotionMigrationNotice(migrationApi) {
 
 export function renderSettings(root, state, options, updateControls, descriptionLoader, styleApi,
   migrationApi) {
-  const experienceOnly = state.section === "experience";
   // 配置里 persona_id 为空表示跟随宿主当前会话人格，风格摘要仍需按该人格读写。
   const sessionPersona = text(state.data?.persona?.id ?? state.data?.selection?.persona_id, "");
-  root.replaceChildren(); root.hidden = state.section !== "settings" && !experienceOnly;
+  root.replaceChildren(); root.hidden = state.section !== "settings";
   if (root.hidden) return;
-  root.append(node("p", t("一份原生配置，一次保存。普通分区只阅读状态；以下更改统一提交到 AstrBot。"), "hint"),
-    node("p", t("修改后点击底部保存。"), "micro"));
   if (!state.data.config.fields.some(field => field.key === "relationship_stage_names" || /^relationship_stage_\d+_name$/.test(field.key))) root.append(node("p", t("关系阶段命名尚未由宿主开放；默认名称仍按分数显示。"), "hint"));
   const fields = [...state.data.config.fields, ...list(state.data.config.readonly).filter(field =>
-    field && !state.data.config.fields.some(item => item.key === field.key))].filter(field => !legacyKeys.has(field.key))
-    .filter(field => !experienceOnly || /^(diary_|dream_|experience_|home_city$|timezone$|provider_id$|fallback_provider_id$)/.test(field.key));
-  const taskGroups = experienceOnly ? [{ id: "experience", label: t("日记与梦境"), fields }] :
-    settingsGroups(fields, state.data.config).filter(group => group.fields.length || group.id === "night");
+    field && !state.data.config.fields.some(item => item.key === field.key))].filter(field => !legacyKeys.has(field.key));
+  const taskGroups = settingsGroups(fields, state.data.config).filter(group => group.fields.length || group.id === "night");
   const jumps = node("div", undefined, "settings-jumps"); jumps.setAttribute("role", "group");
   jumps.setAttribute("aria-label", t("展开模块配置"));
   if (state.expandedSettingsGroup == null ||
@@ -464,7 +459,7 @@ export function renderSettings(root, state, options, updateControls, description
     try {
     const section = node("section", undefined, "settings-group"); section.dataset.taskGroup = group;
     section.id = `settings-group-${group}`;
-    section.hidden = !experienceOnly && state.expandedSettingsGroup !== group;
+    section.hidden = state.expandedSettingsGroup !== group;
     section.inert = section.hidden;
     section.setAttribute("aria-hidden", String(section.hidden));
     const heading = node("h2", title); heading.tabIndex = -1; section.append(heading);

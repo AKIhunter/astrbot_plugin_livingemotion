@@ -1,4 +1,4 @@
-import { messages } from "./messages.mjs?v=0.13.4-20261201";
+import { messages } from "./messages.mjs?v=0.13.5-20261201";
 const reverseMessages = new Map(Object.entries(messages).flatMap(([key, values]) => values.map(value => [value, key])));
 const storageKey = "livingemotion.locale.v1";
 export const locales = ["zh-CN", "en", "ja"];

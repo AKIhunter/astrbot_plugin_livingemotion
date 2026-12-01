@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 from astrbot_plugin_livingemotion.adapters.astrbot import AstrBotBridge
-from astrbot_plugin_livingemotion.contracts import Context, Experience, Relationship, StateWrite, to_dict
+from astrbot_plugin_livingemotion.contracts import (
+    BehaviorIntent, Context, Experience, Relationship, StateWrite, to_dict,
+)
 from astrbot_plugin_livingemotion.runtime.application import SUFFIX, Application, ApplicationError
 from astrbot_plugin_livingemotion.storage import SQLiteStore
 
@@ -565,6 +567,29 @@ async def generation_app(tmp_path):
 
     app.model_binding = model_binding
     return app, host, native, message, context, binding, clock
+
+
+@pytest.mark.asyncio
+async def test_non_proactive_behavior_prompt_has_no_recent_dialogue(tmp_path):
+    app, host, native, message, context, binding, clock = await generation_app(tmp_path)
+    try:
+        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key)
+        await app.refresh_config()
+        request = SimpleNamespace(
+            intent=BehaviorIntent(
+                "plain-behavior", context, "behavior", clock[0], clock[0] + 60,
+                await app.store.get_generation(context),
+                human_watermark=await app.store.human_watermark(context),
+            ),
+            snapshot=SimpleNamespace(persona_prompt="Native character"), materials=(),
+            max_output_tokens=128,
+        )
+        assert await app.behavior_model(request)
+        prompt = json.loads(binding.calls[0][1])
+        # 最近对话只供主动消息接话题，普通行为请求不额外带聊天正文。
+        assert "recent_dialogue" not in prompt
+    finally:
+        await app.terminate()
 
 
 @pytest.mark.asyncio

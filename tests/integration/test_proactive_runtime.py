@@ -68,6 +68,9 @@ async def test_random_timer_uses_memory_relationship_mood_and_unknown_never_retr
         assert "initiating a natural conversation" in prompt
         assert data["motive"] == "记忆回访"
         assert data["materials"][0]["text"] == "hello"
+        assert data["recent_dialogue"][-1]["role"] == "human"
+        assert data["recent_dialogue"][-1]["text"] == "hello"
+        assert isinstance(data["recent_dialogue"][-1]["minutes_ago"], int)
         assert "closeness" in data["relationship"] and "social_need" in data["mood"]
         state = await read_schedule(app.store, context)
         assert state["last_outcome"] == "unknown" and state["recent_topics"]
@@ -83,6 +86,24 @@ async def test_random_timer_uses_memory_relationship_mood_and_unknown_never_retr
         dto = await app.console_state(context.account_key)
         assert dto["behavior"]["next_check_at"] and dto["behavior"]["backoff"] == 1
         assert dto["behavior"]["last_motive"] == "记忆回访"
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_scope_recent_dialogue_is_bounded_ordered_and_persona_scoped(tmp_path):
+    app, _, _, context, binding, clock = await proactive_app(tmp_path)
+    try:
+        clock[0] += 60
+        await app.on_message(Message("m2", "第二句"))
+        clock[0] += 60
+        await app.on_message(Message("m3", "长" * 400))
+        rows = await app.store.recent_scope_dialogue(context, limit=2)
+        assert [row["text"] for row in rows] == ["第二句", "长" * 300]
+        assert all(row["role"] == "human" for row in rows)
+        alien = replace(context, persona_revision="other-persona")
+        assert await app.store.recent_scope_dialogue(alien, limit=2) == []
+        assert binding.calls == []
     finally:
         await app.terminate()
 

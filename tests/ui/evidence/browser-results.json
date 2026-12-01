@@ -8,7 +8,7 @@
   "scope": "纯合成 fixture；无生产调用；不证明宿主鉴权与后端业务接线",
   "cases": [
     {
-      "name": "双主题 × 390/1280 × 九区布局、正文与控件对比度",
+      "name": "双主题 × 390/1280 × 八区布局、正文与控件对比度",
       "passed": true
     },
     {
@@ -16,7 +16,7 @@
       "passed": true
     },
     {
-      "name": "每页10条、筛选与刷新保留、主题不改业务或触发请求",
+      "name": "每页10条、分页与刷新保留、主题不改业务或触发请求",
       "passed": true
     },
     {
@@ -24,15 +24,15 @@
       "passed": true
     },
     {
-      "name": "键盘导航、详情、模拟、确认弹窗与unknown不重试",
+      "name": "键盘导航、模拟零发送、单次操作与unknown不重试",
       "passed": true
     },
     {
-      "name": "日记与梦境置顶确认、刷新回显和冲突不重试",
+      "name": "日记与梦境私人正文、展开状态刷新保留与零写入",
       "passed": true
     },
     {
-      "name": "恶意文本仅作为文字、私人正文与四类来源分型",
+      "name": "恶意文本仅作为文字、私人正文不展示素材与置顶控件",
       "passed": true
     },
     {
@@ -48,7 +48,7 @@
       "passed": true
     },
     {
-      "name": "展开表单、私人正文、弹窗、空态与错误态双主题对比度",
+      "name": "展开表单、私人正文、作息、空态与错误态双主题对比度",
       "passed": true
     },
     {
@@ -64,15 +64,23 @@
       "passed": true
     },
     {
-      "name": "主动行为随机时间、节奏、模型、范围勾选与保存回显",
+      "name": "主动行为号码输入、下拉追加、节奏模型与保存回显",
       "passed": true
     },
     {
-      "name": "范围DTO、同人格共享开关与普通分区不出现配置",
+      "name": "配置简述、问号示例、ESC焦点、缩进和模块切换保留草稿",
       "passed": true
     },
     {
-      "name": "情绪仅查询emotion、真实baseline缺失不补，日梦二级键盘",
+      "name": "全局人格视图、共享开关单次保存与普通分区不出现配置",
+      "passed": true
+    },
+    {
+      "name": "审计UI收敛：运行状态摘要、记忆配置/能力拆分、单一设置入口与人格查看语义",
+      "passed": true
+    },
+    {
+      "name": "情绪谱缺失投影不补造、TA不读日记与日梦二级键盘",
       "passed": true
     },
     {
@@ -80,7 +88,15 @@
       "passed": true
     },
     {
-      "name": "关系中心留白、200小节点分散、双主题手机与拖动禁区",
+      "name": "关系三轴分散、双主题手机与旋转边界",
+      "passed": true
+    },
+    {
+      "name": "ID图含一跳邻居而表只含目标；翻页保留相机和节点",
+      "passed": true
+    },
+    {
+      "name": "发送日志只显示历史情绪、目标和正文，缺失快照不补当前情绪",
       "passed": true
     },
     {
@@ -104,7 +120,7 @@
       "passed": true
     },
     {
-      "name": "新预览映射、九区与按需D3模块真实加载",
+      "name": "本地预览入口、八区与三轴模块真实加载",
       "passed": true
     },
     {
@@ -122,7 +138,7 @@
       "theme": "light",
       "section": "overview",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -131,16 +147,7 @@
       "theme": "light",
       "section": "persona",
       "scrollWidth": 1280,
-      "navigationCount": 9,
-      "unnamed": 0,
-      "small": 0
-    },
-    {
-      "width": 1280,
-      "theme": "light",
-      "section": "emotion",
-      "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -149,7 +156,7 @@
       "theme": "light",
       "section": "relationships",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -158,7 +165,7 @@
       "theme": "light",
       "section": "behavior",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -167,7 +174,7 @@
       "theme": "light",
       "section": "night",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -176,7 +183,7 @@
       "theme": "light",
       "section": "experience",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -185,7 +192,7 @@
       "theme": "light",
       "section": "memory",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -194,7 +201,7 @@
       "theme": "light",
       "section": "settings",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -203,7 +210,7 @@
       "theme": "dark",
       "section": "overview",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -212,16 +219,7 @@
       "theme": "dark",
       "section": "persona",
       "scrollWidth": 1280,
-      "navigationCount": 9,
-      "unnamed": 0,
-      "small": 0
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "emotion",
-      "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -230,7 +228,7 @@
       "theme": "dark",
       "section": "relationships",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -239,7 +237,7 @@
       "theme": "dark",
       "section": "behavior",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -248,7 +246,7 @@
       "theme": "dark",
       "section": "night",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -257,7 +255,7 @@
       "theme": "dark",
       "section": "experience",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -266,7 +264,7 @@
       "theme": "dark",
       "section": "memory",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -275,7 +273,7 @@
       "theme": "dark",
       "section": "settings",
       "scrollWidth": 1280,
-      "navigationCount": 9,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -283,8 +281,8 @@
       "width": 390,
       "theme": "light",
       "section": "overview",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -292,17 +290,8 @@
       "width": 390,
       "theme": "light",
       "section": "persona",
-      "scrollWidth": 390,
-      "navigationCount": 9,
-      "unnamed": 0,
-      "small": 0
-    },
-    {
-      "width": 390,
-      "theme": "light",
-      "section": "emotion",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -310,8 +299,8 @@
       "width": 390,
       "theme": "light",
       "section": "relationships",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -319,8 +308,8 @@
       "width": 390,
       "theme": "light",
       "section": "behavior",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -328,8 +317,8 @@
       "width": 390,
       "theme": "light",
       "section": "night",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -337,8 +326,8 @@
       "width": 390,
       "theme": "light",
       "section": "experience",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -346,8 +335,8 @@
       "width": 390,
       "theme": "light",
       "section": "memory",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -355,8 +344,8 @@
       "width": 390,
       "theme": "light",
       "section": "settings",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -364,8 +353,8 @@
       "width": 390,
       "theme": "dark",
       "section": "overview",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -373,17 +362,8 @@
       "width": 390,
       "theme": "dark",
       "section": "persona",
-      "scrollWidth": 390,
-      "navigationCount": 9,
-      "unnamed": 0,
-      "small": 0
-    },
-    {
-      "width": 390,
-      "theme": "dark",
-      "section": "emotion",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -391,8 +371,8 @@
       "width": 390,
       "theme": "dark",
       "section": "relationships",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -400,8 +380,8 @@
       "width": 390,
       "theme": "dark",
       "section": "behavior",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -409,8 +389,8 @@
       "width": 390,
       "theme": "dark",
       "section": "night",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -418,8 +398,8 @@
       "width": 390,
       "theme": "dark",
       "section": "experience",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -427,8 +407,8 @@
       "width": 390,
       "theme": "dark",
       "section": "memory",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     },
@@ -436,8 +416,8 @@
       "width": 390,
       "theme": "dark",
       "section": "settings",
-      "scrollWidth": 390,
-      "navigationCount": 9,
+      "scrollWidth": 700,
+      "navigationCount": 8,
       "unnamed": 0,
       "small": 0
     }
@@ -462,20 +442,8 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 53,
-      "controlEdges": 32,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "light",
-      "section": "emotion",
-      "textMin": 5.316917484948445,
-      "controlMin": 3.821053807076727,
-      "focusMin": 5.618717037207387,
-      "textCount": 289,
-      "controlEdges": 44,
+      "textCount": 51,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -486,8 +454,8 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.4859239712660037,
       "focusMin": 5.618717037207387,
-      "textCount": 109,
-      "controlEdges": 104,
+      "textCount": 108,
+      "controlEdges": 108,
       "failures": [],
       "borderFailures": []
     },
@@ -498,8 +466,8 @@
       "textMin": 5.158286321122933,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 165,
-      "controlEdges": 48,
+      "textCount": 111,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -510,7 +478,7 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 133,
+      "textCount": 117,
       "controlEdges": 44,
       "failures": [],
       "borderFailures": []
@@ -519,11 +487,11 @@
       "width": 1280,
       "theme": "light",
       "section": "experience",
-      "textMin": 5.316917484948445,
+      "textMin": 5.158286321122933,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 148,
-      "controlEdges": 52,
+      "textCount": 64,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -534,7 +502,7 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 56,
+      "textCount": 54,
       "controlEdges": 32,
       "failures": [],
       "borderFailures": []
@@ -546,8 +514,8 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 266,
-      "controlEdges": 204,
+      "textCount": 75,
+      "controlEdges": 96,
       "failures": [],
       "borderFailures": []
     },
@@ -558,140 +526,116 @@
       "textMin": 6.587851837636977,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
+      "textCount": 65,
+      "controlEdges": 28,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "persona",
+      "textMin": 6.587851837636977,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 51,
+      "controlEdges": 40,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "relationships",
+      "textMin": 6.587851837636977,
+      "controlMin": 4.284289496757121,
+      "focusMin": 5.612596749563033,
+      "textCount": 108,
+      "controlEdges": 108,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "behavior",
+      "textMin": 5.77838561708018,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 111,
+      "controlEdges": 40,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "night",
+      "textMin": 6.549457457317908,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 117,
+      "controlEdges": 44,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "experience",
+      "textMin": 5.77838561708018,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 64,
+      "controlEdges": 40,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "memory",
+      "textMin": 6.587851837636977,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 54,
+      "controlEdges": 32,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "section": "settings",
+      "textMin": 6.587851837636977,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 75,
+      "controlEdges": 96,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "section": "overview",
+      "textMin": 5.316917484948445,
+      "controlMin": 3.821053807076727,
+      "focusMin": 5.618717037207387,
       "textCount": 68,
       "controlEdges": 28,
       "failures": [],
       "borderFailures": []
     },
     {
-      "width": 1280,
-      "theme": "dark",
-      "section": "persona",
-      "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 53,
-      "controlEdges": 32,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "emotion",
-      "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 289,
-      "controlEdges": 44,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "relationships",
-      "textMin": 6.587851837636977,
-      "controlMin": 4.284289496757121,
-      "focusMin": 5.612596749563033,
-      "textCount": 109,
-      "controlEdges": 104,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "behavior",
-      "textMin": 5.77838561708018,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 165,
-      "controlEdges": 48,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "night",
-      "textMin": 6.549457457317908,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 133,
-      "controlEdges": 44,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "experience",
-      "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 148,
-      "controlEdges": 52,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "memory",
-      "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 56,
-      "controlEdges": 32,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 1280,
-      "theme": "dark",
-      "section": "settings",
-      "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 266,
-      "controlEdges": 204,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "light",
-      "section": "overview",
-      "textMin": 5.316917484948445,
-      "controlMin": 3.821053807076727,
-      "focusMin": 5.618717037207387,
-      "textCount": 65,
-      "controlEdges": 28,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
       "width": 390,
       "theme": "light",
       "section": "persona",
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 50,
-      "controlEdges": 32,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "light",
-      "section": "emotion",
-      "textMin": 5.316917484948445,
-      "controlMin": 3.821053807076727,
-      "focusMin": 5.618717037207387,
-      "textCount": 286,
-      "controlEdges": 44,
+      "textCount": 51,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -702,8 +646,8 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.4859239712660037,
       "focusMin": 5.618717037207387,
-      "textCount": 106,
-      "controlEdges": 104,
+      "textCount": 108,
+      "controlEdges": 108,
       "failures": [],
       "borderFailures": []
     },
@@ -714,8 +658,8 @@
       "textMin": 5.158286321122933,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 162,
-      "controlEdges": 48,
+      "textCount": 111,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -726,7 +670,7 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 130,
+      "textCount": 117,
       "controlEdges": 44,
       "failures": [],
       "borderFailures": []
@@ -735,11 +679,11 @@
       "width": 390,
       "theme": "light",
       "section": "experience",
-      "textMin": 5.316917484948445,
+      "textMin": 5.158286321122933,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 145,
-      "controlEdges": 52,
+      "textCount": 64,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -750,7 +694,7 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 53,
+      "textCount": 54,
       "controlEdges": 32,
       "failures": [],
       "borderFailures": []
@@ -762,8 +706,8 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 263,
-      "controlEdges": 204,
+      "textCount": 75,
+      "controlEdges": 96,
       "failures": [],
       "borderFailures": []
     },
@@ -786,20 +730,8 @@
       "textMin": 6.587851837636977,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 50,
-      "controlEdges": 32,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "dark",
-      "section": "emotion",
-      "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 286,
-      "controlEdges": 44,
+      "textCount": 51,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -810,8 +742,8 @@
       "textMin": 6.587851837636977,
       "controlMin": 4.284289496757121,
       "focusMin": 5.612596749563033,
-      "textCount": 106,
-      "controlEdges": 104,
+      "textCount": 108,
+      "controlEdges": 108,
       "failures": [],
       "borderFailures": []
     },
@@ -822,8 +754,8 @@
       "textMin": 5.77838561708018,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 162,
-      "controlEdges": 48,
+      "textCount": 111,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -834,7 +766,7 @@
       "textMin": 6.549457457317908,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 130,
+      "textCount": 117,
       "controlEdges": 44,
       "failures": [],
       "borderFailures": []
@@ -843,11 +775,11 @@
       "width": 390,
       "theme": "dark",
       "section": "experience",
-      "textMin": 6.587851837636977,
+      "textMin": 5.77838561708018,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 145,
-      "controlEdges": 52,
+      "textCount": 64,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -858,7 +790,7 @@
       "textMin": 6.587851837636977,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 53,
+      "textCount": 54,
       "controlEdges": 32,
       "failures": [],
       "borderFailures": []
@@ -870,8 +802,8 @@
       "textMin": 6.587851837636977,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 263,
-      "controlEdges": 204,
+      "textCount": 75,
+      "controlEdges": 96,
       "failures": [],
       "borderFailures": []
     },
@@ -879,35 +811,35 @@
       "width": 390,
       "theme": "light",
       "component": "expanded-form-and-editor",
-      "textMin": 5.158286321122933,
-      "controlMin": 3.267681182709747,
-      "focusMin": 5.618717037207387,
-      "textCount": 270,
-      "controlEdges": 216,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "light",
-      "component": "private-body-and-source",
-      "textMin": 5.316917484948445,
-      "controlMin": 3.821053807076727,
-      "focusMin": 5.618717037207387,
-      "textCount": 174,
-      "controlEdges": 64,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "light",
-      "component": "action-dialog",
       "textMin": 5.316917484948445,
       "controlMin": 3.4859239712660037,
       "focusMin": 5.618717037207387,
-      "textCount": 143,
-      "controlEdges": 64,
+      "textCount": 78,
+      "controlEdges": 104,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "component": "private-body",
+      "textMin": 5.158286321122933,
+      "controlMin": 3.821053807076727,
+      "focusMin": 5.618717037207387,
+      "textCount": 66,
+      "controlEdges": 40,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "component": "night-result",
+      "textMin": 5.316917484948445,
+      "controlMin": 3.821053807076727,
+      "focusMin": 5.618717037207387,
+      "textCount": 125,
+      "controlEdges": 52,
       "failures": [],
       "borderFailures": []
     },
@@ -918,7 +850,7 @@
       "textMin": 6.031827612072565,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 39,
+      "textCount": 35,
       "controlEdges": 28,
       "failures": [],
       "borderFailures": []
@@ -927,11 +859,11 @@
       "width": 390,
       "theme": "light",
       "component": "empty",
-      "textMin": 5.316917484948445,
+      "textMin": 5.158286321122933,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 77,
-      "controlEdges": 44,
+      "textCount": 45,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -939,11 +871,11 @@
       "width": 390,
       "theme": "light",
       "component": "records-error",
-      "textMin": 5.316917484948445,
+      "textMin": 5.158286321122933,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 75,
-      "controlEdges": 40,
+      "textCount": 44,
+      "controlEdges": 36,
       "failures": [],
       "borderFailures": []
     },
@@ -954,7 +886,7 @@
       "textMin": 6.031827612072565,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 40,
+      "textCount": 36,
       "controlEdges": 28,
       "failures": [],
       "borderFailures": []
@@ -966,7 +898,7 @@
       "textMin": 5.316917484948445,
       "controlMin": 3.821053807076727,
       "focusMin": 5.618717037207387,
-      "textCount": 66,
+      "textCount": 69,
       "controlEdges": 28,
       "failures": [],
       "borderFailures": []
@@ -975,35 +907,35 @@
       "width": 390,
       "theme": "dark",
       "component": "expanded-form-and-editor",
-      "textMin": 5.77838561708018,
-      "controlMin": 3.6877574234310124,
-      "focusMin": 5.612596749563033,
-      "textCount": 270,
-      "controlEdges": 216,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "dark",
-      "component": "private-body-and-source",
       "textMin": 6.587851837636977,
-      "controlMin": 5.058080330521035,
-      "focusMin": 5.612596749563033,
-      "textCount": 174,
-      "controlEdges": 64,
-      "failures": [],
-      "borderFailures": []
-    },
-    {
-      "width": 390,
-      "theme": "dark",
-      "component": "action-dialog",
-      "textMin": 6.549457457317908,
       "controlMin": 4.284289496757121,
       "focusMin": 5.612596749563033,
-      "textCount": 143,
-      "controlEdges": 64,
+      "textCount": 78,
+      "controlEdges": 104,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "component": "private-body",
+      "textMin": 5.77838561708018,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 66,
+      "controlEdges": 40,
+      "failures": [],
+      "borderFailures": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "component": "night-result",
+      "textMin": 6.549457457317908,
+      "controlMin": 5.058080330521035,
+      "focusMin": 5.612596749563033,
+      "textCount": 125,
+      "controlEdges": 52,
       "failures": [],
       "borderFailures": []
     },
@@ -1014,7 +946,7 @@
       "textMin": 7.230983316155479,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 39,
+      "textCount": 35,
       "controlEdges": 28,
       "failures": [],
       "borderFailures": []
@@ -1023,11 +955,11 @@
       "width": 390,
       "theme": "dark",
       "component": "empty",
-      "textMin": 6.587851837636977,
+      "textMin": 5.77838561708018,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 77,
-      "controlEdges": 44,
+      "textCount": 45,
+      "controlEdges": 40,
       "failures": [],
       "borderFailures": []
     },
@@ -1035,11 +967,11 @@
       "width": 390,
       "theme": "dark",
       "component": "records-error",
-      "textMin": 6.587851837636977,
+      "textMin": 5.77838561708018,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 75,
-      "controlEdges": 40,
+      "textCount": 44,
+      "controlEdges": 36,
       "failures": [],
       "borderFailures": []
     },
@@ -1050,7 +982,7 @@
       "textMin": 7.230983316155479,
       "controlMin": 5.058080330521035,
       "focusMin": 5.612596749563033,
-      "textCount": 40,
+      "textCount": 36,
       "controlEdges": 28,
       "failures": [],
       "borderFailures": []
@@ -1073,11 +1005,12 @@
       "width": 390,
       "theme": "light",
       "relationship_geometry": {
-        "gap": 90.63760556544506,
-        "spacing": 21.997271407494484,
-        "width": 675.7212693776902,
-        "height": 375.68264011852557,
-        "radius": 4.5,
+        "gap": 80.48029634637288,
+        "spacing": 35.55714555472642,
+        "depth": 452.46000000000004,
+        "width": 361.80999999999995,
+        "height": 361.85999999999996,
+        "radius": 6.04,
         "center": [
           360,
           210
@@ -1088,11 +1021,12 @@
       "width": 390,
       "theme": "dark",
       "relationship_geometry": {
-        "gap": 90.63760556544506,
-        "spacing": 21.997271407494484,
-        "width": 675.7212693776902,
-        "height": 375.68264011852557,
-        "radius": 4.5,
+        "gap": 80.48029634637288,
+        "spacing": 35.55714555472642,
+        "depth": 452.46000000000004,
+        "width": 361.80999999999995,
+        "height": 361.85999999999996,
+        "radius": 6.04,
         "center": [
           360,
           210
@@ -1103,11 +1037,12 @@
       "width": 1280,
       "theme": "light",
       "relationship_geometry": {
-        "gap": 90.63760556544506,
-        "spacing": 21.997271407494484,
-        "width": 675.7212693776902,
-        "height": 375.68264011852557,
-        "radius": 4.5,
+        "gap": 80.48029634637288,
+        "spacing": 35.55714555472642,
+        "depth": 452.46000000000004,
+        "width": 361.80999999999995,
+        "height": 361.85999999999996,
+        "radius": 6.04,
         "center": [
           360,
           210
@@ -1118,11 +1053,12 @@
       "width": 1280,
       "theme": "dark",
       "relationship_geometry": {
-        "gap": 90.63760556544506,
-        "spacing": 21.997271407494484,
-        "width": 675.7212693776902,
-        "height": 375.68264011852557,
-        "radius": 4.5,
+        "gap": 80.48029634637288,
+        "spacing": 35.55714555472642,
+        "depth": 452.46000000000004,
+        "width": 361.80999999999995,
+        "height": 361.85999999999996,
+        "radius": 6.04,
         "center": [
           360,
           210
@@ -1131,7 +1067,7 @@
     },
     {
       "nodes": 200,
-      "interactive_ms": 136
+      "interactive_ms": 118
     }
   ],
   "motion": [
@@ -1139,8 +1075,8 @@
       "fallback": false,
       "frames": {
         "clipPath": [
-          "circle(0px at 1203px 55px)",
-          "circle(1470.1136010526534px at 1203px 55px)"
+          "circle(0px at 1213px 36px)",
+          "circle(1489.2498111465384px at 1213px 36px)"
         ]
       },
       "duration": 480,
@@ -1150,8 +1086,8 @@
       "fallback": true,
       "frames": {
         "clipPath": [
-          "circle(0px at 1203px 55px)",
-          "circle(1470.1136010526534px at 1203px 55px)"
+          "circle(0px at 1213px 36px)",
+          "circle(1489.2498111465384px at 1213px 36px)"
         ]
       },
       "duration": 480
@@ -1161,96 +1097,116 @@
   "externalRequests": [],
   "screenshots": [
     "1280-light-overview.png",
+    "1280-light-persona.png",
     "1280-light-relationships.png",
     "1280-light-night.png",
+    "1280-light-experience.png",
+    "1280-light-memory.png",
     "1280-light-settings.png",
     "1280-dark-overview.png",
+    "1280-dark-persona.png",
     "1280-dark-relationships.png",
     "1280-dark-night.png",
+    "1280-dark-experience.png",
+    "1280-dark-memory.png",
     "1280-dark-settings.png",
     "390-light-overview.png",
-    "390-light-emotion.png",
+    "390-light-persona.png",
     "390-light-relationships.png",
     "390-light-night.png",
+    "390-light-experience.png",
+    "390-light-memory.png",
     "390-light-settings.png",
     "390-dark-overview.png",
-    "390-dark-emotion.png",
+    "390-dark-persona.png",
     "390-dark-relationships.png",
     "390-dark-night.png",
+    "390-dark-experience.png",
+    "390-dark-memory.png",
     "390-dark-settings.png",
     "390-light-private-reading.png",
     "390-dark-private-reading.png"
   ],
   "source_sha256": {
-    "index.html": "070a0c2e843ec66173c4b651d2dda05543b124dd9c58c24e5ef2f158fdb0e4f6",
-    "theme.js": "19a9da86102b0c7e964cd87d51306f33a354d28250897d96a4c81bd6698c2dd8",
-    "style.css": "8fc4d63f688d4b3e20499fa8ebbced6690fc0f704a7ae1649b52216f54ed4372",
-    "app.mjs": "154248cbb6a2f34278428ad04e05ebb378e7e9a0b26c9a587d6131ad5c64ad55",
-    "api.mjs": "f3bca253d05c425ab2ba1fce4e4e82fd1dfcd6a7039547b4d398981c564af627",
-    "model.mjs": "22c8aa26c083d3961e3d3f03edb3220faf12b994966c7e758c2dd6aff7d03f6e",
-    "settings.mjs": "45dc06e5369d85c4a8e8fd6b86ee32c252cce1fb5ed6be247874424e1d4466e9",
-    "dom.mjs": "a0b58f94f9538ed1896c70fbf18a7db0e00f0b5adf7277c7cc6627a2e2ed9965",
-    "charts/radar.mjs": "5b343b39c4a629e410591c95ca98af7ff30b864ac0ea571c90635a5b9d2a00d1",
-    "charts/energy.mjs": "ec46f09b2eddd28422f41a6e41412469f1280f67b347408f0de0373061e2321d",
-    "charts/relationships.mjs": "ed9e172a466984da320822a0ee95429647263715b6ef60f361130d0b23695be6",
+    "index.html": "f4efbb473930633d98702d6c16b8eb35a9a2c8d71764fd656e3c3aded9953670",
+    "theme.js": "58ed3e64be82e1e4348333c87cff6cb47745e2485109a5ec9fdc818f565c4c52",
+    "style.css": "0c60067868409e8c2ecc6f6a8e20c4d7ed96071bcbce6722cce2bae03962e7d2",
+    "app.mjs": "997f7ddf496e34a1239372ff67569ca8ed27de239dd3773eb4e60c366e7dd2f1",
+    "api.mjs": "8c66ecef6274e46a9b9e865d4ea24d3558ea970417e152faf49a3893e8decc40",
+    "model.mjs": "8946b1aa5afa2be8d664bb41823dcf6cc70b4e83f5564c7c0854ecad23e3c4f7",
+    "settings.mjs": "6246bb4618eeb3f7a18330de994f5d81c3f43034e4daf0b71f6b6d3fd1e4095b",
+    "dom.mjs": "cab217683193fc0b7509c5a5cb631a4ad3d0d6f940df18f82860baa479f4857d",
+    "experience.mjs": "feee37093ffea549aa3d75a9ea7bb3659fecf192339f77558dcbcbd4e97470ce",
+    "charts/radar.mjs": "ac513d40c9d5c0069b57e50cf9b6186f0a326c91be5618763ce751cb24010915",
+    "charts/emotion-spectrum.mjs": "f1c461e5832b548d2f9e301788d7a7c7023a3fa7c5b1f9735171ed16702e31fe",
+    "charts/emotion-spectrum.css": "ef73426b7deef9803816b234307574ac79dc443348b56186e2e90f20641a6597",
+    "charts/energy.mjs": "c0e700a5c288a30a67276b6e3f70cd0482c4d36ad1a873058844d0279bbb5593",
+    "charts/relationships.mjs": "2558d10d50b5969c388353c2c8e97de1e3d053df768216b613995863937098c8",
+    "charts/force3d.mjs": "e7c1a1d66fd29011afd8a6c265de793d8277dffac35a3c1936aec78d503cd574",
     "vendor/d3-force.mjs": "ce5f3498070f3dd77305d31b95b7d9b4d81949f02e02ece14a14a4c4c3cf7981"
   },
   "dto_export": {
-    "captured_at": "2026-11-06T15:03:15.706513+00:00",
-    "field_count": 87,
+    "captured_at": "2026-12-01T11:02:18.863363+00:00",
+    "field_count": 141,
     "scope": "real Console DTO / synthetic host / temporary database",
     "sources_sha256": {
-      "config.py": "cdd781c4a5a25c02742e219972d8d89dbf4bebb90b054510a743741b4a10c0f4",
-      "contracts.py": "dbc6bc256d6eb58b6fff26a58c652b75a4f6ff1854ad63150ce13a19a1f15696",
-      "runtime/console.py": "094650c4b8b8ae320ea633ced7d8791c0233788c3766e46f3ce79ce9d21ceddd",
-      "storage/schema.py": "2b3d106e881595456a5198f73d10f584ebc0e47dc632e0b3c1a3c814b900e93e",
-      "storage/sqlite.py": "2febb2a71165853a53886cfef170ebf8956cb6d8e516a102817badfcf868c07d",
-      "storage/state_scope.py": "cce5716c1ec8d3264c37c6d577b092f8a32a0c9d634595a8ef0f302fb688a2fe",
-      "storage/console_data.py": "0c56c65d3e47211c2b4fedf2cd777639b9fe472f041d14a172c630577009e719",
+      "config.py": "8865697707acd9fce8a25805aef3954a3f96c3d9fe765e6461ed6c64df1a91df",
+      "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
+      "runtime/console.py": "6b63d5b95e39bca30681df837fcd07dbdfac7a79f266a7d5d0d8b343b8e9e09f",
+      "runtime/config_help.py": "b4ae5c8a670339735b3d5d4d8385b8a19928d9535a83aec8594b33634c329d2e",
+      "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
+      "storage/sqlite.py": "f83e551a8fbdddbf216983b6ed77b8c9623e97c40511ca002a3cb95c19cdbcc2",
+      "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
+      "storage/console_data.py": "e2c33324ce67e788d79a35b030062592466a70e43085f468912c546a72321856",
       "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",
-      "domain/proactivity.py": "c005aaf8a3c3e4fc00b17152bf2f837d306c12b0f0627d5931b77a448d89d718",
+      "domain/proactivity.py": "e300cdb9e4130f1312060a9a6865ecaa8bfd9ec6fc7fc51c1c7701e36dcde326",
       "storage/proactivity.py": "003859c71234f93c8a004363de459ccc0471e0b81e10023c4e6530d91ec13e54"
     }
   },
   "fixture_sha256": {
-    "fixtures.mjs": "91efe76d362f1215b38b1fdcd0fc5c3ddb980cab99dd3dc77529a4c01ae9332d",
-    "fixture-bridge.mjs": "9a5a7bda56245f440e9234dc2e21b0d0f1998f163ee09d283509d0d2f689e921",
-    "native-dto.mjs": "19ebfa1a1d93cee01c456af6ddd19e0b48ada579b788003588830687f7b79cab",
-    "export-native-dto.py": "c5d8bd7ec19409c533b969b3b1397fea9286b38dada48cb87f4c2bbf38fc40cd",
-    "model.test.mjs": "bab194bb999007b19e422ac9072a39e62a9f308e88e4d0e5c3cbcf4862a9d3d4",
-    "browser.test.mjs": "e32ec52f06f9ada46c6593dd8c9462c98e6844efec6e42e04b8844bbaaca0615",
-    "server.mjs": "c68c94613091309966ed773520a2f322c49c281ef3e765b391aaa574c634b0b9",
+    "fixtures.mjs": "9f03ee0e3e57935e5189f567c5e6b6e2aa8ed7035b1ca51090f64e22b8890183",
+    "fixture-bridge.mjs": "ecf8ce3c3ad07eece9b74036ecbff422b4d7d4456893a60cb1e4ed6351368c43",
+    "native-dto.mjs": "3696cda92bd5be84cc04387ed0fb718ace6df89702b221972a1d5b5958dd4b41",
+    "export-native-dto.py": "f3bcce32468d9630bd59c729449bce71f8a2d5178b32d26e9f8b6d630369b8d3",
+    "model.test.mjs": "8b6ed0ee4753f482f0a978ce0ae2747fae2f897814fb9634c504afce3860336d",
+    "browser.test.mjs": "718d9b3ba84c284a4503576740966d32b8c43e20d87e050ce56a713f8a7da533",
+    "server.mjs": "2f38e9ebd99c6307a2039d262c7b3fd444beab382393a96aadb8e41ee3afd673",
     "build.mjs": "e6ddce8eb8f4275fd26d60090ec595c80541d8364d8b36e0b1ba72bb81f914eb",
-    "package.json": "4f352ff444277f10b19fba9873731bc436ebe1f68828237ce4231f8e06ca1e8b",
+    "package.json": "51c8c229bde1e610e7c0ece87296b531837bb62b4bafc95fb38b713a074b404a",
     "package-lock.json": "9799954f6ae7c8f2916e717f1f9c03d6c44470c53871f6fd9ee02006f7d5cc50"
   },
-  "completed_at": "2026-11-06T15:05:17.391Z",
-  "preview_url": "http://127.0.0.1:18764/tests/ui/fixture.html",
+  "completed_at": "2026-12-01T11:25:47.785Z",
+  "preview_url": null,
   "source_sha256_after": {
-    "index.html": "070a0c2e843ec66173c4b651d2dda05543b124dd9c58c24e5ef2f158fdb0e4f6",
-    "theme.js": "19a9da86102b0c7e964cd87d51306f33a354d28250897d96a4c81bd6698c2dd8",
-    "style.css": "8fc4d63f688d4b3e20499fa8ebbced6690fc0f704a7ae1649b52216f54ed4372",
-    "app.mjs": "154248cbb6a2f34278428ad04e05ebb378e7e9a0b26c9a587d6131ad5c64ad55",
-    "api.mjs": "f3bca253d05c425ab2ba1fce4e4e82fd1dfcd6a7039547b4d398981c564af627",
-    "model.mjs": "22c8aa26c083d3961e3d3f03edb3220faf12b994966c7e758c2dd6aff7d03f6e",
-    "settings.mjs": "45dc06e5369d85c4a8e8fd6b86ee32c252cce1fb5ed6be247874424e1d4466e9",
-    "dom.mjs": "a0b58f94f9538ed1896c70fbf18a7db0e00f0b5adf7277c7cc6627a2e2ed9965",
-    "charts/radar.mjs": "5b343b39c4a629e410591c95ca98af7ff30b864ac0ea571c90635a5b9d2a00d1",
-    "charts/energy.mjs": "ec46f09b2eddd28422f41a6e41412469f1280f67b347408f0de0373061e2321d",
-    "charts/relationships.mjs": "ed9e172a466984da320822a0ee95429647263715b6ef60f361130d0b23695be6",
+    "index.html": "f4efbb473930633d98702d6c16b8eb35a9a2c8d71764fd656e3c3aded9953670",
+    "theme.js": "58ed3e64be82e1e4348333c87cff6cb47745e2485109a5ec9fdc818f565c4c52",
+    "style.css": "0c60067868409e8c2ecc6f6a8e20c4d7ed96071bcbce6722cce2bae03962e7d2",
+    "app.mjs": "997f7ddf496e34a1239372ff67569ca8ed27de239dd3773eb4e60c366e7dd2f1",
+    "api.mjs": "8c66ecef6274e46a9b9e865d4ea24d3558ea970417e152faf49a3893e8decc40",
+    "model.mjs": "8946b1aa5afa2be8d664bb41823dcf6cc70b4e83f5564c7c0854ecad23e3c4f7",
+    "settings.mjs": "6246bb4618eeb3f7a18330de994f5d81c3f43034e4daf0b71f6b6d3fd1e4095b",
+    "dom.mjs": "cab217683193fc0b7509c5a5cb631a4ad3d0d6f940df18f82860baa479f4857d",
+    "experience.mjs": "feee37093ffea549aa3d75a9ea7bb3659fecf192339f77558dcbcbd4e97470ce",
+    "charts/radar.mjs": "ac513d40c9d5c0069b57e50cf9b6186f0a326c91be5618763ce751cb24010915",
+    "charts/emotion-spectrum.mjs": "f1c461e5832b548d2f9e301788d7a7c7023a3fa7c5b1f9735171ed16702e31fe",
+    "charts/emotion-spectrum.css": "ef73426b7deef9803816b234307574ac79dc443348b56186e2e90f20641a6597",
+    "charts/energy.mjs": "c0e700a5c288a30a67276b6e3f70cd0482c4d36ad1a873058844d0279bbb5593",
+    "charts/relationships.mjs": "2558d10d50b5969c388353c2c8e97de1e3d053df768216b613995863937098c8",
+    "charts/force3d.mjs": "e7c1a1d66fd29011afd8a6c265de793d8277dffac35a3c1936aec78d503cd574",
     "vendor/d3-force.mjs": "ce5f3498070f3dd77305d31b95b7d9b4d81949f02e02ece14a14a4c4c3cf7981"
   },
   "ui_source_stable": true,
   "dto_sources_after": {
-    "config.py": "cdd781c4a5a25c02742e219972d8d89dbf4bebb90b054510a743741b4a10c0f4",
-    "contracts.py": "dbc6bc256d6eb58b6fff26a58c652b75a4f6ff1854ad63150ce13a19a1f15696",
-    "runtime/console.py": "094650c4b8b8ae320ea633ced7d8791c0233788c3766e46f3ce79ce9d21ceddd",
-    "storage/schema.py": "2b3d106e881595456a5198f73d10f584ebc0e47dc632e0b3c1a3c814b900e93e",
-    "storage/sqlite.py": "2febb2a71165853a53886cfef170ebf8956cb6d8e516a102817badfcf868c07d",
-    "storage/state_scope.py": "cce5716c1ec8d3264c37c6d577b092f8a32a0c9d634595a8ef0f302fb688a2fe",
-    "storage/console_data.py": "0c56c65d3e47211c2b4fedf2cd777639b9fe472f041d14a172c630577009e719",
+    "config.py": "8865697707acd9fce8a25805aef3954a3f96c3d9fe765e6461ed6c64df1a91df",
+    "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
+    "runtime/console.py": "6b63d5b95e39bca30681df837fcd07dbdfac7a79f266a7d5d0d8b343b8e9e09f",
+    "runtime/config_help.py": "b4ae5c8a670339735b3d5d4d8385b8a19928d9535a83aec8594b33634c329d2e",
+    "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
+    "storage/sqlite.py": "f83e551a8fbdddbf216983b6ed77b8c9623e97c40511ca002a3cb95c19cdbcc2",
+    "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
+    "storage/console_data.py": "e2c33324ce67e788d79a35b030062592466a70e43085f468912c546a72321856",
     "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",
-    "domain/proactivity.py": "c005aaf8a3c3e4fc00b17152bf2f837d306c12b0f0627d5931b77a448d89d718",
+    "domain/proactivity.py": "e300cdb9e4130f1312060a9a6865ecaa8bfd9ec6fc7fc51c1c7701e36dcde326",
     "storage/proactivity.py": "003859c71234f93c8a004363de459ccc0471e0b81e10023c4e6530d91ec13e54"
   },
   "dto_source_stable": true,

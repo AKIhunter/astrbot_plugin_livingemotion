@@ -1,7 +1,7 @@
 // Generated from real Console; synthetic host, no model or sends.
 export const nativeDTO = {
   "config": {
-    "revision": "b3407e1cc483eb4c253fab023f7b51c71be1eab2f8fe36deb93a4ec9ae32e756",
+    "revision": "6355229161b4844ff2b685759cd2ba28b903f2b60e7d192ef2bd7b7387b2aeca",
     "source": "AstrBot native plugin configuration",
     "values": {
       "enabled": true,
@@ -87,6 +87,8 @@ export const nativeDTO = {
       "recovery_max_minutes": 120,
       "catchup_enabled": true,
       "catchup_reply_enabled": true,
+      "profile_autofill_enabled": true,
+      "profile_autofill_interval_hours": 6,
       "promise_enabled": true,
       "promise_max_active": 3,
       "promise_max_depth": 3,
@@ -280,7 +282,7 @@ export const nativeDTO = {
         "type": "enum",
         "advanced": false,
         "help": "委屈、受伤与害羞按会话还是按QQ号记录。",
-        "details": "在「设置 → 快速开始」选择并保存。会话维度：每个群和私聊各自独立，互不影响（默认，与旧版一致）。用户维度：同一QQ在私聊和各群共用一份，情绪跟着人走；私聊里产生的委屈、受伤或害羞也会在群里对该QQ表达，TA页下拉按QQ一人一项。关系好感、聊天正文和记忆仍按会话隔离，不受此项影响。切换维度不迁移旧记录：旧样本留在原会话按有效期自然过期，新维度从下一条消息开始记录。需先在「设置 → 情绪」开启「委屈、受伤与害羞」。",
+        "details": "在「设置 → 快速开始」选择并保存。会话维度：每个群和私聊各自独立，互不影响（默认，与旧版一致）。用户维度：同一QQ在私聊和各群共用一份，情绪跟着人走；私聊里产生的委屈、受伤或害羞也会在群里对该QQ表达，TA页下拉按QQ一人一项。关系好感、聊天正文和记忆仍按会话隔离，不受此项影响。切换维度会迁移历史记录：切到用户维度时按账号合并各群和私聊的会话记录，取最近更新的一条；切回会话维度时只把当前账号的合并情绪复制到当前会话，其余会话从零开始。页面保存前会提示合并条数、涉及账号和不可逆；已切到用户维度但历史未合并时，可点「立即合并历史情绪」补做。需先在「设置 → 情绪」开启「委屈、受伤与害羞」。",
         "example": "希望TA对某个人的情绪跨群、跨私聊延续：选用户维度；希望群聊和私聊各算各的：保持会话维度。",
         "parent": "",
         "level": 0,
@@ -879,7 +881,7 @@ export const nativeDTO = {
         "min": 1,
         "max": 2000,
         "step": 1,
-        "unit": "次"
+        "unit": "字符"
       },
       {
         "key": "model_concurrency",
@@ -894,7 +896,7 @@ export const nativeDTO = {
         "parent": "emotion_model_enabled",
         "level": 1,
         "step": 1,
-        "unit": "次"
+        "unit": "个"
       },
       {
         "key": "queue_size",
@@ -909,7 +911,7 @@ export const nativeDTO = {
         "parent": "emotion_model_enabled",
         "level": 1,
         "step": 1,
-        "unit": "次"
+        "unit": "个"
       },
       {
         "key": "model_daily_limit",
@@ -1015,7 +1017,7 @@ export const nativeDTO = {
         "parent": "emotion_model_enabled",
         "level": 1,
         "step": 1,
-        "unit": "Token"
+        "unit": "字节"
       },
       {
         "key": "model_output_tokens",
@@ -1024,9 +1026,9 @@ export const nativeDTO = {
         "value": 1024,
         "type": "integer",
         "advanced": true,
-        "help": "兼容保留：旧配置仍可加载；不再作为模型请求的输出上限，模型自行决定输出长度。",
-        "details": "范围1–8192仅用于旧配置校验和 LE 内部额度估算；该值不再传给模型，不会截断输出。",
-        "example": "保留 1024 仅作兼容，不再截断模型输出。",
+        "help": "普通后台任务的内部输出预算。",
+        "details": "范围1–8192；仅用于 LE 内部额度校验，不写入请求的 max_tokens，模型自行决定输出长度。日记与梦境使用体验策略自己的输出预算；路由上游输出限制仍生效。",
+        "example": "1024控制普通后台任务的内部预算，不限制日记和梦境正文。",
         "parent": "emotion_model_enabled",
         "level": 1,
         "step": 1,
@@ -1075,7 +1077,7 @@ export const nativeDTO = {
         "parent": "livingmemory_enabled",
         "level": 1,
         "step": 1,
-        "unit": "次"
+        "unit": "条"
       },
       {
         "key": "window_global",
@@ -1090,7 +1092,7 @@ export const nativeDTO = {
         "parent": "livingmemory_enabled",
         "level": 1,
         "step": 1,
-        "unit": "次"
+        "unit": "条"
       },
       {
         "key": "body_max_chars",
@@ -1105,7 +1107,7 @@ export const nativeDTO = {
         "parent": "livingmemory_enabled",
         "level": 1,
         "step": 1,
-        "unit": "次"
+        "unit": "字符"
       },
       {
         "key": "event_days",
@@ -1474,6 +1476,34 @@ export const nativeDTO = {
         "level": 2
       },
       {
+        "key": "profile_autofill_enabled",
+        "label": "画像自动整理",
+        "section": "emotion",
+        "value": true,
+        "type": "boolean",
+        "advanced": false,
+        "help": "醒后读历史时顺带提炼对方稳定的兴趣写进画像。",
+        "details": "与醒后阅读共用一次模型调用，不额外产生费用；只追加不删除，证据不足不写。",
+        "example": "开启后关系页会逐渐出现爱好与标签；只想手动维护就关闭。",
+        "parent": "emotion_model_enabled",
+        "level": 1
+      },
+      {
+        "key": "profile_autofill_interval_hours",
+        "label": "画像整理间隔（小时）",
+        "section": "emotion",
+        "value": 6,
+        "type": "integer",
+        "advanced": false,
+        "help": "画像整理间隔。",
+        "details": "到点从归档消息里读一次最近 60 条，提炼兴趣与标签；与睡眠开关、有没有人说话都无关。",
+        "example": "6 表示大约每 6 小时更新一次；想更及时可调到 1，想省预算可调到 24。",
+        "parent": "emotion_model_enabled",
+        "level": 1,
+        "step": 1,
+        "unit": "次"
+      },
+      {
         "key": "promise_enabled",
         "label": "记住答应过的事",
         "section": "promise",
@@ -1501,7 +1531,7 @@ export const nativeDTO = {
         "min": 1,
         "max": 10,
         "step": 1,
-        "unit": "次"
+        "unit": "条"
       },
       {
         "key": "promise_max_depth",
@@ -1556,7 +1586,7 @@ export const nativeDTO = {
         "type": "integer",
         "advanced": false,
         "help": "初次失败后的自动重试次数。",
-        "details": "在「设置 → 承诺代办」设置整数0–10，默认3；0关闭自动重试。图片改词次数取LH→AI生图设置与LE剩余预算的较小值；限流等延迟重试也占LE预算。结果未知不补发，用尽后等待调整、核对或取消。",
+        "details": "在「设置 → 承诺代办」设置整数0–10，默认5；0关闭自动重试。图片改词次数取LH→AI生图设置与LE剩余预算的较小值；限流等延迟重试也占LE预算。结果未知不补发，用尽后等待调整、核对或取消。",
         "example": "LE设10且LH设10，可在初次明确失败后最多自动重试10次；LH保留默认2时改词最多2次。",
         "parent": "promise_enabled",
         "level": 1,
@@ -1612,7 +1642,7 @@ export const nativeDTO = {
         "parent": "promise_enabled",
         "level": 1,
         "step": 1,
-        "unit": "次"
+        "unit": "条"
       },
       {
         "key": "coupling_promise_actions",
@@ -1850,8 +1880,10 @@ export const nativeDTO = {
         "example": "默认06:00–次日01:00窗口最多5次计划评估，不是实测请求数。",
         "parent": "emotion_model_enabled",
         "level": 1,
-        "step": 1,
-        "unit": "秒"
+        "step": 300,
+        "unit": "秒",
+        "min": 300,
+        "max": 21600
       },
       {
         "key": "weather_transition_seconds",
@@ -2442,6 +2474,8 @@ export const nativeDTO = {
           "model_input_tokens",
           "model_output_tokens",
           "model_timeout_seconds",
+          "profile_autofill_enabled",
+          "profile_autofill_interval_hours",
           "emotion_provider_id",
           "weather_factor_enabled",
           "weather_poll_seconds",
@@ -3016,7 +3050,7 @@ export const nativeDTO = {
     },
     "revision": "config-1",
     "config": {
-      "revision": "b3407e1cc483eb4c253fab023f7b51c71be1eab2f8fe36deb93a4ec9ae32e756",
+      "revision": "6355229161b4844ff2b685759cd2ba28b903f2b60e7d192ef2bd7b7387b2aeca",
       "source": "AstrBot native plugin configuration",
       "values": {
         "enabled": true,
@@ -3102,6 +3136,8 @@ export const nativeDTO = {
         "recovery_max_minutes": 120,
         "catchup_enabled": true,
         "catchup_reply_enabled": true,
+        "profile_autofill_enabled": true,
+        "profile_autofill_interval_hours": 6,
         "promise_enabled": true,
         "promise_max_active": 3,
         "promise_max_depth": 3,
@@ -3295,7 +3331,7 @@ export const nativeDTO = {
           "type": "enum",
           "advanced": false,
           "help": "委屈、受伤与害羞按会话还是按QQ号记录。",
-          "details": "在「设置 → 快速开始」选择并保存。会话维度：每个群和私聊各自独立，互不影响（默认，与旧版一致）。用户维度：同一QQ在私聊和各群共用一份，情绪跟着人走；私聊里产生的委屈、受伤或害羞也会在群里对该QQ表达，TA页下拉按QQ一人一项。关系好感、聊天正文和记忆仍按会话隔离，不受此项影响。切换维度不迁移旧记录：旧样本留在原会话按有效期自然过期，新维度从下一条消息开始记录。需先在「设置 → 情绪」开启「委屈、受伤与害羞」。",
+          "details": "在「设置 → 快速开始」选择并保存。会话维度：每个群和私聊各自独立，互不影响（默认，与旧版一致）。用户维度：同一QQ在私聊和各群共用一份，情绪跟着人走；私聊里产生的委屈、受伤或害羞也会在群里对该QQ表达，TA页下拉按QQ一人一项。关系好感、聊天正文和记忆仍按会话隔离，不受此项影响。切换维度会迁移历史记录：切到用户维度时按账号合并各群和私聊的会话记录，取最近更新的一条；切回会话维度时只把当前账号的合并情绪复制到当前会话，其余会话从零开始。页面保存前会提示合并条数、涉及账号和不可逆；已切到用户维度但历史未合并时，可点「立即合并历史情绪」补做。需先在「设置 → 情绪」开启「委屈、受伤与害羞」。",
           "example": "希望TA对某个人的情绪跨群、跨私聊延续：选用户维度；希望群聊和私聊各算各的：保持会话维度。",
           "parent": "",
           "level": 0,
@@ -3894,7 +3930,7 @@ export const nativeDTO = {
           "min": 1,
           "max": 2000,
           "step": 1,
-          "unit": "次"
+          "unit": "字符"
         },
         {
           "key": "model_concurrency",
@@ -3909,7 +3945,7 @@ export const nativeDTO = {
           "parent": "emotion_model_enabled",
           "level": 1,
           "step": 1,
-          "unit": "次"
+          "unit": "个"
         },
         {
           "key": "queue_size",
@@ -3924,7 +3960,7 @@ export const nativeDTO = {
           "parent": "emotion_model_enabled",
           "level": 1,
           "step": 1,
-          "unit": "次"
+          "unit": "个"
         },
         {
           "key": "model_daily_limit",
@@ -4030,7 +4066,7 @@ export const nativeDTO = {
           "parent": "emotion_model_enabled",
           "level": 1,
           "step": 1,
-          "unit": "Token"
+          "unit": "字节"
         },
         {
           "key": "model_output_tokens",
@@ -4039,9 +4075,9 @@ export const nativeDTO = {
           "value": 1024,
           "type": "integer",
           "advanced": true,
-          "help": "兼容保留：旧配置仍可加载；不再作为模型请求的输出上限，模型自行决定输出长度。",
-          "details": "范围1–8192仅用于旧配置校验和 LE 内部额度估算；该值不再传给模型，不会截断输出。",
-          "example": "保留 1024 仅作兼容，不再截断模型输出。",
+          "help": "普通后台任务的内部输出预算。",
+          "details": "范围1–8192；仅用于 LE 内部额度校验，不写入请求的 max_tokens，模型自行决定输出长度。日记与梦境使用体验策略自己的输出预算；路由上游输出限制仍生效。",
+          "example": "1024控制普通后台任务的内部预算，不限制日记和梦境正文。",
           "parent": "emotion_model_enabled",
           "level": 1,
           "step": 1,
@@ -4090,7 +4126,7 @@ export const nativeDTO = {
           "parent": "livingmemory_enabled",
           "level": 1,
           "step": 1,
-          "unit": "次"
+          "unit": "条"
         },
         {
           "key": "window_global",
@@ -4105,7 +4141,7 @@ export const nativeDTO = {
           "parent": "livingmemory_enabled",
           "level": 1,
           "step": 1,
-          "unit": "次"
+          "unit": "条"
         },
         {
           "key": "body_max_chars",
@@ -4120,7 +4156,7 @@ export const nativeDTO = {
           "parent": "livingmemory_enabled",
           "level": 1,
           "step": 1,
-          "unit": "次"
+          "unit": "字符"
         },
         {
           "key": "event_days",
@@ -4489,6 +4525,34 @@ export const nativeDTO = {
           "level": 2
         },
         {
+          "key": "profile_autofill_enabled",
+          "label": "画像自动整理",
+          "section": "emotion",
+          "value": true,
+          "type": "boolean",
+          "advanced": false,
+          "help": "醒后读历史时顺带提炼对方稳定的兴趣写进画像。",
+          "details": "与醒后阅读共用一次模型调用，不额外产生费用；只追加不删除，证据不足不写。",
+          "example": "开启后关系页会逐渐出现爱好与标签；只想手动维护就关闭。",
+          "parent": "emotion_model_enabled",
+          "level": 1
+        },
+        {
+          "key": "profile_autofill_interval_hours",
+          "label": "画像整理间隔（小时）",
+          "section": "emotion",
+          "value": 6,
+          "type": "integer",
+          "advanced": false,
+          "help": "画像整理间隔。",
+          "details": "到点从归档消息里读一次最近 60 条，提炼兴趣与标签；与睡眠开关、有没有人说话都无关。",
+          "example": "6 表示大约每 6 小时更新一次；想更及时可调到 1，想省预算可调到 24。",
+          "parent": "emotion_model_enabled",
+          "level": 1,
+          "step": 1,
+          "unit": "次"
+        },
+        {
           "key": "promise_enabled",
           "label": "记住答应过的事",
           "section": "promise",
@@ -4516,7 +4580,7 @@ export const nativeDTO = {
           "min": 1,
           "max": 10,
           "step": 1,
-          "unit": "次"
+          "unit": "条"
         },
         {
           "key": "promise_max_depth",
@@ -4571,7 +4635,7 @@ export const nativeDTO = {
           "type": "integer",
           "advanced": false,
           "help": "初次失败后的自动重试次数。",
-          "details": "在「设置 → 承诺代办」设置整数0–10，默认3；0关闭自动重试。图片改词次数取LH→AI生图设置与LE剩余预算的较小值；限流等延迟重试也占LE预算。结果未知不补发，用尽后等待调整、核对或取消。",
+          "details": "在「设置 → 承诺代办」设置整数0–10，默认5；0关闭自动重试。图片改词次数取LH→AI生图设置与LE剩余预算的较小值；限流等延迟重试也占LE预算。结果未知不补发，用尽后等待调整、核对或取消。",
           "example": "LE设10且LH设10，可在初次明确失败后最多自动重试10次；LH保留默认2时改词最多2次。",
           "parent": "promise_enabled",
           "level": 1,
@@ -4627,7 +4691,7 @@ export const nativeDTO = {
           "parent": "promise_enabled",
           "level": 1,
           "step": 1,
-          "unit": "次"
+          "unit": "条"
         },
         {
           "key": "coupling_promise_actions",
@@ -4865,8 +4929,10 @@ export const nativeDTO = {
           "example": "默认06:00–次日01:00窗口最多5次计划评估，不是实测请求数。",
           "parent": "emotion_model_enabled",
           "level": 1,
-          "step": 1,
-          "unit": "秒"
+          "step": 300,
+          "unit": "秒",
+          "min": 300,
+          "max": 21600
         },
         {
           "key": "weather_transition_seconds",
@@ -5457,6 +5523,8 @@ export const nativeDTO = {
             "model_input_tokens",
             "model_output_tokens",
             "model_timeout_seconds",
+            "profile_autofill_enabled",
+            "profile_autofill_interval_hours",
             "emotion_provider_id",
             "weather_factor_enabled",
             "weather_poll_seconds",
@@ -5925,7 +5993,8 @@ export const nativeDTO = {
       "source": "AstrBot native",
       "revision": "",
       "description": "",
-      "description_available": false
+      "description_available": false,
+      "profile": {}
     },
     "bot_state": {
       "dimensions": {
@@ -6214,6 +6283,8 @@ export const nativeDTO = {
           "model_input_tokens",
           "model_output_tokens",
           "model_timeout_seconds",
+          "profile_autofill_enabled",
+          "profile_autofill_interval_hours",
           "emotion_provider_id",
           "weather_factor_enabled",
           "weather_poll_seconds",
@@ -6738,7 +6809,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "d82928066adf44e994afc87f23c44aac26505a2127b70ddc0f9fef2b48c084f8",
@@ -6769,7 +6846,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "d5a0f7879fcd72d70c0e1468624c11f0c5b2d4b2de7f19816e7a09e5ce7636bf",
@@ -6800,7 +6883,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "c867fc2832983b115f4466680aa31ae1d6c9f4361f64f285c0ab0734fe072d9d",
@@ -6831,7 +6920,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "c00054d0505e5bcd7f5d1f655b60e5ab3e59dab0be8a0cd0f690cbafd6fd1dbc",
@@ -6862,7 +6957,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "bec7993aacc968bbe925eee176827eeedbed2876f091d566e8cc406d6af09185",
@@ -6893,7 +6994,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "b8fddea1e66bd4401e8ff37025e1ce607c2d7d6db8a8bbc68b6d0bcbc6158ff8",
@@ -6924,7 +7031,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "b69fb57d322b06bac925a50b981d3efecc5a868dae60958329193aed4baafe82",
@@ -6955,7 +7068,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "adb022534ea72423c94d283a6d29240db1b4c6e0643dd02015d375b7f409d71f",
@@ -6986,7 +7105,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "a231321ba9499da2d50011ab63fee305af89f7e69b41954567e7c9bc91d92fcb",
@@ -7017,7 +7142,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "9fd41a29af14350c6be368260de8e77cf57d3089bb7c63ee4a0d2dac9a463cfb",
@@ -7048,7 +7179,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "9d8e435e4a5b0b14d1ea055e0664a4dc0e45c69910c249721ba76528dd8dbbab",
@@ -7079,7 +7216,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "903ea42ec60700f6a58d4c8ceb7b18036c47b7cb8082ab4ac6346c3ee0f84b57",
@@ -7110,7 +7253,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "8b66532908389711e30d79b3917511c025d649e0226170c95b6ebc9329086a90",
@@ -7141,7 +7290,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "606fad4bc097427cc13515300c5bfe7e8f28273ee2e6b689723cfe96155f90ed",
@@ -7172,7 +7327,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "599993818a971672d92766010112f13a45ebe0324a5a8a0f8a9dabc9411f2532",
@@ -7203,7 +7364,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "5483bfd2e703f07d69c023c70e9f3f084a9ea4332c18e4d985b74b576521ccb2",
@@ -7234,7 +7401,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "4813dfbe51ca3b2705f0d65b997dc2b4bc5082a069b9dfd4f433eeae2f4c0469",
@@ -7265,7 +7438,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "45769e01aa2b5ed4b35af7fd17f1a2cae7377e8f3e593a43a9a60659a9b89a9d",
@@ -7296,7 +7475,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "3315db5a2de4e83356d84a8441a56b9f37d61842ec2b478bfa664ef772bcdfaf",
@@ -7327,7 +7512,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "28e2b592ea4239630563d20fbca7273893a9587280d48d68bd0d494068257679",
@@ -7358,7 +7549,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "1afebc4e70572f630907d8324723db71ce06c82d70524f2297cce5250b197952",
@@ -7389,7 +7586,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "0799dec7c092fc60a037a69973bf862a443aed80c6ce1f0b5f6837e45506ee70",
@@ -7420,7 +7623,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "026d65db6260001564b8163edc0bedc05677d499333bd717d7ac6004f1521a3c",
@@ -7451,7 +7660,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       }
     ],
     "edges": [
@@ -7606,7 +7821,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "0799dec7c092fc60a037a69973bf862a443aed80c6ce1f0b5f6837e45506ee70",
@@ -7637,7 +7858,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "1afebc4e70572f630907d8324723db71ce06c82d70524f2297cce5250b197952",
@@ -7668,7 +7895,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "28e2b592ea4239630563d20fbca7273893a9587280d48d68bd0d494068257679",
@@ -7699,7 +7932,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "3315db5a2de4e83356d84a8441a56b9f37d61842ec2b478bfa664ef772bcdfaf",
@@ -7730,7 +7969,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "45769e01aa2b5ed4b35af7fd17f1a2cae7377e8f3e593a43a9a60659a9b89a9d",
@@ -7761,7 +8006,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "4813dfbe51ca3b2705f0d65b997dc2b4bc5082a069b9dfd4f433eeae2f4c0469",
@@ -7792,7 +8043,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "5483bfd2e703f07d69c023c70e9f3f084a9ea4332c18e4d985b74b576521ccb2",
@@ -7823,7 +8080,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "599993818a971672d92766010112f13a45ebe0324a5a8a0f8a9dabc9411f2532",
@@ -7854,7 +8117,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "606fad4bc097427cc13515300c5bfe7e8f28273ee2e6b689723cfe96155f90ed",
@@ -7885,7 +8154,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       }
     ],
     "live_items": [
@@ -7918,7 +8193,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "0799dec7c092fc60a037a69973bf862a443aed80c6ce1f0b5f6837e45506ee70",
@@ -7949,7 +8230,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "1afebc4e70572f630907d8324723db71ce06c82d70524f2297cce5250b197952",
@@ -7980,7 +8267,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "28e2b592ea4239630563d20fbca7273893a9587280d48d68bd0d494068257679",
@@ -8011,7 +8304,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "3315db5a2de4e83356d84a8441a56b9f37d61842ec2b478bfa664ef772bcdfaf",
@@ -8042,7 +8341,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "45769e01aa2b5ed4b35af7fd17f1a2cae7377e8f3e593a43a9a60659a9b89a9d",
@@ -8073,7 +8378,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "4813dfbe51ca3b2705f0d65b997dc2b4bc5082a069b9dfd4f433eeae2f4c0469",
@@ -8104,7 +8415,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "5483bfd2e703f07d69c023c70e9f3f084a9ea4332c18e4d985b74b576521ccb2",
@@ -8135,7 +8452,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "599993818a971672d92766010112f13a45ebe0324a5a8a0f8a9dabc9411f2532",
@@ -8166,7 +8489,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       },
       {
         "id": "606fad4bc097427cc13515300c5bfe7e8f28273ee2e6b689723cfe96155f90ed",
@@ -8197,7 +8526,13 @@ export const nativeDTO = {
         ],
         "version": 0,
         "updated_at": 0.0,
-        "note": ""
+        "note": "",
+        "profile": {
+          "interests": [],
+          "tags": [],
+          "note": "",
+          "updated_at": 0
+        }
       }
     ],
     "list_snapshot": {
@@ -8295,18 +8630,18 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-11-28T07:24:20.515374+00:00",
-  "field_count": 139,
+  "captured_at": "2026-12-01T11:02:18.863363+00:00",
+  "field_count": 141,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
-    "config.py": "4a97df8208952ac9af157ef675f9632fbd1ec06736825326cd40a9360c5e2abc",
+    "config.py": "8865697707acd9fce8a25805aef3954a3f96c3d9fe765e6461ed6c64df1a91df",
     "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
-    "runtime/console.py": "5e854c7d14781e26e39219f3b5de7dd2a0b3acdbc33afa074d256ecde833b936",
-    "runtime/config_help.py": "ca4fcd82cc462dd32d6a0735bc8ef1ec231cf92ebaf8b80851d59cb037808176",
+    "runtime/console.py": "6b63d5b95e39bca30681df837fcd07dbdfac7a79f266a7d5d0d8b343b8e9e09f",
+    "runtime/config_help.py": "b4ae5c8a670339735b3d5d4d8385b8a19928d9535a83aec8594b33634c329d2e",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
-    "storage/sqlite.py": "c4427d129b3abed681d68b0ab5efa8994b8f879cc512053683594037df8a4f9c",
-    "storage/state_scope.py": "2b8e9fc28c36ea0d880aa0a21b7f98c1308d7b143f4a0db6be74734dbccb12e5",
-    "storage/console_data.py": "b6402d329edcabf809d1a074c33da8392b4e980732395449bbd09f7706e5ad4f",
+    "storage/sqlite.py": "f83e551a8fbdddbf216983b6ed77b8c9623e97c40511ca002a3cb95c19cdbcc2",
+    "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
+    "storage/console_data.py": "e2c33324ce67e788d79a35b030062592466a70e43085f468912c546a72321856",
     "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",
     "domain/proactivity.py": "e300cdb9e4130f1312060a9a6865ecaa8bfd9ec6fc7fc51c1c7701e36dcde326",
     "storage/proactivity.py": "003859c71234f93c8a004363de459ccc0471e0b81e10023c4e6530d91ec13e54"

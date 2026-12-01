@@ -29,6 +29,8 @@ async def test_real_provider_request_local_wire_payload(rig, wire, record_proper
     assert payload["enable_thinking"] is False
     assert payload["chat_template_kwargs"] == {"enable_thinking": False}
     assert payload["temperature"] == .2 and wire.unchanged()
+    # 只有主动消息需要接最近对话；普通行为请求不额外带聊天正文。
+    assert "recent_dialogue" not in json.loads(payload["messages"][1]["content"])
 
 
 async def test_real_behavior_composition_exact_input_boundary(rig, wire, record_property):

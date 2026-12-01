@@ -762,6 +762,11 @@ TA 的生活控制台|TA life console|TA の生活コンソール
 分钟|minutes|分
 天|days|日
 次|attempts|回
+字符|characters|文字
+条|records|件
+个|items|個
+字节|bytes|バイト
+层|levels|階層
 点|points|ポイント
 点/分钟|points/minute|ポイント/分
 点/次|points/reply|ポイント/回
@@ -1136,5 +1141,31 @@ LivingEmotion 风格摘要|LivingEmotion style summary|LivingEmotion スタイ�
 已合并 {0} 条记录，涉及 {1} 个账号。|Merged {0} records across {1} accounts.|記録 {0} 件を {1} アカウント分統合しました。
 历史会话情绪已是最新，无需合并。|Historical conversation emotions are up to date; no merge needed.|履歴の会話感情は最新です。統合は不要です。
 合并失败，请稍后重试。|Merge failed; try again later.|統合に失敗しました。後でもう一度お試しください。
-迁移结果无效，请刷新后核对。|Invalid migration result; refresh and verify.|移行結果が無効です。更新して確認してください。`;
+迁移结果无效，请刷新后核对。|Invalid migration result; refresh and verify.|移行結果が無効です。更新して確認してください。
+查看人格（仅影响本页）|View persona (this page only)|人格を表示（このページのみ）
+只切换本页查看的人格，不会修改插件配置或聊天模型；要固定聊天使用的人格，请到「设置 → 人格与状态模式」。|This only changes the persona shown on this page; it does not change plugin settings or the chat model. To pin the chat persona, go to Settings → Persona and state mode.|このページで表示する人格だけを切り替えます。プラグイン設定やチャットモデルは変更しません。チャットで固定するには「設定 → 人格と状態モード」を開いてください。
+受作息限制|Limited by sleep schedule|睡眠スケジュールの制限あり
+不受作息限制|Not limited by sleep schedule|睡眠スケジュールの制限なし
+周期开始|Cycle started|サイクル開始
+本周期起床|This cycle's wake|今回の起床
+未在唤醒窗口|Not in wake window|起床ウィンドウ外
+尚无进行中的睡眠周期。|No active sleep cycle.|進行中の睡眠周期はありません。
+睡眠已关闭：TA 始终清醒、精力 100%，不自动睡眠、补觉或发送睡前晚安。|Sleep is off: TA stays awake with energy at 100%, does not sleep automatically, catch up on sleep, or send a bedtime goodnight.|睡眠はオフです。TA は常に起きて精力 100% のままです。自動睡眠・補眠・おやすみメッセージは行いません。
+去设置 → 长夜|Open Settings → Night|設定 → 長い夜を開く
+这里只显示当前周期的运行状态；作息时间在「设置 → 长夜」调整。|Only the current cycle's runtime state is shown here; edit sleep times in Settings → Night.|ここには現在の周期の実行状態だけを表示します。睡眠時刻は「設定 → 長い夜」で変更します。
+只显示本段睡眠的补课进度；开关在「设置 → 长夜」。|Only catch-up progress for this sleep period is shown; switches are in Settings → Night.|この睡眠期間の補習進捗だけを表示します。スイッチは「設定 → 長い夜」にあります。
+本次醒来没有需要补课的内容。|Nothing needed catch-up after this wake-up.|今回の起床後に補習が必要な内容はありません。
+手动入睡需先在「设置 → 长夜」开启睡眠；手动叫醒立即醒来，两项都不修改精力值，只执行一次。|Enable sleep in Settings → Night before manual sleep; manual wake is immediate. Neither changes energy and each runs once.|手動入眠の前に「設定 → 長い夜」で睡眠を有効にしてください。手動起床は即時に反映され、どちらも精力値を変えず 1 回だけ実行します。
+当前会话人格|Current conversation persona|現在の会話人格
+检索可用|Retrieval available|検索可能
+写入可用|Write available|書き込み可能
+运行能力|Runtime capabilities|実行能力
+这里只显示当前实际可用的记忆后端与能力；开关和权限在「设置 → 记忆」修改。|Only the active memory backend and capabilities are shown here; switches and permissions are in Settings → Memory.|ここには現在実際に利用できる記憶バックエンドと機能だけを表示します。スイッチと権限は「設定 → 記憶」で変更します。
+还没有同步过。同步入口在「设置 → 记忆」；勾选「使用 LivingMemory」后可手动同步。|Not synced yet. Use Settings → Memory to sync after enabling LivingMemory.|未同期です。「設定 → 記憶」で LivingMemory を有効にして同期してください。
+设置入口|Settings entry|設定入口
+记忆后端、检索与写入权限统一在「设置 → 记忆」修改并保存。|Edit and save the memory backend, retrieval and write permissions in Settings → Memory.|記憶バックエンド・検索・書き込み権限は「設定 → 記憶」で変更して保存します。
+去设置 → 记忆|Open Settings → Memory|設定 → 記憶を開く
+自动生成的时间、模型与额度在「设置 → 日记与梦境」调整。|Configure automatic generation time, models and quotas in Settings → Diary & Dream.|自動生成の時刻・モデル・枠は「設定 → 日記と夢」で調整します。
+原生配置在底部「保存」统一提交；风格摘要与记忆同步是独立操作，按各自按钮立即生效。|Native settings are submitted together with the bottom Save button; style summary and memory sync are separate actions that take effect immediately from their own buttons.|ネイティブ設定は下部の「保存」でまとめて送信します。スタイル要約と記憶同期は別操作で、それぞれのボタンから即時反映されます。
+原生配置在底部统一保存；风格摘要与记忆同步按各自按钮单独生效。|Native settings are saved together at the bottom; style summary and memory sync take effect separately from their own buttons.|ネイティブ設定は下部でまとめて保存します。スタイル要約と記憶同期はそれぞれのボタンで個別に反映されます。`;
 export const messages = Object.fromEntries((rows + "\n" + more + "\n" + shell + "\n" + daily + "\n" + saveBar).split("\n").map(row => { const [key, en, ja] = row.split("|"); return [key, [en, ja]]; }));

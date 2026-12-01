@@ -1,7 +1,7 @@
 import { t } from "./i18n.mjs?v=eff0d6f932b0";
 import { node, button } from "./dom.mjs?v=eff0d6f932b0";
 
-export const EXPERIENCE_TABS = ["settings", "diary", "dream"];
+export const EXPERIENCE_TABS = ["diary", "dream"];
 let animations = [];
 export function cancelPageTurn() {
   animations.forEach(animation => animation.cancel());
@@ -30,7 +30,7 @@ export function experienceTabs(selected, select) {
   const tabs = node("div", undefined, "sub-tabs experience-tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", t("日记与梦境"));
-  const labels = { settings: t("设置"), diary: t("日记"), dream: t("梦境") };
+  const labels = { diary: t("日记"), dream: t("梦境") };
   const indicator = node("span", undefined, "experience-tab-indicator");
   indicator.setAttribute("aria-hidden", "true"); tabs.append(indicator);
   for (const key of EXPERIENCE_TABS) {
@@ -47,8 +47,8 @@ export function experienceTabs(selected, select) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const index = EXPERIENCE_TABS.indexOf(tabs.querySelector('[aria-selected="true"]').dataset.recordKind);
-    select(event.key === "Home" ? "settings" : event.key === "End" ? "dream" :
-      EXPERIENCE_TABS[(index + (event.key === "ArrowRight" ? 1 : 2)) % 3]);
+    select(event.key === "Home" ? EXPERIENCE_TABS[0] : event.key === "End" ? EXPERIENCE_TABS[EXPERIENCE_TABS.length - 1] :
+      EXPERIENCE_TABS[(index + (event.key === "ArrowRight" ? 1 : EXPERIENCE_TABS.length - 1)) % EXPERIENCE_TABS.length]);
   });
   selectExperienceTab(tabs, selected);
   return tabs;

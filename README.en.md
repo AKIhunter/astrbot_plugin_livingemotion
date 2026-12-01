@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.13.4-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.13.5-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,8 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.13.4` (2026-12-01)
+Current version: `v0.13.5` (2026-12-01)
 
-- Image handoffs keep a single pending item and only ask through the model after retries run out. The daily model quota now counts real provider requests, including fallback attempts.
+- Proactive messages include the latest few dialogue turns so they can connect to the current topic. Settings and Night pages are consolidated, with units and defaults matching actual behavior.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).

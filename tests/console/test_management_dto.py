@@ -301,6 +301,18 @@ async def test_config_float_chinese_units_readonly_and_groups(le_store, le_conte
     assert all(f["help"] and f["details"] and f["example"] for f in dto["fields"])
     assert fields["nap_start"]["level"] == 2
     assert fields["nap_start"]["parent"] == "nap_enabled"
+    units = {
+        "model_input_tokens": "字节", "experience_body_chars": "字符",
+        "window_per_scope": "条", "window_global": "条", "body_max_chars": "字符",
+        "queue_size": "个", "model_concurrency": "个",
+        "promise_max_active": "条", "promise_recall_limit": "条",
+    }
+    for name, unit in units.items():
+        assert fields[name]["unit"] == unit, name
+    assert fields["weather_poll_seconds"]["min"] == 300
+    assert fields["weather_poll_seconds"]["max"] == 21600
+    assert fields["experience_body_chars"]["min"] == 1
+    assert fields["experience_body_chars"]["max"] == 2000
 
 
 async def test_energy_missing_port_is_unavailable_not_empty_history(le_store, le_context):

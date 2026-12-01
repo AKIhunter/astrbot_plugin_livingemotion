@@ -46,14 +46,12 @@ try {
     assert.equal(await page.evaluate(() => window.__fixture.state.config.values.home_city), "深圳");
     const afterY = await page.evaluate(() => scrollY);
     assert.ok(Math.abs(afterY - at.y) < 50, `保存前后滚动位置 ${at.y} → ${afterY}`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-    await page.locator('[data-section="experience"]').click();
-    await page.getByRole("tab", { name: "设置", exact: true }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= Math.max(innerWidth, 700)), true);
+    await page.locator('[data-settings-jump="experience"]').click();
     const pool = page.locator("#config-dream_theme_pool");
     await pool.fill("赛博朋克\n绿野仙踪\n生活日常");
     await clickVisibleSave(page); await page.locator("#editor").waitFor({ state: "hidden" });
     assert.equal((await writes(page)).length, 2);
-    await page.locator('[data-section="settings"]').click();
     await page.locator('[data-settings-jump="quick_start"]').click();
     await page.locator("#config-home_city").fill("未保存");
     await page.locator("#discard").focus(); await page.keyboard.press("Enter");

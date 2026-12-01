@@ -165,6 +165,13 @@ def night_subsection(name):
     if name in ("wake_mode", "wake_reply_limit", "wake_window_minutes"):
         return "wake"
     return "schedule"
+# 这些整数字段语义不是“次”，单位不能沿用通用兜底。
+UNIT_OVERRIDES = {
+    "window_per_scope": "条", "window_global": "条", "body_max_chars": "字符",
+    "queue_size": "个", "model_concurrency": "个", "promise_max_active": "条",
+    "promise_recall_limit": "条", "experience_body_chars": "字符",
+    "model_input_tokens": "字节",
+}
 FIELD_LABELS = {
     "enabled": "启用插件", "mode": "工作模式", "memory_mode": "旧版记忆模式",
     "memory_read": "允许读取记忆", "memory_export": "允许导出记忆",
@@ -605,6 +612,10 @@ class Console:
                         "点/分钟" if f.name.endswith("_per_minute") else
                         "点/次" if f.name == "energy_reply_cost" else "次")
                 item.update(step=0.1 if type(f.default) is float else 1, unit=unit)
+            if f.name in UNIT_OVERRIDES:
+                item["unit"] = UNIT_OVERRIDES[f.name]
+            if f.name == "weather_poll_seconds":
+                item.update(min=300, max=21600, step=300)
             if f.name == "promise_trace_ttl_hours":
                 item.update(min=1, max=168, step=0.1, unit="小时")
             if f.name == "promise_wait_timeout_hours":

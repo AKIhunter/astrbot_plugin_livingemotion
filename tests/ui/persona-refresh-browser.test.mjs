@@ -33,7 +33,7 @@ try {
       assert.deepEqual(await picker.locator("option").allTextContents(), ["fixture-persona", "removed-persona"]);
       if (selectedDeleted) {
         await picker.selectOption("removed-persona");
-        await page.getByRole("button", { name: "应用", exact: true }).click();
+        await page.getByRole("button", { name: "查看", exact: true }).click();
         await page.locator("#content[aria-busy=false]").waitFor();
         assert.equal(await picker.inputValue(), "removed-persona");
       }
@@ -49,7 +49,7 @@ try {
       assert.equal(await page.evaluate(() => window.__fixture.calls.filter(call => call.path === "console/state").at(-1).payload.persona_id),
         "fixture-persona");
       assert.equal(await page.evaluate(() => window.__fixture.calls.filter(call => call.method === "POST").length), 0);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= Math.max(innerWidth, 700)), true);
       await page.locator("body").screenshot({ path: `${folder}/fixture-${width}-${automatic ? "auto" : "manual"}-${selectedDeleted}.png` });
       report.cases.push({ width, automatic, selectedDeleted, removed: true, added: true, recovered: true, writes: 0 });
       await page.close();

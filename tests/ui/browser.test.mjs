@@ -77,8 +77,8 @@ async function caseRun(name, task) {
   try { await task(); report.cases.push({ name, passed: true }); console.log(`通过：${name}`); }
   catch (error) { report.cases.push({ name, passed: false, error: error.message }); console.error(`失败：${name}：${error.stack}`); }
 }
-async function shot(page, name) {
-  await page.screenshot({ path: fileURLToPath(new URL(name, evidence)), fullPage: !name.includes("settings") });
+async function shot(page, name, fullPage = !name.includes("settings")) {
+  await page.screenshot({ path: fileURLToPath(new URL(name, evidence)), fullPage });
   report.screenshots.push(name);
 }
 async function measure(page, theme, component) {
@@ -169,7 +169,10 @@ try {
           assert.ok(contrast.controlMin >= 3, `${theme}/${name} 控件对比度 ${contrast.controlMin}`);
           assert.ok(contrast.focusMin >= 3, `${theme}/${name} 焦点对比度 ${contrast.focusMin}`);
           if (name === "overview") await shot(page, `${width}-${theme}-overview.png`);
-          if (["relationships", "night", "settings"].includes(name)) await shot(page, `${width}-${theme}-${name}.png`);
+          if (["relationships", "night", "memory", "experience", "persona", "settings"].includes(name)) {
+            // 页面有 700px 最小画布；窄屏设置页用整页截图，避免只截到左侧。
+            await shot(page, `${width}-${theme}-${name}.png`, name !== "settings" || width === 390);
+          }
         }
       }
       await context.close();
@@ -540,11 +543,45 @@ try {
     assert.equal(await page.locator("#settings").isVisible(), false);
     await section(page, "persona");
     await page.locator("#persona-picker").selectOption("fixture-persona-b");
-    await page.getByRole("button", { name: "应用", exact: true }).click(); await page.locator("#content[aria-busy=false]").waitFor();
+    await page.getByRole("button", { name: "查看", exact: true }).click(); await page.locator("#content[aria-busy=false]").waitFor();
     const last = await page.evaluate(() => window.__fixture.calls.filter(call => call.path === "console/state").at(-1));
     assert.equal(last.payload.persona_id, "fixture-persona-b"); assert.equal(last.payload.view_scope, "global");
     assert.equal(last.payload.context_id, undefined);
     await context.close();
+  });
+  await caseRun("审计UI收敛：运行状态摘要、记忆配置/能力拆分、单一设置入口与人格查看语义", async () => {
+    for (const width of [1280, 390]) {
+      const { context, page } = await open("normal", { viewport: { width, height: width === 390 ? 844 : 900 } });
+      await section(page, "night");
+      assert.equal(await page.locator('[data-operation="enable-sleep"]').count(), 0);
+      const runtimePanel = page.locator('[data-night-panel="runtime"]');
+      assert.equal(await runtimePanel.getAttribute("open"), "");
+      const runtimeText = await runtimePanel.textContent();
+      assert.match(runtimeText, /周期开始|尚无进行中的睡眠周期/);
+      assert.doesNotMatch(runtimeText, /夜间疲劳开始|午休|赖床范围|聊天唤醒|时区/);
+      const catchUpPanel = page.locator('[data-night-panel="catch-up"]');
+      await catchUpPanel.locator("summary").click();
+      assert.doesNotMatch(await catchUpPanel.textContent(), /功能开关|补答开关/);
+      await section(page, "memory");
+      assert.equal(await page.locator('[data-operation="memory-sync"]').count(), 0);
+      const memoryText = await page.locator("#content").textContent();
+      assert.match(memoryText, /运行能力/);
+      assert.match(memoryText, /检索可用/);
+      assert.match(memoryText, /写入可用/);
+      assert.match(memoryText, /当前会话人格/);
+      assert.match(memoryText, /设置入口/);
+      await section(page, "experience");
+      assert.deepEqual(await page.getByRole("tab").allTextContents(), ["日记", "梦境"]);
+      assert.equal(await page.locator("#settings").isVisible(), false);
+      await section(page, "persona");
+      assert.match(await page.locator("#content").textContent(), /仅影响本页/);
+      assert.equal(await page.getByRole("button", { name: "查看", exact: true }).count(), 1);
+      await section(page, "settings");
+      const pageText = await page.locator("#content").textContent() + await page.locator("#settings").textContent();
+      assert.match(pageText, /原生配置在底部/);
+      assert.doesNotMatch(pageText, /所有更改统一保存|一份原生配置，一次保存/);
+      await context.close();
+    }
   });
   await caseRun("情绪谱缺失投影不补造、TA不读日记与日梦二级键盘", async () => {
     const { context, page } = await open("missing-baseline");
@@ -561,7 +598,8 @@ try {
     assert.equal(await page.getByRole("tab", { name: "梦境", exact: true }).getAttribute("aria-selected"), "true");
     assert.equal(await page.evaluate(() => document.activeElement.id), "experience-tab-dream");
     await page.keyboard.press("Home");
-    assert.equal(await page.getByRole("tab", { name: "设置", exact: true }).getAttribute("aria-selected"), "true");
+    assert.equal(await page.getByRole("tab", { name: "日记", exact: true }).getAttribute("aria-selected"), "true");
+    assert.equal(await page.getByRole("tab", { name: "设置", exact: true }).count(), 0);
     await context.close();
   });
   await caseRun("关系200裁剪、平台同号、键盘选择、拖动缩放暂停与搜索表10", async () => {
@@ -654,7 +692,8 @@ try {
     assert.equal(await page.locator(".graph-peer-edge").count(), 1);
     assert.equal(await page.locator(".graph-focus").count(), 1);
     await page.locator('.graph-person[data-node-id="fixture-persona/qq/10002"]').focus(); await page.keyboard.press("Enter");
-    assert.equal(await page.locator(".graph-detail input,.graph-detail textarea").count(), 0);
+    // relation-scope 打开了画像编辑，详情里允许画像输入；这里只核对好感基础信息没有混进只读详情。
+    assert.equal(await page.locator(".graph-detail #relationship-affinity,.graph-detail #relationship-note").count(), 0);
     assert.match(await page.locator(".graph-detail").textContent(), /10001/);
     await page.locator("[data-relationship-id]").getByRole("button", { name: "编辑", exact: true }).click();
     await page.locator("#relationship-note").fill("仅合成备注");

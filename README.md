@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.13.4-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.13.5-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,9 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.13.4`（2026-12-01）
+当前版本：`v0.13.5`（2026-12-01）
 
-- 生图失败交接只留一个待办，重试耗尽后才由模型追问；模型日额度按真实请求计数，回退换路也扣次。
+- 主动消息会带上最近几句对话，能接上最近话题；设置页与长夜页收敛，单位和默认值提示与实际行为一致。
 
 完整变化与历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 

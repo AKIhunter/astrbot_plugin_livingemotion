@@ -1,18 +1,18 @@
-import { t, locale, controlled, setLocale, staticUI } from "./i18n.mjs?v=0.13.4-20261201";
-import { createApi, pageError, PageError } from "./api.mjs?v=0.13.4-20261201";
+import { t, locale, controlled, setLocale, staticUI } from "./i18n.mjs?v=0.13.5-20261201";
+import { createApi, pageError, PageError } from "./api.mjs?v=0.13.5-20261201";
 import {
   PAGE_SIZE, SECTIONS, DIMENSIONS, ACTIONS, object, list, text, unit, percent, yesno,
   reasons, hasRevision, date, expired, normalizeState, normalizeRecords, baselineDimensions, scopeParams, NIGHT_STATES,
   behaviorFields, behaviorReason, emotionAnalysis, emotionOwnership, BOT_DIMENSIONS, ANALYSIS_DIMENSIONS, affectLabel, analysisBasis,
   experienceStatus, reasonExplanation, resultLabel, AFFECT_LABELS, modelDiagnosticText,
   strongestObjectEmotion,
-} from "./model.mjs?v=0.13.4-20261201";
+} from "./model.mjs?v=0.13.5-20261201";
 import { radar3d } from "./charts/radar3d.mjs?v=eff0d6f932b0";
-import { mountRelationships, emotionExplainer } from "./charts/relationships.mjs?v=0.13.4-20261201";
+import { mountRelationships, emotionExplainer } from "./charts/relationships.mjs?v=0.13.5-20261201";
 import { contextEmotionPicker } from "./scope-picker.mjs?v=ta-person-20261126-r1";
 import { mountEnergy } from "./charts/energy.mjs?v=eff0d6f932b0";
-import { emotionSpectrum } from "./charts/emotion-spectrum.mjs?v=0.13.4-20261201";
-import { renderSettings as settingsView, jumpToSettingsGroup, syncSettingsValues } from "./settings.mjs?v=0.13.4-20261201";
+import { emotionSpectrum } from "./charts/emotion-spectrum.mjs?v=0.13.5-20261201";
+import { renderSettings as settingsView, jumpToSettingsGroup, syncSettingsValues } from "./settings.mjs?v=0.13.5-20261201";
 import { mountOnboarding, syncOnboarding } from "./onboarding.mjs?v=onboarding-top-20261127";
 import { EXPERIENCE_TABS, experienceTabs, selectExperienceTab, turnPage, cancelPageTurn } from "./experience.mjs?v=eff0d6f932b0";
 import { reconcileDraft } from "./draft.mjs?v=eff0d6f932b0";
@@ -418,14 +418,14 @@ function personaPicker() {
     root.append(node("p", t("宿主没有返回可用人格，无法在此切换。"), "hint"));
     return root;
   }
-  const label = node("label", t("切换人格")); label.htmlFor = "persona-picker";
+  const label = node("label", t("查看人格（仅影响本页）")); label.htmlFor = "persona-picker";
   const select = node("select"); select.id = "persona-picker";
   for (const item of personas) {
     const option = node("option", text(item.name ?? item.label, item.id));
     option.value = text(item.id, ""); select.append(option);
   }
   select.value = state.selection.persona_id || state.data.persona.id || "";
-  const apply = button(t("应用"), () => {
+  const apply = button(t("查看"), () => {
     const value = select.value;
     if (!value || value === state.selection.persona_id) return;
     state.dispose?.(); state.dispose = null;
@@ -437,7 +437,7 @@ function personaPicker() {
   apply.disabled = !state.scopes;
   const row = node("div", undefined, "persona-picker-row");
   row.append(select, apply);
-  root.append(label, row, node("p", t("人格由 AstrBot 原生解析；换人格会重新读取该人格的状态，不会改动聊天模型。"), "hint"));
+  root.append(label, row, node("p", t("只切换本页查看的人格，不会修改插件配置或聊天模型；要固定聊天使用的人格，请到「设置 → 人格与状态模式」。"), "hint"));
   return root;
 }
 function personaText(description) {
@@ -796,7 +796,8 @@ function renderPromisePanel(data) {
       body.append(node("p", t("已提前 {0} 次", [item.advance_count]), "hint"));
     }
     body.append(node("p", t("自动重试 {0} / {1}", [
-      Number(item.retry_count || 0) + Number(item.prompt_retry_count || 0), item.retry_limit ?? 3,
+      Number(item.retry_count || 0) + Number(item.prompt_retry_count || 0),
+      item.retry_limit ?? state.data?.config?.values?.promise_retry_limit ?? 5,
     ]), "hint"));
     if (item.waiting_deadline) body.append(node("p",
       t("等待截止 {0}", [promiseTime(item.waiting_deadline)]), "hint"));
@@ -968,32 +969,11 @@ async function submitNightAction(action) {
   }
   finally { state.writing = false; updateControls(); }
 }
-async function enableSleep() {
-  if (!canWrite()) return;
-  const generation = state.generation;
-  state.writing = true; updateControls();
-  try {
-    const result = await api.save({
-      context_id: state.contextId, expected_revision: state.baseRevision,
-      patch: { allow_sleep: true }, reason: "长夜页面：允许 TA 睡眠",
-    });
-    if (generation !== state.generation) return;
-    const checked = normalizeState(result);
-    state.data.config = checked.config; state.baseRevision = checked.config.revision;
-    state.stale = true;
-    applyData(await readStateConfig());
-    notify(t("已允许 TA 睡眠，精力与自动作息从现在开始生效。"));
-  } catch (error) { if (generation === state.generation) handleError(error); }
-  finally { state.writing = false; updateControls(); }
-}
-function clockText(value) {
-  return typeof value === "string" && /^\d{2}:\d{2}$/.test(value) ? value : text(value);
-}
 function nightDetails(key, title, child) {
   const panel = details(title, child);
   panel.dataset.nightPanel = key;
-  // 首次默认收起；刷新重建页面时保留用户的展开选择，不存储业务数据。
-  panel.open = state.expandedNight[key] === true;
+  // 运行状态默认展开，其余面板首次收起；刷新重建时保留用户的展开选择，不存储业务数据。
+  panel.open = key === "runtime" ? state.expandedNight[key] !== false : state.expandedNight[key] === true;
   panel.addEventListener("toggle", () => {
     if (panel.isConnected) state.expandedNight[key] = panel.open;
   });
@@ -1010,13 +990,17 @@ function nightRestedText(value) {
   const above = current >= comfort;
   return above
     ? t("清醒线 {0} · 当前 {1} 已在线上：算睡够，正常自主参与，不消耗唤醒轮次。", [comfort, current.toFixed(1)])
-    : t("清醒线 {0} · 当前 {1} 在线下：夜里被叫醒才进入唤醒窗口（{2} 轮 / {3} 分钟）。",
-      [comfort, current.toFixed(1), text(value?.wake_reply_limit ?? 0), text(value?.schedule?.wake_window_minutes ?? 0)]);
+    : t("清醒线 {0} · 当前 {1} 在线下：夜里被叫醒才进入唤醒窗口。", [comfort, current.toFixed(1)]);
 }
 function renderNight(container) {
   const value = state.data.night;
   const catchUp = object(value.catch_up);
-  const plan = object(value.schedule);
+  const schedule = object(value.schedule);
+  // 旧宿主可能不带 schedule DTO；回退到设置值，避免把已开启的睡眠误报成关闭。
+  const scheduleEnabled = "schedule_enabled" in schedule ? schedule.schedule_enabled === true :
+    state.data.config?.values?.allow_sleep !== false;
+  const timezone = text(state.data.config?.values?.timezone, "") || text(state.data.experience?.timezone, "");
+  const availability = object(state.data.availability);
   const stages = node("div", undefined, "sub-tabs"); stages.setAttribute("aria-label", t("五档作息"));
   for (const [key, label] of Object.entries(NIGHT_STATES)) stages.append(badge(label, value.display_state === key ? "good" : ""));
   container.append(stages);
@@ -1024,46 +1008,47 @@ function renderNight(container) {
   const head = sectionHead("NIGHT CYCLE", t("长夜"),
     t("作息、精力与醒后补课。手动操作只改变作息状态，不会改动聊天内容。"), [
       [`${t("作息状态")} · ${NIGHT_STATES[value.display_state] || text(value.state)}`],
-      [`${t("允许 TA 睡眠")} · ${plan.schedule_enabled ? t("已启用") : t("未启用")}`,
-        plan.schedule_enabled ? "on" : "off"],
-      [`${t("聊天可用")} · ${plan.allow_sleep ? t("受作息影响") : t("不受作息影响")}`],
+      [`${t("聊天可用")} · ${availability.block_chat === true ? t("受作息限制") : t("不受作息限制")}`],
     ]);
   container.append(head);
   // 长夜页精简：移除会话提示和周期详情，页头后直接展示精力。
   container.append(block(t("精力"), metric(t("当前精力"), value.energy),
     node("p", nightRestedText(value), "hint")));
 
-  const schedule = node("div");
-  schedule.append(
-    node("p", t("以下时间来自「设置 → 长夜」，与实际周期对应；改完设置保存后立即生效。"), "hint"),
-    pairs([
-      [t("夜间疲劳开始 / 结束"), `${clockText(plan.fatigue_start)} → ${clockText(plan.fatigue_end)}`],
-      [t("深睡（最晚入睡）"), clockText(plan.deep_sleep_at)],
-      [t("基础起床"), clockText(plan.wake_at)],
-      [t("午休"), plan.nap_enabled ? `${clockText(plan.nap_start)} → ${clockText(plan.nap_end)}` : t("未启用")],
-      [t("赖床范围"), t("{0}–{1} 分钟", [text(plan.lie_in_min), text(plan.lie_in_max)])],
-      [t("聊天唤醒"), `${({ chat: t("仅私聊"), never: t("不可唤醒"), both: t("私聊或群原生 @") })[plan.wake_mode] || text(plan.wake_mode)} · ${t("{0} 轮 / {1} 分钟", [text(plan.wake_reply_limit), text(plan.wake_window_minutes)])}`],
-      [t("清醒线"), t("{0}（线上算睡够，自主参与不占唤醒轮次）", [text(value.comfort_percent)])],
-      [t("时区"), clockText(plan.timezone)],
-    ]));
-  if (!plan.schedule_enabled) {
-    schedule.append(node("p", t("睡眠已关闭：TA 始终清醒、精力100%，不自动睡眠、补觉或发送睡前晚安。手动入睡需先开启。"), "hint"));
-    const enable = button(t("允许 TA 睡眠"), enableSleep, "primary");
-    enable.dataset.operation = "enable-sleep";
-    schedule.append(enable);
+  // 只展示当前周期的运行状态；作息时间、午休和唤醒规则在设置页统一维护。
+  const runtime = node("div");
+  const cycleEntries = [
+    [t("周期开始"), date(value.cycle_started_at, timezone, { year: "numeric", second: "2-digit" })],
+    [t("本周期起床"), date(value.wake_at, timezone, { year: "numeric", second: "2-digit" })],
+    [t("基础起床"), date(value.base_wake_at, timezone, { year: "numeric", second: "2-digit" })],
+    [t("入睡时间"), date(value.deep_sleep_at, timezone, { year: "numeric", second: "2-digit" })],
+    [t("赖床"), typeof value.lie_in_minutes === "number" ? t("{0} 分钟", [text(value.lie_in_minutes)]) : ""],
+  ];
+  const hasCycle = cycleEntries.some(([, item]) => !missingValue(item));
+  const runtimeEntries = hasCycle ? [...cycleEntries, [t("唤醒窗口"),
+    Number(value.wake_reply_limit) > 0
+      ? t("{0} / {1} 轮", [text(value.wake_replies_used ?? 0), text(value.wake_reply_limit)])
+      : t("未在唤醒窗口")]] : [];
+  runtime.append(node("p", t("这里只显示当前周期的运行状态；作息时间在「设置 → 长夜」调整。"), "hint"));
+  if (!hasCycle) runtime.append(node("p", t("尚无进行中的睡眠周期。"), "hint"));
+  else runtime.append(pairs(runtimeEntries));
+  if (!scheduleEnabled) {
+    runtime.append(node("p", t("睡眠已关闭：TA 始终清醒、精力 100%，不自动睡眠、补觉或发送睡前晚安。"), "hint"));
+    runtime.append(button(t("去设置 → 长夜"), () => navigateToSettings("night")));
   }
-  container.append(nightDetails("schedule", t("作息计划 · 来自设置"), schedule));
+  container.append(nightDetails("runtime", t("运行状态"), runtime));
 
-  container.append(nightDetails("catch-up", t("醒后补课"), pairs([
-    [t("功能开关"), yesno(catchUp.enabled)],
-    [t("补答开关"), yesno(catchUp.reply_enabled)],
+  const catchUpBlock = node("div");
+  catchUpBlock.append(node("p", t("只显示本段睡眠的补课进度；开关在「设置 → 长夜」。"), "hint"), pairs([
     [t("已处理"), text(catchUp.completed)], [t("本次有界窗口"), text(catchUp.total)],
     [t("进度说明"), text(catchUp.reason)],
-  ])));
+  ]));
+  if (!Number(catchUp.total)) catchUpBlock.append(node("p", t("本次醒来没有需要补课的内容。"), "hint"));
+  container.append(nightDetails("catch-up", t("醒后补课"), catchUpBlock));
 
   const manual = node("div");
   manual.append(
-    node("p", t("开启「允许 TA 睡眠」后可手动入睡；手动叫醒立即醒来，两项都不修改精力值，只执行一次。"), "hint"));
+    node("p", t("手动入睡需先在「设置 → 长夜」开启睡眠；手动叫醒立即醒来，两项都不修改精力值，只执行一次。"), "hint"));
   for (const action of ["night.sleep", "night.wake"]) {
     const allowed = state.data.actions.find(item => item.id === action);
     const row = node("div", undefined, "action-row");
@@ -1093,7 +1078,7 @@ function reasonCodeView(code) {
 }
 // Only reconcile existing requests; polling and refresh never dispatch a model.
 let experiencePoll = null;
-let experienceViewScope = "", experienceConfigRevision = null;
+let experienceViewScope = "";
 const experienceRecordLoads = new Map(), experienceRecordKeys = new Map();
 const EXPERIENCE_ACTIVE = new Set(["queued", "running", "pending", "request_unknown"]);
 function experienceRunning() {
@@ -1143,9 +1128,9 @@ function pollExperience() {
 }
 function renderExperience(container) {
   $("records").replaceChildren(); $("records").hidden = true;
-  const value = state.data.experience;
   container.append(sectionHead("DIARY & DREAM", t("日记与梦境"),
-    t("按当前人格保存。日记是私人自省，梦境始终是想象。")));
+    t("按当前人格保存。日记是私人自省，梦境始终是想象。")),
+    node("p", t("自动生成的时间、模型与额度在「设置 → 日记与梦境」调整。"), "hint"));
   const tabs = experienceTabs(state.kind, next => {
     const previous = state.kind;
     if (previous === next) return;
@@ -1160,14 +1145,9 @@ function renderExperience(container) {
     panel.id = `experience-panel-${kind}`;
     panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", `experience-tab-${kind}`);
     book.append(panel);
-  if (kind === "settings") {
-    panel.append(node("p", t("这里的作息和额度只控制自动生成；手动按钮立即生成当日内容，但梦境需要先开启「梦境生成」。"), "hint"));
-    panel.append($("settings"));
-  } else {
     const task = node("div"); task.dataset.experienceControls = kind; panel.append(task);
     const records = node("div"); records.id = `${kind}-record-body`; records.dataset.experienceRecords = kind;
     records.setAttribute("aria-live", "polite"); panel.append(records);
-  }
   }
   experienceRecordLoads.clear(); experienceRecordKeys.clear();
   syncExperience();
@@ -1218,21 +1198,17 @@ function syncExperience() {
   selectExperienceTab(document.querySelector(".experience-tabs"), state.kind);
   for (const kind of EXPERIENCE_TABS) {
     const panel = $(`experience-panel-${kind}`); panel.hidden = kind !== state.kind;
-    if (kind !== "settings") {
-      renderExperienceTask(kind);
-      const root = panel.querySelector("[data-experience-records]");
-      root.id = kind === state.kind ? "record-body" : `${kind}-record-body`;
-    }
+    renderExperienceTask(kind);
+    const root = panel.querySelector("[data-experience-records]");
+    root.id = kind === state.kind ? "record-body" : `${kind}-record-body`;
   }
-  $("settings").hidden = state.kind !== "settings";
+  $("settings").hidden = true;
   $("records").hidden = true;
-  if (state.kind !== "settings") {
-    const kind = state.kind, root = $("record-body"), task = object(state.data.experience[kind]);
-    const key = JSON.stringify([state.generation, state.filters[kind], task.status === "succeeded" ? task.experience_id : null,
-      state.data.experience[kind + "_today"]?.experience_id]);
-    if (experienceRecordKeys.get(kind) !== key) {
-      experienceRecordKeys.set(kind, key); loadRecords(kind, root);
-    }
+  const kind = state.kind, root = $("record-body"), task = object(state.data.experience[kind]);
+  const key = JSON.stringify([state.generation, state.filters[kind], task.status === "succeeded" ? task.experience_id : null,
+    state.data.experience[kind + "_today"]?.experience_id]);
+  if (experienceRecordKeys.get(kind) !== key) {
+    experienceRecordKeys.set(kind, key); loadRecords(kind, root);
   }
   updateControls();
 }
@@ -1285,22 +1261,21 @@ function renderMemory(container) {
   const value = state.data.memory;
   const mirror = object(value.mirror);
   const external = value.mode === "external";
+  const capability = item => item === true ? t("可用") : item === false ? t("不可用") : t("未提供");
   // 页面标题已经是「记忆接入」，这里不再重复一遍大标题。
   const rows = [
     [t("当前后端"), text(value.backend)],
-    [t("允许检索"), yesno(value.can_read)],
-    [t("允许写入"), yesno(value.can_write)],
-    [t("绑定人格"), text(value.persona_id, t("未选择人格"))],
+    [t("当前会话人格"), text(value.persona_id, t("未选择人格"))],
+    [t("检索可用"), capability(value.can_read)],
+    [t("写入可用"), capability(value.can_write)],
   ];
   if (external) rows.push([t("提供者"), value.provider || "astrbot_plugin_livingmemory"]);
   if (value.reason) rows.push([t("状态说明"), controlled(text(value.reason))]);
-  container.append(block(t("接入状态"),
-    node("p", t("这里显示真实的记忆后端与能力；改后端请到「设置 → 记忆」。"), "hint"),
-    pairs(rows)));
-
   const capabilityList = node("ul", undefined, "capability-list");
   for (const item of list(value.capabilities)) capabilityList.append(node("li", controlled(text(item))));
-  container.append(block(t("实际能力"),
+  container.append(block(t("运行能力"),
+    node("p", t("这里只显示当前实际可用的记忆后端与能力；开关和权限在「设置 → 记忆」修改。"), "hint"),
+    pairs(rows),
     list(value.capabilities).length
       ? capabilityList
       : node("p", t("当前后端没有声明可用能力；不会用演示数据补位。"), "hint")));
@@ -1313,23 +1288,21 @@ function renderMemory(container) {
       [t("是否截断"), mirror.truncated ? t("是，超出单次上限") : t("否")],
     ]));
   if (!mirror.total) {
-    mirrorBlock.append(node("p", t("还没有同步过。勾选「使用 LivingMemory」后，点下面的按钮读取当前人格的全量记忆。"), "hint"));
+    mirrorBlock.append(node("p", t("还没有同步过。同步入口在「设置 → 记忆」；勾选「使用 LivingMemory」后可手动同步。"), "hint"));
   }
   if (external && value.provider_ready !== true) {
     mirrorBlock.append(node("p", t("LivingMemory 插件当前不可用或数据库未打开，暂时无法同步。"), "error-text"));
   }
-  const sync = button(t("手动同步当前人格记忆"), () => syncPersonaMemory(sync), "primary");
-  sync.dataset.operation = "memory-sync";
-  sync.disabled = !canWrite() || !external || value.provider_ready !== true;
-  mirrorBlock.append(sync);
   container.append(mirrorBlock);
+  container.append(block(t("设置入口"),
+    node("p", t("记忆后端、检索与写入权限统一在「设置 → 记忆」修改并保存。"), "hint"),
+    button(t("去设置 → 记忆"), () => navigateToSettings("memory"))));
   container.append(node("p", t("关闭 LivingMemory 后使用本地向量模式；开启 LivingMemory 外部后端后，自动收录转由 LivingMemory 负责，本地向量自动收录停止。"), "hint"));
-  container.append(node("p", t("要更换记忆后端、开启检索或写入权限，请到「设置 → 记忆」修改并保存；本页不再提供跳转按钮。"), "hint"));
 }
 const renderers = {
   overview: renderOverview, persona: renderPersona, emotion: renderEmotion, behavior: renderBehavior,
   night: renderNight, experience: renderExperience, memory: renderMemory, relationships: renderRelationships,
-  settings: container => container.append(node("p", t("按任务完成配置，所有更改统一保存。"), "hint")),
+  settings: container => container.append(node("p", t("原生配置在底部「保存」统一提交；风格摘要与记忆同步是独立操作，按各自按钮立即生效。"), "hint")),
 };
 
 // 风格摘要按人格读取，保存后直接更新缓存；原生人格不受影响。
@@ -1408,16 +1381,11 @@ function render(preserveSettings = false) {
   }
   const experienceScope = JSON.stringify([state.data.experience.persona_id, scopeParams(selectedScope())]);
   if (state.section === "experience" && experienceViewScope === experienceScope && $("experience-panel")) {
-    if (preserveSettings) syncSettingsValues($("settings"), state);
-    else if (experienceConfigRevision !== state.data.config.revision) {
-      renderSettings(); experienceConfigRevision = state.data.config.revision;
-    }
     syncExperience(); pollExperience(); updateControls(); return;
   }
   // 配置节点借给设置面板使用；离开时归还，避免随内容销毁。
   if ($("content").contains($("settings"))) $("content").after($("settings"));
   experienceViewScope = state.section === "experience" ? experienceScope : "";
-  experienceConfigRevision = state.data.config.revision;
   state.dispose?.(); state.dispose = null;
   const container = $("content"); container.replaceChildren();
   renderers[state.section](container);
@@ -1428,7 +1396,7 @@ function render(preserveSettings = false) {
 }
 function selectedKind() {
   return state.section === "emotion" ? "emotion" : state.section === "behavior" ? "behavior" :
-    state.section === "experience" && state.kind !== "settings" ? state.kind : null;
+    state.section === "experience" ? state.kind : null;
 }
 function renderRecordsShell() {
   if (["experience", "behavior"].includes(state.section)) { $("records").replaceChildren(); $("records").hidden = true; return; }

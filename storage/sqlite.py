@@ -957,6 +957,49 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
             raise ValueError("invalid dialogue limit")
         return await self._dialogue_rows(event, limit=limit)
 
+    async def recent_scope_dialogue(self, context: Context, *, limit: int = 6):
+        """Scene-level latest dialogue for proactive generation, oldest first.
+
+        Proactive messages have no triggering event, so the event-anchored
+        ``recent_dialogue`` cannot be used. Only same-bot/persona/audience rows
+        are returned; other scenes and unreviewed producers never leak in.
+        """
+        if type(limit) is not int or not 1 <= limit <= 8:
+            raise ValueError("invalid dialogue limit")
+        cutoff = self._now() - self.config.window_days * 86400
+
+        def read(db):
+            rows = db.execute(
+                """SELECT e.seq,e.event_key,e.event_id,e.actor_role,e.occurred_at,
+                   e.metadata_json,w.body FROM body_window w JOIN events e ON e.seq=w.seq
+                   WHERE w.scope_key=? AND w.occurred_at>?
+                   AND e.generation=(SELECT generation FROM scopes WHERE scope_key=?)
+                   AND ((e.event_type='message' AND e.actor_role='human')
+                     OR (e.event_type='bot_reply_submitted' AND e.actor_role='bot'
+                         AND e.producer='livingemotion.host'))
+                   ORDER BY e.seq DESC LIMIT ?""",
+                (context.scope_key, cutoff, context.scope_key,
+                 self.config.window_per_scope),
+            ).fetchall()
+            result = []
+            for row in rows:
+                metadata = json.loads(row["metadata_json"])
+                raw = metadata.get("context", {})
+                if (not metadata.get("reliable_source")
+                        or any(raw.get(key) != to_dict(getattr(context, key)) for key in (
+                            "bot_id", "persona_id", "persona_revision", "identity_revision",
+                            "audience"))):
+                    continue
+                text = str(row["body"] or "").strip()
+                if not text:
+                    continue
+                result.append({"role": row["actor_role"],
+                               "at": row["occurred_at"], "text": text[:300]})
+                if len(result) >= limit:
+                    break
+            return list(reversed(result))
+        return await self._run(read)
+
     async def emotion_dialogue_candidates(self, event: Event, *, limit: int):
         # Scan more than the prompt can hold; do not clip the relevant quote
         # before ranking. Keep the existing recent-dialogue API unchanged.

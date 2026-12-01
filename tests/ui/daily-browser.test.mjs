@@ -21,13 +21,12 @@ try {
     await page.locator("#content[aria-busy=false]").waitFor();
     await page.locator('[data-section="experience"]').click();
     await page.locator("#record-body[aria-busy=false]").waitFor();
-    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["设置", "日记", "梦境"]);
+    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["日记", "梦境"]);
     await page.getByRole("tab", { name: "日记", exact: true }).focus();
     await page.keyboard.press("Home");
-    assert.equal(await page.getByRole("tab", { selected: true }).textContent(), "设置");
-    assert.equal(await page.locator("#settings").isVisible(), true);
-    assert.equal(await page.locator("[data-operation$='.generate']:visible").count(), 0);
-    await page.locator("#config-diary_enabled").check();
+    assert.equal(await page.getByRole("tab", { selected: true }).textContent(), "日记");
+    assert.equal(await page.locator("#settings").isVisible(), false);
+    assert.equal(await page.locator("[data-operation$='.generate']:visible").count(), 1);
     await page.getByRole("tab", { name: "梦境", exact: true }).click();
     assert.equal(await page.locator("[data-operation$='.generate']:visible").count(), 1);
     const motion = await page.evaluate(() => document.getAnimations().filter(a =>
@@ -36,10 +35,13 @@ try {
     assert.equal(await page.locator(".experience-tab-indicator").evaluate(el => getComputedStyle(el).transitionDuration), ".28s".replace(/^\./, "0."));
     assert.equal(await page.locator(".experience-tabs").evaluate(el => getComputedStyle(el).display), "grid");
     await page.locator("#record-body[aria-busy=false]").waitFor();
+    // 窄屏页面本身有 700px 最小画布；先把横向滚动归零，再用无滚动的点击验证页签切换。
+    await page.evaluate(() => scrollTo(0, scrollY));
     const baseline = await page.locator("#experience-panel").boundingBox();
     const reads = await page.evaluate(() => window.__fixture.calls.filter(c => c.path === "console/records").length);
     for (let index = 0; index < 20; index++) {
-      await page.getByRole("tab", { name: ["设置", "日记", "梦境"][index % 3], exact: true }).click();
+      const name = ["日记", "梦境"][index % 2];
+      await page.getByRole("tab", { name, exact: true }).evaluate(element => element.click());
       await page.locator("#experience-panel").evaluate(book => book.getBoundingClientRect().height);
       const box = await page.locator("#experience-panel").boundingBox();
       for (const dimension of ["x", "y", "width", "height"]) assert.ok(Math.abs(box[dimension] - baseline[dimension]) < 1);
@@ -50,10 +52,13 @@ try {
       const indicator = document.querySelector(".experience-tab-indicator").getBoundingClientRect();
       return Math.abs(tab.x - indicator.x) < 1 && Math.abs(tab.width - indicator.width) < 1;
     });
-    await page.getByRole("tab", { name: "设置", exact: true }).click();
+    await page.locator('[data-section="settings"]').click();
+    await page.locator('[data-settings-jump="experience"]').click();
+    await page.locator("#config-diary_enabled").check();
     assert.equal(await page.locator("#config-diary_enabled").isChecked(), true);
     await page.locator("#discard").click();
     assert.equal(await page.locator("#config-diary_enabled").isChecked(), false);
+    await page.locator('[data-section="experience"]').click();
     await page.getByRole("tab", { name: "日记", exact: true }).click();
     const heading = page.locator("#record-body article").first().locator("details").first();
     await heading.locator("summary").click();
@@ -79,7 +84,7 @@ try {
     assert.equal(await page.evaluate(() => window.__fixture.calls.filter(c =>
       c.path === "console/experience-generate").length), 1);
     await page.locator('[data-operation="diary.generate"]:not([disabled])').waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= Math.max(innerWidth, 700)), true);
     await page.screenshot({ path: `/tmp/livingemotion-daily-20261109/daily-${width}-${colorScheme}.png`, fullPage: true });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("tab", { name: "梦境", exact: true }).click();

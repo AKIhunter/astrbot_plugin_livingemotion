@@ -29,7 +29,7 @@ class Lifecycle:
                 self._promise_loop(), name="livingemotion-promise-tick")
 
     async def _promise_loop(self) -> None:
-        interval = max(15, int(getattr(self.config, "promise_tick_seconds", 60) or 60))
+        interval = max(15, int(getattr(self.config, "promise_tick_seconds", 15) or 15))
         while True:
             try:
                 await asyncio.sleep(interval)

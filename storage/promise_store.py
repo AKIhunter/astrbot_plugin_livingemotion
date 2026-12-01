@@ -253,7 +253,7 @@ class PromiseStore:
 
     async def accept_image_handoff(self, context: Context, *, request_id: str,
                                    source_event_id: str, failure: dict,
-                                   max_active: int | None = None, retry_limit: int = 3) -> dict:
+                                   max_active: int | None = None, retry_limit: int = 5) -> dict:
         """同一请求只交接一次；创建与动作状态在同一事务中落盘。"""
         if max_active is not None and (type(max_active) is not int or not 1 <= max_active <= 10):
             raise ValueError("promise_max_active: expected 1-10")
@@ -460,7 +460,7 @@ class PromiseStore:
         return await self.store._run(write)
 
     async def settle_image_request(self, context: Context, receipt: dict, *,
-                                   ttl_seconds: float = 86400, retry_limit: int = 3) -> dict:
+                                   ttl_seconds: float = 86400, retry_limit: int = 5) -> dict:
         """请求、代次与来源一致才结算；成功事实和 trace 在同一事务提交。"""
         await self.ensure()
         generation, now = await self.store.get_generation(context), self.store.clock()

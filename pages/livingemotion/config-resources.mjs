@@ -72,7 +72,7 @@ dream_provider_id|Dedicated dream model; empty uses default model. Imaginary con
 dream_per_night|Attempt limit 1–2 per sleep cycle. Failures do not restore unlimited quota.|睡眠周期ごとに 1～2 回の試行上限です。失敗で無制限に枠が戻ることはありません。
 dream_retention_days|Retention for unpinned dreams, 1–30 days, independent of clarity decay.|未固定の夢を 1～30 日保存します。鮮明度の減衰とは独立しています。
 dream_half_life_seconds|Seconds for dream clarity to halve, for example 86400 for one day. Does not change retention or factual status.|鮮明度が半減する秒数です。86400 は 1 日。保存期間や想像属性は変えません。
-experience_body_chars|Maximum 1–8000 characters per diary/dream. Token budgets are separate.|日記・夢ごとの文字数は 1～8000 です。トークン予算は別制限です。
+experience_body_chars|Maximum 1–2000 characters per diary/dream. Token budgets are separate.|日記・夢ごとの文字数は 1～2000 です。トークン予算は別制限です。
 home_city|Public home city for weather context, not a private address. Does not set timezone automatically.|天気背景用の公開都市名です。私的な詳細住所は入力せず、タイムゾーンは別途設定します。
 livingmemory_enabled|Use the installed LivingMemory interface when authorized. Off uses the local vector path.|許可された LivingMemory が導入済みの場合に使用します。無効時はローカルベクトルを使います。
 memory_read|Permit retrieval with source, purpose and identity filtering. No fallback to private sources when unavailable.|出典・目的・身元で絞った検索を許可します。利用不可時に私有素材へ回避しません。
@@ -87,7 +87,7 @@ scheduler_seconds|Background evaluation interval, 1–3600 seconds. Not every ti
 model_concurrency|Concurrent background model tasks, 1–8, separate from normal AstrBot chat concurrency.|バックグラウンドモデル同時実行は 1～8 件です。通常の AstrBot 会話とは別設定です。
 queue_size|Bounded background waiting queue, 1–1000 tasks, not a daily quota.|バックグラウンド待ち行列は 1～1000 件です。日次枠ではありません。
 model_daily_limit|Daily background model reservation budget shared across emotions, diaries, dreams and behavior. Failed reserved attempts count.|感情・日記・夢・行動で共有する日次モデル予約予算です。予約済み失敗も消費します。
-model_input_tokens|Input token cap per task, 1–32768. This is neither characters nor a daily total.|タスクごとの入力は 1～32768 トークンです。文字数や日次合計ではありません。
+model_input_tokens|Input budget per task, 1–32768 UTF-8 bytes. This is neither a token count nor a character count, and not a daily total.|タスクごとの入力予算は 1～32768 の UTF-8 バイトです。トークン数でも文字数でもなく、日次合計でもありません。
 model_output_tokens|Output token cap per task, 1–8192. Proactive messages may use a smaller internal limit.|タスクごとの出力は 1～8192 トークンです。自発メッセージは内部でさらに短くする場合があります。
 model_timeout_seconds|Request timeout, 1–120 seconds. Timeout does not prove non-execution; unknown sends are not repeated.|要求タイムアウトは 1～120 秒です。未実行を保証しないため、結果不明の送信は繰り返しません。
 relationship_special_description|Custom behavior for the administrator-set unique relationship at 100. Per-account notes take priority.|管理者が設定する100点の特別な関係の説明です。相手別メモを優先します。
