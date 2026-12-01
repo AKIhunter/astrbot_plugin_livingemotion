@@ -215,6 +215,7 @@ def _degradable(error):
         return str(error) not in (
             "invalid_output_budget", "model_purpose_invalid", "model_request_invalid",
             "model_token_limit", "context_changed", "context_or_provider_changed",
+            "model_quota_exhausted",
         )
     return True
 
@@ -270,6 +271,9 @@ class ModelDegrade:
             pass
 
 
+MODEL_ATTEMPT_CHARGE = ContextVar("livingemotion_model_attempt_charge", default=None)
+
+
 class FallbackBinding:
     """一组按顺序尝试的候选模型，前面的挂了自动换后面，并锁 30 分钟。
 
@@ -306,6 +310,10 @@ class FallbackBinding:
         last = None
         for index, (_, binding) in enumerate(ordered):
             try:
+                if index > 0:
+                    charge = MODEL_ATTEMPT_CHARGE.get()
+                    if charge is not None:
+                        await charge()
                 return await binding.generate(system, data, output_tokens, timeout)
             except Exception as exc:  # noqa: BLE001 - 换一个上游再试正是本类职责
                 if not _degradable(exc):

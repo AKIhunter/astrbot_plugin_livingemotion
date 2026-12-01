@@ -410,7 +410,10 @@ class LivingEmotionAPI:
                     or not 1 <= len(failure["request_id"]) <= 128
                     or not isinstance(failure.get("reason"), str)
                     or not 1 <= len(failure["reason"]) <= 300
-                    or type(failure.get("use_reference")) is not bool):
+                    or type(failure.get("use_reference")) is not bool
+                    or ("image_fingerprint" in failure and (
+                        not isinstance(failure["image_fingerprint"], str)
+                        or not 1 <= len(failure["image_fingerprint"]) <= 256))):
                 return self._result("rejected", "invalid_image_failure")
             source_id = str(event.message_obj.message_id)
             # 自动改词权限由 LH 当前契约决定，不能信任事件里自报的布尔开关。
@@ -418,7 +421,10 @@ class LivingEmotionAPI:
             peer = discover(app.bridge.discover)
             from .runtime.promise_actions import ImagePromiseAction
             policy = ImagePromiseAction.mapping_policy(peer) if peer else {}
-            metadata = {"adjustment_asked": failure.get("adjustment_asked") is True}
+            metadata = {"adjustment_asked": failure.get("adjustment_asked") is True,
+                        "notified": failure.get("notified", False)}
+            if isinstance(failure.get("image_fingerprint"), str):
+                metadata["image_fingerprint"] = failure["image_fingerprint"]
             for key in ("original_prompt", "attempted_prompt", "notice"):
                 value = failure.get(key)
                 if isinstance(value, str) and len(value) <= (200 if key == "notice" else 4000):
@@ -468,8 +474,11 @@ class LivingEmotionAPI:
             if (event.get_extra("cron_job") or event.get_extra("livingemotion:promise_id")
                     or not is_adjustment(user_text)):
                 return self._result("rejected", "user_adjustment_required")
-            rows = await app._promises().active(scope)
-            waiting = [r for r in rows if r["status"] == "waiting"]
+            rows = list(await app._promises().active(scope))
+            rows += await app._promises().promises.failed_retry_exhausted(scope.scope_key)
+            waiting = [r for r in rows
+                       if r["status"] == "waiting" or (
+                           r["status"] == "failed" and r["last_error"] == "retry_exhausted")]
             adjustment_text = str(user_text)
             for row in waiting:
                 adjustment_text = adjustment_text.replace(row["promise_id"], "")

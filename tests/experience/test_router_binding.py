@@ -2,12 +2,13 @@
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from astrbot_plugin_livingemotion.runtime.background import ModelResultUnknown
 from astrbot_plugin_livingemotion.runtime.models import (
-    Generation, ModelUnavailable, RouterBinding,
+    FallbackBinding, Generation, MODEL_ATTEMPT_CHARGE, ModelUnavailable, RouterBinding,
 )
 
 
@@ -66,6 +67,51 @@ async def test_router_binding_timeout_and_output_validation():
     assert await RouterBinding(router(text="中文" * 200)).generate("sys", "data", 1024, 1)
     with pytest.raises(ModelResultUnknown, match="model_output_invalid"):
         await RouterBinding(router(text="x" * 32769)).generate("sys", "data", 8, 1)
+
+
+async def test_fallback_binding_charges_extra_provider_attempts():
+    calls = []
+
+    class Binding:
+        def __init__(self, name, fail=False):
+            self.name, self.fail = name, fail
+            self.fingerprint = name
+            self.provider = SimpleNamespace(get_model=lambda: name)
+
+        def count(self, system, data):
+            return len(system.encode()) + len(data.encode()) + 256
+
+        async def preflight(self):
+            return True
+
+        async def generate(self, system, data, output_tokens, timeout):
+            calls.append(self.name)
+            if self.fail:
+                raise ModelUnavailable("provider_down")
+            return "ok"
+
+    degrade = SimpleNamespace(
+        active=AsyncMock(return_value="primary"), mark=AsyncMock(), SECONDS=1800)
+    binding = FallbackBinding([("primary", Binding("primary", fail=True)),
+                               ("fallback", Binding("fallback"))], degrade)
+    charge = AsyncMock()
+    token = MODEL_ATTEMPT_CHARGE.set(charge)
+    try:
+        assert await binding.generate("sys", "data", 8, 1) == "ok"
+    finally:
+        MODEL_ATTEMPT_CHARGE.reset(token)
+    charge.assert_awaited_once()
+    assert calls == ["primary", "fallback"]
+
+    charge = AsyncMock(side_effect=ModelUnavailable("model_quota_exhausted"))
+    token = MODEL_ATTEMPT_CHARGE.set(charge)
+    calls.clear()
+    try:
+        with pytest.raises(ModelUnavailable, match="model_quota_exhausted"):
+            await binding.generate("sys", "data", 8, 1)
+    finally:
+        MODEL_ATTEMPT_CHARGE.reset(token)
+    assert calls == ["primary"]
 
 
 async def test_select_model_binding_dispatches_router_provider():

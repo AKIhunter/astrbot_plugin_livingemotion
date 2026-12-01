@@ -515,8 +515,29 @@ class PromiseService:
                 await self.promises.move(
                     promise_id, status="waiting", expect=("running",),
                     error=str(outcome.get("reason") or "image_result_unknown"))
+                current = await self.promises.get(promise_id) or {}
+                try:
+                    artifact = json.loads(current.get("action_result_json") or "{}")
+                except (ValueError, TypeError):
+                    artifact = {}
+                if not isinstance(artifact, dict):
+                    artifact = {}
+                reason = str(outcome.get("reason") or "")
+                v2 = artifact.get("notified") is False
+                retryable = reason in {
+                    "content_rejected", "prompt_too_long", "prompt_adjustment_required"}
+                if v2 and retryable:
+                    if self.retry_limit > int(current.get("retry_count") or 0):
+                        moved = await self.promises.move(
+                            promise_id, status="scheduled", expect=("waiting",))
+                        if moved.get("status") == "ok":
+                            await self.promises.defer(
+                                promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,
+                                error=reason, max_retry=self.retry_limit)
+                    else:
+                        await self.promises.fail_retry_exhausted(promise_id)
+                    return False
                 if outcome.get("reason"):
-                    current = await self.promises.get(promise_id)
                     if current and current["status"] == "waiting":
                         await self._ask_adjustment(current)
                 return False
@@ -527,11 +548,13 @@ class PromiseService:
                     artifact = {}
             except (ValueError, TypeError):
                 artifact = {}
+            max_retry = (self.retry_limit if artifact.get("notified") is False else
+                         max(0, self.retry_limit - int(artifact.get("prompt_retry_count") or 0)))
             result = await self.promises.defer(
                 promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,
                 error=str(outcome.get("reason") or "image_" + str(status)),
                 no_penalty=outcome.get("reason") == "image_executor_version",
-                max_retry=max(0, self.retry_limit - int(artifact.get("prompt_retry_count") or 0)))
+                max_retry=max_retry)
             if result.get("status") == "exhausted":
                 # 额度用尽就是失败终态；不再 hold 成 waiting/待办。
                 artifact.update(kind="image_" + str(status), retry_exhausted=True)

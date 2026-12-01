@@ -13,9 +13,11 @@ from test_application import application, Message
 from test_promise_actions import scenario, add
 
 
-def failure(kind="content_rejected", *, request_id="request-one", asked=False):
-    return dict(kind=kind, prompt="窗边的猫", reason="受控原因", use_reference=False,
+def failure(kind="content_rejected", *, request_id="request-one", asked=False, **extra):
+    data = dict(kind=kind, prompt="窗边的猫", reason="受控原因", use_reference=False,
                 request_id=request_id, adjustment_asked=asked)
+    data.update(extra)
+    return data
 
 
 async def handoff(s, **changes):
@@ -47,9 +49,32 @@ async def test_legacy_waiting_is_asked_once_across_restart(scenario):
     assert s.peer.calls == 0 and not s.sends
 
 
+async def test_v2_handoff_is_immediate_and_deduped(scenario):
+    s = scenario
+    base = failure(request_id="v2-one")
+    base.update(notified=False, image_fingerprint="img-abc")
+    first = await s.service.promises.accept_image_handoff(
+        s.context, request_id="v2-one", source_event_id="source-v2", failure=base)
+    assert first["status"] == "accepted" and first["task_status"] == "scheduled"
+    row = await s.service.promises.get(first["promise_id"])
+    assert row["due_at"] == s.service.store.clock()
+    assert row["fingerprint"] == "img-abc"
+
+    same_request = await s.service.promises.accept_image_handoff(
+        s.context, request_id="v2-one", source_event_id="source-v2", failure=base)
+    assert same_request["status"] == "duplicate"
+    assert same_request["promise_id"] == first["promise_id"]
+
+    other = dict(base, request_id="v2-two")
+    same_source = await s.service.promises.accept_image_handoff(
+        s.context, request_id="v2-two", source_event_id="source-v2", failure=other)
+    assert same_source["status"] == "duplicate"
+    assert same_source["promise_id"] == first["promise_id"]
+
+
 async def test_exhausted_task_is_terminal_and_asks_adjust_or_cancel(scenario):
     s = scenario
-    pid = await handoff(s, kind="rate_limited")
+    pid = await handoff(s, kind="rate_limited", notified=False)
     await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
     await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
     row = await s.service.promises.get(pid)
@@ -437,6 +462,31 @@ async def api_app(tmp_path):
     msg.set_extra("_livinghello_image_failure", data)
     receipt = await app.api.handoff_image_failure(scope, event=msg)
     return app, host, scope, receipt["data"]["promise_id"]
+
+
+async def test_api_v2_handoff_forwards_fields_and_dedupes(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("source-v2", "请画窗边的猫")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        data = {**failure(request_id="api-v2"), "notified": False,
+                "image_fingerprint": "api-fp"}
+        msg.set_extra("_livinghello_image_failure", data)
+        receipt = await app.api.handoff_image_failure(scope, event=msg)
+        pid = receipt["data"]["promise_id"]
+        row = await app._promises().promises.get(pid)
+        assert abs(row["due_at"] - app._promises().store.clock()) < 1.0
+        assert row["fingerprint"] == "api-fp"
+
+        again = {**data, "request_id": "api-v2-other"}
+        msg.set_extra("_livinghello_image_failure", again)
+        duplicate = await app.api.handoff_image_failure(scope, event=msg)
+        assert duplicate["data"]["status"] == "duplicate"
+        assert duplicate["data"]["promise_id"] == pid
+    finally:
+        await app.terminate()
 
 
 async def test_facade_preserves_lh_question_receipt(tmp_path):

@@ -263,13 +263,31 @@ class PromiseStore:
         pid = stable_key("image-followup", context.scope_key, request_id)
         payload = json.dumps({**failure, "source_context": to_dict(context)}, ensure_ascii=False)
         notice = "sent" if failure.get("adjustment_asked") is True else ""
-        ready = retry_limit > 0 and not failure.get("use_reference") and (
-            failure["kind"] == "rate_limited" or failure.get("auto_prompt_retry") is True
-            and failure["kind"] in {"content_rejected", "prompt_too_long"})
-        status, action = ("scheduled", "retry_ready") if ready else ("waiting", "held")
-        bucket = "等待重试" if ready else "等待调整" if failure["kind"] in {
-            "content_rejected", "prompt_too_long", "prompt_adjustment_required"} else "等待核对"
         description = "生图：" + failure["prompt"][:490]
+        v2 = failure.get("notified") is False
+        fp = str(failure.get("image_fingerprint") or fingerprint(context.scope_key, description))
+        retryable = failure["kind"] in {
+            "content_rejected", "prompt_too_long", "prompt_adjustment_required",
+            "rate_limited", "provider_error", "quota_exhausted",
+            "image_unavailable", "image_rejected",
+        }
+        ready = retry_limit > 0 and not failure.get("use_reference") and (
+            retryable if v2 else (
+                failure["kind"] == "rate_limited" or failure.get("auto_prompt_retry") is True
+                and failure["kind"] in {"content_rejected", "prompt_too_long"}))
+        exhausted = v2 and retryable and not ready
+        status, action = ("scheduled", "retry_ready") if ready else (
+            ("failed", "exhausted") if exhausted else ("waiting", "held"))
+        bucket = "马上" if ready else "额度用尽" if exhausted else "等待调整" if failure["kind"] in {
+            "content_rejected", "prompt_too_long", "prompt_adjustment_required"} else "等待核对"
+        last_error = "retry_exhausted" if exhausted else failure["kind"]
+        due = now
+        for key in ("next_generation_at", "retry_at", "due_at"):
+            value = failure.get(key)
+            if type(value) in (int, float) and not isinstance(value, bool) and value > due:
+                due = float(value)
+        if not v2:
+            due = now + 300
 
         def write(db):
             def mutate():
@@ -287,6 +305,15 @@ class PromiseStore:
                                                   'prompt_adjustment_required')""", (row["promise_id"],))
                     return {"status": "duplicate", "promise_id": row["promise_id"],
                             "task_status": row["status"]}
+                if v2 and source_event_id:
+                    same = db.execute(
+                        """SELECT promise_id,status FROM promises
+                           WHERE scope_key=? AND source_event_id=? AND fingerprint=?
+                           AND handoff_key!=''""",
+                        (context.scope_key, source_event_id, fp)).fetchone()
+                    if same:
+                        return {"status": "duplicate", "promise_id": same["promise_id"],
+                                "task_status": same["status"]}
                 # 原回复已经登记过图片承诺时，复用唯一尚未执行的那条；不抢宿主/执行中任务。
                 from ..runtime.promise_actions import needs_image
                 originals = db.execute(
@@ -309,9 +336,9 @@ class PromiseStore:
                            adjustment_notice_attempt=0,adjustment_notice_retry_at=0,
                            waiting_since=?
                            WHERE promise_id=? AND status='scheduled'""",
-                        (status, bucket, fingerprint(context.scope_key, description), description,
-                         failure["prompt"], now + 300, now + 300, bucket, now, failure["reason"],
-                         action, payload, request_id, failure["kind"], context.account_key,
+                        (status, bucket, fp, description,
+                         failure["prompt"], due, due, bucket, now, failure["reason"],
+                         action, payload, request_id, last_error, context.account_key,
                          notice, now if status == "waiting" else 0, original["promise_id"]))
                     return {"status": "accepted", "promise_id": original["promise_id"],
                             "task_status": status}
@@ -329,9 +356,9 @@ class PromiseStore:
                         last_error,handoff_account_key,adjustment_notice_state,waiting_since)
                        VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?)""",
                     (pid, context.scope_key, generation, status, bucket,
-                     fingerprint(context.scope_key, description), description, failure["prompt"],
-                     now + 300, now + 300, bucket, now, now,
-                     failure["reason"], source_event_id, action, payload, request_id, failure["kind"],
+                     fp, description, failure["prompt"],
+                     due, due, bucket, now, now,
+                     failure["reason"], source_event_id, action, payload, request_id, last_error,
                      context.account_key, notice, now if status == "waiting" else 0))
                 return {"status": "accepted", "promise_id": pid, "task_status": status}
             return self.store._transaction(db, mutate)
@@ -354,10 +381,15 @@ class PromiseStore:
                     (promise_id, context.scope_key, context.account_key)).fetchone()
                 if not row:
                     return {"status": "missing"}
-                if row["status"] != "waiting":
+                recoverable = row["status"] == "waiting" or (
+                    row["status"] == "failed" and row["last_error"] == "retry_exhausted")
+                if not recoverable:
                     return {"status": "conflict"}
                 failure = json.loads(row["action_result_json"])
-                if (failure.get("kind") not in {
+                kind = str(failure.get("kind") or "")
+                if kind.startswith("image_"):
+                    kind = kind[6:]
+                if (kind not in {
                         "content_rejected", "prompt_too_long", "prompt_adjustment_required"} or failure.get("use_reference")
                         or not source_event_id or not is_adjustment(prompt)
                         or source_event_id == row["source_event_id"]
@@ -373,12 +405,13 @@ class PromiseStore:
                 db.execute(
                     """UPDATE promises SET status='scheduled',action_state='retry_ready',
                        action_result_json=?,description=?,note=?,fingerprint=?,due_at=?,
-                       bucket='马上',updated_at=?,generation=?,last_error='',source_event_id=?,
-                       adjustment_notice_state='',adjustment_notice_attempt=0,
+                       bucket='马上',updated_at=?,generation=?,last_error='',retry_count=0,
+                       source_event_id=?,adjustment_notice_state='',adjustment_notice_attempt=0,
                        adjustment_notice_retry_at=0,waiting_since=0
-                       WHERE promise_id=? AND status='waiting'""",
+                       WHERE promise_id=?
+                       AND (status='waiting' OR (status='failed' AND last_error='retry_exhausted'))""",
                     (json.dumps(failure, ensure_ascii=False), description, prompt,
-                     fingerprint(context.scope_key, description), now + 20, now, generation,
+                     fingerprint(context.scope_key, description), now, now, generation,
                      source_event_id, promise_id))
                 return {"status": "resumed", "promise_id": promise_id}
             return self.store._transaction(db, mutate)
@@ -728,6 +761,15 @@ class PromiseStore:
             "at": now, "promise_id": promise_id, "due_at": retry_at, **result,
         })
         return result
+
+    async def failed_retry_exhausted(self, scope_key: str) -> list[dict[str, Any]]:
+        """额度用尽的图片交接仍允许用户调整画面后恢复。"""
+        await self.ensure()
+        return await self.store._run(lambda db: [dict(r) for r in db.execute(
+            """SELECT * FROM promises
+               WHERE scope_key=? AND status='failed' AND last_error='retry_exhausted'
+               AND handoff_key!=''
+               ORDER BY updated_at DESC,promise_id LIMIT 20""", (scope_key,))])
 
     async def fail_retry_exhausted(self, promise_id: str) -> bool:
         """额度用尽：直接结束任务，不留在 waiting/待办里。"""

@@ -203,12 +203,13 @@ class ImagePromiseAction:
             if status == "unknown":
                 await store.checkpoint_action(pid, "unknown", failure)
                 return {"status": "unknown"}
-            if status == "waiting":
+            if status in {"waiting", "exhausted"}:
                 if kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}:
                     saved = await store.hold_image_request(context, pid, failure)
                 else:
                     saved = await store.checkpoint_action(pid, "held", failure)
-                return {"status": "waiting", "reason": kind} if saved else {"status": "unknown"}
+                reason = "prompt_retry_exhausted" if status == "exhausted" else kind
+                return {"status": "waiting", "reason": reason} if saved else {"status": "unknown"}
         if status == "unknown" and isinstance(outcome.get("reason"), str):
             await store.checkpoint_action(pid, "unknown", {"reason_code": outcome["reason"][:120]})
         if status in {"rejected", "unavailable"}:

@@ -4,10 +4,12 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import AsyncMock
 
 import pytest
 
 from astrbot_plugin_livingemotion.runtime.background import ModelResultUnknown
+from astrbot_plugin_livingemotion.runtime.models import FallbackBinding, ModelUnavailable
 from budget_support import PURPOSES, scope
 
 
@@ -133,6 +135,51 @@ async def test_emotion_interval_survives_clear_restart_and_midnight(rig, record_
     record_property("measurements", {"calls": calls, "blocked_elapsed_seconds": [2, 599],
                                       "allowed_elapsed_seconds": 600})
     assert calls == 2
+
+
+@pytest.mark.parametrize("limit,calls", ((1, 1), (2, 2)))
+async def test_fallback_provider_attempts_consume_daily_quota(rig, limit, calls):
+    await rig.reopen(model_daily_limit=limit)
+    attempted = []
+
+    class Binding:
+        def __init__(self, name, fail=False):
+            self.name, self.fail = name, fail
+            self.fingerprint = name
+            self.provider = type("P", (), {"get_model": lambda self: name})()
+
+        def count(self, system, data):
+            return len(system.encode()) + len(data.encode()) + 256
+
+        async def preflight(self):
+            return True
+
+        async def generate(self, system, data, output_tokens, timeout):
+            attempted.append(self.name)
+            if self.fail:
+                raise ModelUnavailable("provider_down")
+            return "ok"
+
+    degrade = type("D", (), {
+        "active": AsyncMock(return_value="primary"),
+        "mark": AsyncMock(),
+        "SECONDS": 1800,
+    })()
+
+    async def work():
+        try:
+            await FallbackBinding(
+                [("primary", Binding("primary", fail=True)),
+                 ("fallback", Binding("fallback"))], degrade
+            ).generate("sys", "data", 8, 1)
+        except ModelUnavailable as exc:
+            assert str(exc) == "model_quota_exhausted"
+
+    await rig.model("fallback-quota", work)
+    rows = await rig.rows()
+    expected = ["primary"] if limit == 1 else ["primary", "fallback"]
+    assert attempted == expected
+    assert sum(row["units"] for row in rows) == calls
 
 
 @pytest.mark.parametrize("mode", ("timeout", "unknown", "failure", "stop"))

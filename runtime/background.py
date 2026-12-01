@@ -144,6 +144,7 @@ class BackgroundRuntime:
         while self._accepting:
             job = await self._queue.get()
             reserved = False
+            charged_ids: list[str] = []
             status, reason = "failed", "job_failed"
             try:
                 if job.completion is not None and job.completion.cancelled():
@@ -177,6 +178,25 @@ class BackgroundRuntime:
                     if not reserved:
                         status, reason = "rejected", result["reason_code"]
                         continue
+                    from .models import MODEL_ATTEMPT_CHARGE, ModelUnavailable
+                    attempts = 0
+
+                    async def charge_attempt():
+                        nonlocal attempts
+                        attempts += 1
+                        attempt_id = f"{job.job_id}:provider:{attempts}"
+                        charged = await self.store.reserve_quota(
+                            attempt_id, job.context, job.generation, period=period,
+                            purpose=job.purpose, limit=limit, global_limit=limit,
+                            min_interval_seconds=0,
+                        )
+                        if charged["status"] != "reserved":
+                            raise ModelUnavailable("model_quota_exhausted")
+                        charged_ids.append(attempt_id)
+
+                    # _run_work 用 job.execution_context 建任务；只设当前 worker
+                    # context 不会传进去，必须写进该 job 的上下文。
+                    job.execution_context.run(MODEL_ATTEMPT_CHARGE.set, charge_attempt)
                 value = await self._run_work(job)
                 status, reason = "succeeded", "completed"
                 if job.completion is not None and not job.completion.done():
@@ -205,6 +225,9 @@ class BackgroundRuntime:
                 try:
                     if reserved:
                         await self.store.finish_quota(job.job_id, status=status, reason_code=reason)
+                    for attempt_id in charged_ids:
+                        await self.store.finish_quota(attempt_id, status=status,
+                                                      reason_code=reason)
                 finally:
                     self._outcomes.append({"job_id": job.job_id, "status": status,
                                            "reason_code": reason})
