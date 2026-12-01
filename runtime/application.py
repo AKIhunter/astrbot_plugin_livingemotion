@@ -315,6 +315,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                                         recorded_route=self.bridge.recorded_route,
                                         current_source=self.bridge.current),
             policy=self.behavior_policy, history=self.behavior_history,
+            gate=self.behavior_gate,
             record_success=self.record_success, clock=lambda: self.store.clock(),
         )
         self.catchup = FullCatchupService(
@@ -404,6 +405,27 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         try:
             return check(platform=context.platform, session_kind="group",
                          sender_id=context.account_id, group_id=context.scene_id)
+        except Exception:
+            return {"read_allowed": False, "reply_allowed": False, "reason": "gate_error"}
+
+    def behavior_gate(self, context):
+        """主动行为（含私聊）发送前查 LivingHello 静态名单。
+
+        与 `livinghello_gate` 的差别：后者服务承诺/补答，沿用“私聊跳过”的
+        旧口径；主动行为既然要遵守名单，私聊 QQ 黑名单也必须生效。
+        LH 未安装时放行，查询异常时拒绝。
+        """
+        from ..livinghello_coupling import discover
+        plugin = discover(self.bridge.discover)
+        check = getattr(plugin, "allow_proactive_reply", None)
+        if not callable(check):
+            return {"read_allowed": True, "reply_allowed": True, "reason": "gate_absent"}
+        group = context.scene_kind == SceneKind.GROUP
+        try:
+            return check(platform=context.platform,
+                         session_kind="group" if group else "private",
+                         sender_id=context.account_id,
+                         group_id=context.scene_id if group else "")
         except Exception:
             return {"read_allowed": False, "reply_allowed": False, "reason": "gate_error"}
 

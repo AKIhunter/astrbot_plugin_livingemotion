@@ -425,6 +425,7 @@ BEHAVIOR_REASON_TEXT = {
     "context_changed": "会话范围已变化，请刷新。",
     "identity_invalid": "身份校验未通过。",
     "unavailable": "当前不可用（模式或睡眠限制）。",
+    "livinghello_denied": "LivingHello 名单不允许主动发言。",
     "behavior_history_unavailable": "缺少今日行为额度记录。",
     "behavior_dependency_unavailable": "主动行为依赖尚未就绪。",
     "new_human_message": "期间有新消息，本次跳过。",
@@ -2105,11 +2106,13 @@ class Console:
 
     async def console_action(self, context_id, action, *, expected_revision, reason,
                              actor_id, confirmed, entry_id="", pinned=None, expected_pinned=None,
-                             promise_id=""):
+                             promise_id="", mention_qq=""):
         self._open()
         self._actor(actor_id, reason)
         if confirmed is not True:
             raise ApplicationError("validation_error", "Explicit confirmation is required")
+        if mention_qq and action != "behavior.send":
+            raise ApplicationError("validation_error", "Mention target requires behavior.send")
         if expected_revision != self.revision:
             raise ApplicationError("version_conflict", "Configuration changed; refresh first")
         if action == "promise.cancel":
@@ -2182,7 +2185,7 @@ class Console:
             # 管理员显式要求「现在发一条」：跳过时机分数、冷却与未回应退避，
             # 静音、免打扰、额度、身份与来源校验仍然生效。
             self.spawn_action(self.behavior.execute(context, intent_id="manual:" + request_id,
-                                                    manual=True))
+                                                    manual=True, mention=mention_qq))
             result = {"status": "queued",
                       "reason": "已按管理员指令排队发送，结果会写入行为记录，可在下方「最近执行」查看。",
                       "reason_code": "behavior_queued"}

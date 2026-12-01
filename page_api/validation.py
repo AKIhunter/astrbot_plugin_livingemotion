@@ -37,7 +37,7 @@ BODY_FIELDS = {
     "emotion-dimension-migrate": frozenset({"expected_revision", "reason", "confirmed"}),
     "preview": frozenset({"context_id"}),
     "action": frozenset({"context_id", "action", "expected_revision", "reason", "confirmed",
-                         "entry_id", "pinned", "expected_pinned", "promise_id"}),
+                         "entry_id", "pinned", "expected_pinned", "promise_id", "mention_qq"}),
     "relationship": frozenset({"persona_id", "platform", "account_id", "context_id",
                                "score", "frozen", "note", "expected_version", "reason"}),
     "profile": frozenset({"persona_id", "platform", "account_id", "context_id",
@@ -367,5 +367,14 @@ async def body_parameters(operation: str, request) -> dict:
     if action == "promise.cancel":
         result["promise_id"] = text(values.get("promise_id"), 128)
     elif "promise_id" in values:
+        invalid()
+    # 只有「现在发一条」可以点名；号码必须能在原生 At 里使用。
+    if action == "behavior.send" and "mention_qq" in values:
+        target = text(values.get("mention_qq") or "", 20, required=False).strip()
+        if target and not re.fullmatch(r"[1-9][0-9]{0,19}", target):
+            invalid()
+        if target:
+            result["mention_qq"] = target
+    elif "mention_qq" in values:
         invalid()
     return result

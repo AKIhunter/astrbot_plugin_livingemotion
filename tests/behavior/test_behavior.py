@@ -152,10 +152,12 @@ class BehaviorTests(unittest.IsolatedAsyncioTestCase):
         self.services.append(service)
         return service
 
-    async def execute(self, intent_id="i", context=None, *, service=None, purpose="proactive"):
+    async def execute(self, intent_id="i", context=None, *, service=None,
+                      purpose="proactive", mention=""):
         context = context or self.context
         self.catalog[intent_id] = context
-        return await (service or self.service).execute(context, intent_id=intent_id, purpose=purpose)
+        return await (service or self.service).execute(
+            context, intent_id=intent_id, purpose=purpose, mention=mention)
 
     async def succeeded_events(self, context=None):
         return [row for row in await self.store.read_window(context or self.context)
@@ -1013,6 +1015,112 @@ class BehaviorTests(unittest.IsolatedAsyncioTestCase):
             sent = len(self.platform_calls) - before
             self.assertEqual(sent, int(action in ("bot", "tool", "none")), (index, action, results))
             self.assertLessEqual(sent, 1)
+
+    async def add_group(self, room="group-room"):
+        context = Context(
+            "bot", "native", "synthetic-adapter", "synthetic-instance", "group", room,
+            "human", audience=("human", "bot"),
+            route=f"synthetic-instance:GroupMessage:{room}",
+        )
+        self.snapshots[context.scope_key] = BehaviorSnapshot(
+            context, BotAffect(social_need=.8), Relationship(score=700),
+            NightState(), "Synthetic native persona", True, "loaded-1",
+        )
+        self.config = replace(self.config, group_autonomy_enabled=True,
+                              whitelist=self.config.whitelist | {context.scope_key})
+        await self.event(context, f"seed-{room}")
+        return context
+
+    async def hostile(self, context, actor="333333", codes=("rule_insult",)):
+        """写入一条带情绪轨迹的敌意发言，并登记为本会话的真实来源。"""
+        trigger = replace(context, account_id=actor)
+        generation = await self.store.get_generation(context)
+        event = Event(f"hostile-{actor}-{codes[0]}", "synthetic", "message", trigger,
+                      "human", self.now, f"hostile-{actor}-{codes[0]}",
+                      actor_id=actor, body="Synthetic hostile source.")
+        result = await self.store.commit_event(event, generation, traces=(
+            {"kind": "emotion", "event_key": event.idempotency_key,
+             "subject_id": actor, "reason_codes": list(codes)},))
+        self.assertTrue(result.accepted)
+        await self.store.register_context(trigger)
+        return trigger
+
+    async def test_group_mention_prefers_emotion_trigger_over_explicit(self):
+        group = await self.add_group("group-trigger")
+        await self.hostile(group)
+        result = await self.execute("mention-trigger", group, mention="123456")
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(self.platform_calls[-1].at, "333333")
+
+    async def test_group_mention_uses_explicit_when_no_trigger(self):
+        group = await self.add_group("group-explicit")
+        await self.store.register_context(replace(group, account_id="123456"))
+        result = await self.execute("mention-explicit", group, mention="123456")
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(self.platform_calls[-1].at, "123456")
+
+    async def test_group_mention_drops_stranger_and_still_sends(self):
+        group = await self.add_group("group-stranger")
+        result = await self.execute("mention-stranger", group, mention="999999")
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(self.platform_calls[-1].at, "")
+
+    async def test_group_mention_falls_back_to_last_speaker(self):
+        group = await self.add_group("group-last")
+        result = await self.execute("mention-last", group)
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(self.platform_calls[-1].at, "human")
+
+    async def test_private_mention_is_ignored(self):
+        await self.hostile(self.context)
+        result = await self.execute("mention-private", mention="333333")
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(self.platform_calls[-1].at, "")
+
+
+    async def test_livinghello_gate_blocks_random_and_manual(self):
+        calls = []
+
+        def gate(context):
+            calls.append((context.scene_kind, context.account_id))
+            return {"reply_allowed": False, "reason": "blacklist"}
+
+        service = self.new_service(gate=gate)
+        result = await self.execute("gate-random", service=service)
+        self.assertEqual(result.status, "rejected")
+        self.assertIn("livinghello_denied", result.reason_codes)
+        self.assertEqual(self.model_requests, [])
+        self.assertEqual(self.platform_calls, [])
+        manual = await service.execute(self.context, intent_id="gate-manual", manual=True)
+        self.assertEqual(manual.status, "rejected")
+        self.assertIn("livinghello_denied", manual.reason_codes)
+        self.assertEqual(self.platform_calls, [])
+        self.assertEqual(len(calls), 2)
+
+    async def test_livinghello_gate_allows_send(self):
+        calls = []
+
+        def gate(context):
+            calls.append(context)
+            return {"reply_allowed": True, "reason": "allowed"}
+
+        service = self.new_service(gate=gate)
+        result = await self.execute("gate-allowed", service=service)
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(len(self.platform_calls), 1)
+        self.assertEqual(self.platform_calls[-1].at, "")
+        self.assertGreaterEqual(len(calls), 1)
+
+    async def test_livinghello_gate_failure_is_closed(self):
+        def gate(context):
+            raise RuntimeError("lh unavailable")
+
+        service = self.new_service(gate=gate)
+        result = await self.execute("gate-error", service=service)
+        self.assertEqual(result.status, "rejected")
+        self.assertIn("livinghello_denied", result.reason_codes)
+        self.assertEqual(self.model_requests, [])
+        self.assertEqual(self.platform_calls, [])
 
 
 class HostSenderTests(unittest.IsolatedAsyncioTestCase):

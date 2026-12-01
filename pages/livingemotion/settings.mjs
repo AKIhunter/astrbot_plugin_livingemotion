@@ -1,5 +1,5 @@
-import { t, locale, controlled, resource } from "./i18n.mjs?v=0.13.2-20261130";
-import { object, list, text, fieldValue, stageNames, DEFAULT_STAGE_NAMES } from "./model.mjs?v=0.13.2-20261130";
+import { t, locale, controlled, resource } from "./i18n.mjs?v=0.13.3-20261201";
+import { object, list, text, fieldValue, stageNames, DEFAULT_STAGE_NAMES } from "./model.mjs?v=0.13.3-20261201";
 import { fieldHelp, localizedFieldLabel } from "./config-resources.mjs?v=ta-omissions-20261119-r3";
 import { node, button } from "./dom.mjs?v=eff0d6f932b0";
 import { renderPromptInjection, syncPromptInjection } from "./prompt-injection.mjs?v=0.6.0";

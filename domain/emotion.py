@@ -164,7 +164,25 @@ RULES = {
     "interaction": (0.0, 0.01, 0.0, -0.01),
     "reply_succeeded": (0.0, 0.0, 0.0, -0.02),
 }
+# 主动消息点名用：只有这些信号代表“对方把 TA 的情绪带坏了”。
+# sadness/anxiety 是求助，interaction/reply_succeeded 是中性的，都不算。
+HOSTILE_SIGNALS = frozenset({
+    "insult", "conflict", "boundary_violated", "promise_broken", "disappointment",
+})
 OBSERVATION_LABELS = {"sadness": "sad", "anxiety": "anxious", "joy": "happy"}
+
+
+def hostile_stimulus(reason_codes) -> bool:
+    """规则码里是否包含“把情绪带坏”的刺激；不推断模型细化与时间衰减。"""
+    if not isinstance(reason_codes, (tuple, list)):
+        return False
+    return any(
+        isinstance(code, str) and code.startswith("rule_")
+        and code[len("rule_"):] in HOSTILE_SIGNALS
+        for code in reason_codes
+    )
+
+
 _SELF_REPORTS = {
     "\u6211\u5f88\u96be\u8fc7": "sadness",
     "\u6211\u5f88\u4f24\u5fc3": "sadness",

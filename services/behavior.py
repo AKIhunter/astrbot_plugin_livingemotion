@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+import re
 import time
 from typing import Any, Protocol
 from weakref import WeakValueDictionary
@@ -20,7 +21,7 @@ from ..contracts import (
     NightState, Relationship, SceneKind, SleepState, finite, stable_key,
 )
 from ..domain.proactivity import emotional_share_allowed
-from ..domain.emotion import decay_affect
+from ..domain.emotion import EmotionPolicy, decay_affect
 from ..ports.memory import Material, MemoryRequest, RecallResult, ValidationResult
 from ..storage import SQLiteStore
 from .output import public_text_allowed
@@ -154,19 +155,35 @@ class SendRequest:
     # 承诺这类“必须送达”的消息不走原生句柄：反向 WS 适配器上
     # send_private_msg 会回 ok 但消息实际没到，宿主通道才是可靠的。
     host_only: bool = False
-    # 群聊主动消息必须 @ 一个具体的人，否则是一条没有指向的话。
-    # 私聊留空：那里 @ 没有意义，也会被适配器忽略。
+    # 群聊主动消息尽量 @ 一个具体的人；目标不在本群时留空，正文照发。
+    # 私聊也留空：那里 @ 没有意义，也会被适配器忽略。
     at: str = ""
 
 
-def mention_target(context: Context) -> str:
-    """群聊主动消息必须 @ 一个具体的人，否则是一条没有指向的话。
+# 与原生发送通道的 QQ 校验同口径：只接受正整数号码。
+_AT_TARGET = re.compile(r"[1-9][0-9]{0,19}")
+# 情绪触发者的有效窗口：与情绪事件寿命一致，超过两小时不再当作“刚被带坏”。
+MENTION_TRIGGER_TTL = EmotionPolicy().event_ttl
 
-    取该会话最后发言者（``Context.account_id``）。私聊返回空串：那里 @
-    没有意义，适配器也会忽略。
+
+def _at_target(value: object) -> str:
+    """显式/记录来源的号码先过格式；不合法当作没填，绝不把任意文本塞进 At。"""
+    text = str(value or "").strip()
+    return text if _AT_TARGET.fullmatch(text) else ""
+
+
+def mention_target(context: Context, *, trigger: str = "", explicit: str = "") -> str:
+    """群聊主动消息要 @ 谁：情绪触发者 → 显式指定 → 最后发言者。
+
+    私聊返回空串：那里 @ 没有意义，适配器也会忽略。触发者与显式号码
+    是否真的在这个会话里，由调用方用 ``scope_has_account`` 再核一次；
+    核不过就不 @，正文照发。
     """
-    target = str(getattr(context, "account_id", "") or "")
-    return target if context.scene_kind == SceneKind.GROUP else ""
+    if context.scene_kind != SceneKind.GROUP:
+        return ""
+    # 最后发言者沿用旧口径：它来自已校验的来源上下文，不改写原值。
+    return (_at_target(trigger) or _at_target(explicit)
+            or str(getattr(context, "account_id", "") or ""))
 
 
 @dataclass(frozen=True)
@@ -214,6 +231,7 @@ class _Attempt:
     guard_reason: str | None = None
     transport_receipt: dict | None = None
     content: str | None = None
+    gate_state: str = ""
 
 
 class _Lane:
@@ -284,6 +302,7 @@ class BehaviorService:
         materials: Callable[[MemoryRequest], Awaitable[RecallResult]] | None = None,
         availability: Callable[[Context], Awaitable[Availability]] | None = None,
         record_success: Callable[[Event, int], Awaitable[CommitResult]] | None = None,
+        gate: Callable[[Context], Mapping[str, Any]] | None = None,
         clock: Callable[[], float] = time.time,
     ):
         self.store = store
@@ -300,6 +319,8 @@ class BehaviorService:
         self.materials = materials
         self.availability = availability
         self.record_success = record_success or store.commit_event
+        # 同群/同人的外部静态名单（LivingHello）。拒绝是硬门，手动发送也不能越过。
+        self.gate = gate
         self.clock = clock
         self._closed = False
         self._faulted = False
@@ -403,9 +424,45 @@ class BehaviorService:
                 reasons.append("clock_reversed")
         return tuple(reasons)
 
+    def _gate_reason(
+        self, context: Context, attempt: _Attempt | None, *, log_allowed: bool = False,
+    ) -> str:
+        """外部静态名单（LivingHello）拒绝时返回稳定的原因码。
+
+        查询异常按拒绝处理：名单服务不可用不能成为绕过名单的理由。
+        同一次发送尝试只在结果变化时记一条门日志；只读预览可显式记录放行。
+        """
+        if self.gate is None:
+            return ""
+        try:
+            value = self.gate(context)
+        except Exception as exc:
+            logger.warning("[LE-behavior] LivingHello 门查询失败 route=%s %r",
+                           context.scene_id, exc)
+            value = None
+        allowed = isinstance(value, Mapping) and value.get("reply_allowed") is True
+        state = "allowed" if allowed else "denied"
+        if attempt is not None:
+            changed = attempt.gate_state != state
+            attempt.gate_state = state
+        else:
+            changed = not allowed or log_allowed
+        if not allowed:
+            detail = value.get("reason") if isinstance(value, Mapping) else "gate_invalid"
+            if changed:
+                logger.warning(
+                    "[LE-behavior] LivingHello 拒绝主动发送 reason=%s route=%s sender=%s",
+                    detail or "denied", context.scene_id, context.account_id)
+            return "livinghello_denied"
+        if changed:
+            logger.info("[LE-behavior] LivingHello 门允许 reason=%s route=%s sender=%s",
+                        value.get("reason") or "allowed",
+                        context.scene_id, context.account_id)
+        return ""
+
     async def _gates(
         self, context: Context, *, attempt: _Attempt | None = None,
-        manual: bool = False,
+        manual: bool = False, log_gate: bool = False,
     ) -> tuple[BehaviorSnapshot | None, BehaviorPolicy, tuple[str, ...]]:
         policy = self.policy()
         now = self._now()
@@ -421,6 +478,9 @@ class BehaviorService:
             reasons = [reason for reason in reasons if reason not in _MANUAL_SOFT_REASONS]
         if reasons:
             return snapshot, policy, tuple(reasons)
+        gate_reason = self._gate_reason(context, attempt, log_allowed=log_gate)
+        if gate_reason:
+            reasons.append(gate_reason)
         if await self._bounded(self.validate_identity(context), policy) is not True:
             reasons.append("identity_invalid")
         if self.availability is not None:
@@ -466,7 +526,7 @@ class BehaviorService:
     async def evaluate(self, context: Context) -> BehaviorEvaluation:
         """Read-only: no material retrieval, model, reservation or send."""
         try:
-            snapshot, policy, reasons = await self._gates(context)
+            snapshot, policy, reasons = await self._gates(context, log_gate=True)
             if reasons:
                 return BehaviorEvaluation(False, reasons)
             score = behavior_score(snapshot)
@@ -670,9 +730,11 @@ class BehaviorService:
 
     async def execute(
         self, context: Context, *, intent_id: str, purpose: str = "proactive",
-        manual: bool = False,
+        manual: bool = False, mention: str = "",
     ) -> BehaviorResult:
-        return await self._enqueue(context, intent_id, purpose, manual=manual)
+        """``mention`` 是管理员显式指定的 QQ；情绪触发者仍然优先。"""
+        return await self._enqueue(
+            context, intent_id, purpose, manual=manual, mention=mention)
 
     async def execute_intent(self, intent: BehaviorIntent) -> BehaviorResult:
         """Consume an unpersisted T5 proposal without refreshing its invalidation tokens."""
@@ -683,11 +745,14 @@ class BehaviorService:
     async def _enqueue(
         self, context: Context, intent_id: str, purpose: str,
         proposal: BehaviorIntent | None = None, *, manual: bool = False,
+        mention: str = "",
     ) -> BehaviorResult:
         if not isinstance(intent_id, str) or not intent_id.strip() or len(intent_id) > 256:
             raise ValueError("stable_intent_id_required")
         if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 256:
             raise ValueError("purpose_required")
+        if not isinstance(mention, str) or len(mention) > 64:
+            raise ValueError("invalid_mention")
         if self._closed:
             return BehaviorResult(intent_id, "rejected", ("behavior_closed",))
         if self._lane.pending >= self.policy().max_pending:
@@ -697,14 +762,47 @@ class BehaviorService:
         self._lane.pending += 1
         try:
             async with self._lane.lock:
-                return await self._execute(context, intent_id, purpose, proposal, manual=manual)
+                return await self._execute(
+                    context, intent_id, purpose, proposal, manual=manual, mention=mention)
         finally:
             self._tasks.discard(task)
             self._lane.pending -= 1
 
+    async def _mention(self, context: Context, explicit: str) -> str:
+        """选出这条主动消息要 @ 的人；任何查询失败都不拖垮发送。
+
+        情绪触发者优先于显式号码；两者都必须在该会话有真实来源，
+        否则退回不 @（正文仍是同一条消息，不走任何旁路）。
+        """
+        trigger = ""
+        if context.scene_kind != SceneKind.GROUP:
+            return ""
+        try:
+            trigger = await self.store.emotion_trigger_account(
+                context, since=self._now() - MENTION_TRIGGER_TTL)
+        except Exception as exc:
+            logger.warning("[LE-behavior] 情绪触发者查询失败 route=%s %r",
+                           context.scene_id, exc)
+        target = mention_target(context, trigger=trigger, explicit=explicit)
+        last = str(getattr(context, "account_id", "") or "")
+        if not target or target == last:
+            return target
+        try:
+            known = await self.store.scope_has_account(context, target)
+        except Exception:
+            known = False
+        if not known:
+            logger.warning("[LE-behavior] @ 目标不在当前会话，改为不 @ route=%s target=%s",
+                           context.scene_id, target)
+            return ""
+        logger.info("[LE-behavior] @ %s target=%s route=%s",
+                    "情绪触发者" if _at_target(trigger) == target else "显式指定",
+                    target, context.scene_id)
+        return target
+
     async def _execute(
         self, context: Context, intent_id: str, purpose: str,
-        proposal: BehaviorIntent | None, *, manual: bool = False,
+        proposal: BehaviorIntent | None, *, manual: bool = False, mention: str = "",
     ) -> BehaviorResult:
         attempt = None
         try:
@@ -807,11 +905,12 @@ class BehaviorService:
                     raise TimeoutError("send_authorization_expired")
                 return attempt.guard_reason is None
 
+            # @ 目标在真正提交前解析：情绪可能刚刚又被同群的人带坏。
+            at = await self._mention(context, mention)
             attempt.stage = "send"
             attempt.sender_calls += 1
             receipt = await asyncio.wait_for(
-                self.sender(SendRequest(intent_id, context, text.strip(), authorize,
-                                        at=mention_target(context))),
+                self.sender(SendRequest(intent_id, context, text.strip(), authorize, at=at)),
                 timeout=self.policy().send_timeout_seconds,
             )
             status, reason = self._receipt_status(attempt, receipt)

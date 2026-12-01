@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.12.7-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.13.3-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,8 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.12.7` (2026-11-30)
+Current version: `v0.13.3` (2026-12-01)
 
-- User profiles were rejected by the shared-state owner check while the log still said "written". Profiles now persist and read back by QQ account, and rejected writes fail loudly.
+- Group proactive messages can mention the emotional trigger or an explicit QQ. Random and manual sends check the LivingHello allow-list first and stay silent when denied.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).

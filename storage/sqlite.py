@@ -1013,6 +1013,53 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
             (context.scope_key,),
         ).fetchone()[0])
 
+    async def emotion_trigger_account(self, context: Context, *, since: float) -> str:
+        """该会话最近一条“把情绪带坏”的真实发言者；没有返回空串。
+
+        只看情绪轨迹里落库的规则码（insult/conflict 等敌意刺激），
+        不看数值衰减：衰减会让愉悦自然下滑，不能算到某个人头上。
+        轨迹按会话隔离，所以拿到的必定是同一个群里的人。
+        """
+        finite(since, "since", 0)
+        from ..domain.emotion import hostile_stimulus
+
+        def read(db: sqlite3.Connection) -> str:
+            rows = db.execute(
+                """SELECT e.account_id,t.value_json FROM event_traces t
+                   JOIN events e ON e.event_key=t.event_key AND e.scope_key=t.scope_key
+                     AND e.generation=t.generation
+                   WHERE t.scope_key=? AND t.generation=(
+                       SELECT COALESCE(MAX(generation),0) FROM scopes WHERE scope_key=?)
+                     AND t.kind='emotion' AND t.occurred_at>=?
+                     AND e.actor_role='human' AND e.account_id<>''
+                   ORDER BY t.occurred_at DESC,e.seq DESC LIMIT 64""",
+                (context.scope_key, context.scope_key, since),
+            ).fetchall()
+            for row in rows:
+                try:
+                    codes = json.loads(row["value_json"]).get("reason_codes")
+                except (ValueError, TypeError, AttributeError):
+                    continue
+                if hostile_stimulus(codes):
+                    return str(row["account_id"])
+            return ""
+        return await self._run(read)
+
+    async def scope_has_account(self, context: Context, account_id: str) -> bool:
+        """该账号在这个会话里是否有真实来源，作为“@ 的人在群里”的证据。
+
+        不额外调用平台接口：主动发送可能发生在重启后，那时没有实时事件
+        可以借用；来源登记表是持久且按会话隔离的。
+        """
+        target = str(account_id or "")
+        if not target:
+            return False
+        identifier = stable_key(context.scope_key, target)
+        return await self._run(lambda db: db.execute(
+            "SELECT 1 FROM source_contexts WHERE context_id=? AND scope_key=?",
+            (identifier, context.scope_key),
+        ).fetchone() is not None)
+
     async def relationship_ledger(self, context: Context, *,
                                   day: str | None = None) -> list[dict[str, Any]]:
         if not context.account_id:
