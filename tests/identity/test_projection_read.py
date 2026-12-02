@@ -57,12 +57,12 @@ async def test_read_reprojects_after_body_and_events_expire_without_copying(proj
     try:
         assert (await store.health())["counts"]["events"] == 0
         result = await read_relationship_projection(store, identities, identity, event=event)
-        assert result.score == 200
+        assert result.score == 260
         provider.bound, provider.revision = False, provider.revision + 1
         assert await read_relationship_projection(store, identities, identity, event=event) is None
         current = await identities.resolve(first, event=event)
         result = await read_relationship_projection(store, identities, current, event=event)
-        assert result.score == 200
+        assert result.score == 260
         assert result.identity_revision == current.context.identity_revision
         assert [await store.relationship_ledger(source) for source in (first, second)] == before
         assert [(await store.get_state(source, "relationship", source.account_id)).version
@@ -103,7 +103,7 @@ async def test_no_registry_source_is_inferred_from_bound_account(projection_case
 
     monkeypatch.setattr(store, "list_contexts", current_only)
     result = await read_relationship_projection(store, identities, identity, event=event)
-    assert result.score == 200
+    assert result.score == 260
 
 
 async def test_truncated_context_inventory_is_not_reported_as_complete(
@@ -132,6 +132,22 @@ async def test_local_baseline_is_never_added_to_other_accounts(projection_case):
     assert result.reason_codes == ("relationship_baseline_not_aggregatable",)
 
 
+@pytest.mark.parametrize("score", [991.0, 999.0, 1000.0])
+async def test_unique_manual_score_is_not_reprojected(projection_case, score):
+    store, _, _, identities, identity, event, first, _ = projection_case
+    record = await store.get_state(first, "relationship", first.account_id)
+    assert (await store.write_states(first, record.generation, (
+        StateWrite("relationship", {**record.value, "score": score, "stage": "stage_4",
+                                    "reason_codes": ["manual_correction"],
+                                    "evidence_complete": True},
+                   record.version, first.account_id),
+    ))).accepted
+    result = await read_relationship_projection(store, identities, identity, event=event)
+    assert result.score == score
+    assert result.stage == "stage_4"
+    assert result.evidence_complete
+
+
 async def test_manual_freeze_survives_projection_without_changing_sources(projection_case):
     store, _, _, identities, identity, event, first, _ = projection_case
     record = await store.get_state(first, "relationship", first.account_id)
@@ -140,7 +156,7 @@ async def test_manual_freeze_survives_projection_without_changing_sources(projec
         actor_id="synthetic-admin", reason="synthetic-freeze", frozen=True,
     )).accepted
     result = await read_relationship_projection(store, identities, identity, event=event)
-    assert result.score == 200
+    assert result.score == 260
     assert result.frozen
 
 

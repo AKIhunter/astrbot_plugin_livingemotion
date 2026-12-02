@@ -38,8 +38,8 @@ from ..domain.emotion import expression_context
 from ..domain.context_emotion import expression_items
 from ..prompt_precision import PROMPT_DECIMALS
 from ..prompt_injection import (
-    MARKER as EXPRESSION_MARKER, STATE_HEADER, IMAGE_ACCEPT, IMAGE_REFUSE,
-    IMAGE_TAIL, PROMISE_CONTRACT, expression_text, prompt_state,
+    MARKER as EXPRESSION_MARKER, STATE_HEADER, REQUEST_ACCEPT, REQUEST_REFUSE,
+    REQUEST_HARD_REFUSE, REQUEST_TAIL, PROMISE_CONTRACT, expression_text, prompt_state,
 )
 from ..services.behavior import (
     BehaviorHistory, BehaviorPolicy, BehaviorService, BehaviorSnapshot, next_allowed_at,
@@ -94,6 +94,7 @@ MEMORY_SUFFIX = "<!--livingemotion:memory:v2-->"
 PENDING_SUFFIX = "<!--livingemotion:pending_promise:v1-->"
 PROMISE_SUFFIX = "<!--livingemotion:promise_contract:v1-->"
 PROMISE_TRACE_SUFFIX = "<!--livingemotion:promise_trace:v1-->"
+REQUEST_POLICY_SUFFIX = "<!--livingemotion:request_policy:v1-->"
 IMAGE_POLICY_SUFFIX = "<!--livingemotion:image_policy:v1-->"
 IMAGE_RECEIPT_SUFFIX = "<!--livingemotion:image-receipts:v1-->"
 # 本轮召回材料给承诺复用的窗口：够覆盖"这句话之后模型生成、宿主提交"的整段，
@@ -124,6 +125,15 @@ _CLOSING_MODEL_CODES = frozenset((
     "context_changed", "model_purpose_invalid", "model_request_invalid", "model_token_limit",
     "context_or_provider_changed",
 ))
+
+
+def _event_body(event) -> str:
+    """Native events expose message_str; domain events expose body."""
+    for name in ("body", "message_str"):
+        value = getattr(event, name, "")
+        if isinstance(value, str) and value:
+            return value
+    return ""
 
 
 def _closing_failure_code(exc):
@@ -188,8 +198,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         self._reply_tickets = OrderedDict()
         self._reply_contexts = {}
         self._host_submissions = OrderedDict()
-        self._image_decisions = OrderedDict()
-        self._image_decision_owner = object()
+        self._request_decisions = OrderedDict()
+        self._request_decision_owner = object()
 
     @property
     def revision(self):
@@ -706,59 +716,89 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         except Exception as exc:
             logger.warning("[LE-promise] 图片交付事实读取失败 type=%s", type(exc).__name__)
 
-    async def image_action_policy(self, context, *, event=None):
-        """真实请求只抽一次；各入口复用，实时来源与运行代次仍逐次复核。"""
+    async def request_action_policy(self, context, *, event=None, kind=None):
+        """统一请求闸门：硬门槛固定拒绝，其余按阶段婉拒率抽样一次。"""
         from ..domain.relationship import relationship_behavior
+        from ..domain.request_gate import classify_request
         if event is None:
-            return {"allowed": False, "reason": "request_source_missing"}
+            return {"allowed": False, "reason": "request_source_missing",
+                    "decision": "refuse", "kind": kind or "none", "strength": "hard"}
+        signal = classify_request(_event_body(event))
+        request_kind = kind or signal.kind
+        if request_kind == "none":
+            return {"allowed": True, "reason": "ordinary_chat", "decision": "allow",
+                    "kind": "none", "strength": "normal"}
         try:
             context = await self.api._image_scope(context, event)
         except Exception:
-            return {"allowed": False, "reason": "relationship_unavailable"}
+            return {"allowed": False, "reason": "relationship_unavailable",
+                    "decision": "refuse", "kind": request_kind, "strength": "hard"}
         source_id = str(getattr(getattr(event, "message_obj", None), "message_id", "") or "")
         if not source_id:
-            return {"allowed": False, "reason": "request_source_missing"}
+            return {"allowed": False, "reason": "request_source_missing",
+                    "decision": "refuse", "kind": request_kind, "strength": "hard"}
         generation = await self.store.get_generation(context)
-        key = stable_key(to_dict(context), generation, source_id)
-        marker = event.get_extra("livingemotion:image_decision")
-        if (isinstance(marker, dict) and marker.get("owner") is self._image_decision_owner
+        key = stable_key(to_dict(context), generation, source_id, request_kind)
+        marker = event.get_extra("livingemotion:request_decision")
+        if (isinstance(marker, dict) and marker.get("owner") is self._request_decision_owner
                 and marker.get("key") != key):
-            return {"allowed": False, "reason": "relationship_unavailable"}
+            return {"allowed": False, "reason": "relationship_unavailable",
+                    "decision": "refuse", "kind": request_kind, "strength": "hard"}
         check = (self.validate_delivery if event.get_extra("cron_job")
                  else self.validate_context)
         if not await check(context, generation):
-            return {"allowed": False, "reason": "relationship_unavailable"}
+            return {"allowed": False, "reason": "relationship_unavailable",
+                    "decision": "refuse", "kind": request_kind, "strength": "hard"}
         cached = (marker.get("data") if isinstance(marker, dict)
-                  and marker.get("owner") is self._image_decision_owner
-                  and marker.get("key") == key else self._image_decisions.get(key))
+                  and marker.get("owner") is self._request_decision_owner
+                  and marker.get("key") == key else self._request_decisions.get(key))
         if cached is not None:
             return dict(cached)
         revision = self.revision
         relationship = await self.current_relationship(context)
         if relationship is None:
-            return {"allowed": False, "reason": "relationship_unavailable"}
+            return {"allowed": False, "reason": "relationship_unavailable",
+                    "decision": "refuse", "kind": request_kind, "strength": "hard"}
         value = relationship_behavior(relationship.score, self.config)
         if self.revision != revision or not await check(context, generation):
-            return {"allowed": False, "reason": "relationship_unavailable"}
+            return {"allowed": False, "reason": "relationship_unavailable",
+                    "decision": "refuse", "kind": request_kind, "strength": "hard"}
         # 上面的关系读取会等待；并发入口回来后再看一次，绝不重复抽样。
-        cached = self._image_decisions.get(key)
+        cached = self._request_decisions.get(key)
         if cached is None:
-            percent = value["image_refusal_percent"]
-            draw = random.random() if 0 < percent < 100 else None
-            allowed = percent == 0 or (percent < 100 and draw >= percent / 100)
-            cached = {"allowed": allowed,
-                      "reason": "relationship_allowed" if allowed else "relationship_probability",
-                      "stage": value["stage"], "refusal_percent": percent,
-                      "boundary": value["request_boundary"]}
-            self._image_decisions[key] = cached
+            if signal.hard_gate:
+                cached = {"allowed": False, "reason": f"hard_gate:{signal.hard_gate}",
+                          "stage": value["stage"], "refusal_percent": 100,
+                          "boundary": value["request_boundary"],
+                          "decision": "refuse", "kind": request_kind, "strength": "hard"}
+            else:
+                percent = value["image_refusal_percent"]
+                draw = random.random() if 0 < percent < 100 else None
+                allowed = percent == 0 or (percent < 100 and draw >= percent / 100)
+                cached = {"allowed": allowed,
+                          "reason": "relationship_allowed" if allowed else "relationship_probability",
+                          "stage": value["stage"], "refusal_percent": percent,
+                          "boundary": value["request_boundary"],
+                          "decision": "accept" if allowed else "refuse",
+                          "kind": request_kind,
+                          "strength": "firm" if percent == 100 else "normal"}
+            self._request_decisions[key] = cached
             # 重建的同源事件也复用近期结果；原事件自身保存结果直到本轮结束。
-            while len(self._image_decisions) > self.config.window_global:
-                self._image_decisions.popitem(last=False)
-            logger.info("[LE-img] stage=%s refusal=%d%% allowed=%s",
-                        value["stage"], percent, allowed)
-        event.set_extra("livingemotion:image_decision", {
-            "key": key, "owner": self._image_decision_owner, "data": dict(cached)})
+            while len(self._request_decisions) > self.config.window_global:
+                self._request_decisions.popitem(last=False)
+            logger.info("[LE-gate] kind=%s stage=%s refusal=%d%% allowed=%s reason=%s",
+                        request_kind, value["stage"], cached["refusal_percent"],
+                        cached["allowed"], cached["reason"])
+        event.set_extra("livingemotion:request_decision", {
+            "key": key, "owner": self._request_decision_owner, "data": dict(cached)})
+        if request_kind == "image":
+            event.set_extra("livingemotion:image_decision", {
+                "key": key, "owner": self._request_decision_owner, "data": dict(cached)})
         return dict(cached)
+
+    async def image_action_policy(self, context, *, event=None):
+        """兼容旧生图入口；实际判定统一走 request_action_policy。"""
+        return await self.request_action_policy(context, event=event, kind="image")
 
     async def _promise_tick(self):
         """每轮只处理少量到期项，避免一次卡太久。"""
@@ -1287,21 +1327,27 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             hours, minutes = value.split(":")
             return int(hours) * 60 + int(minutes)
         from ..config import qq_numbers
-        private_ids = set(qq_numbers(self.config.autonomy_qq_ids))
-        group_ids = set(qq_numbers(self.config.autonomy_qq_group_ids))
+        owner_only = self.config.behavior_target_mode == "owner_only"
+        if owner_only:
+            private_ids = ({self.config.behavior_owner_qq}
+                           if self.config.behavior_owner_qq else set())
+            group_ids = set()
+        else:
+            private_ids = set(qq_numbers(self.config.autonomy_qq_ids))
+            group_ids = set(qq_numbers(self.config.autonomy_qq_group_ids))
         # Resolve numbers through known real contexts; routing/identity guards still run.
-        allowed = set(self.config.autonomy_scopes.split())
+        allowed = set() if owner_only else set(self.config.autonomy_scopes.split())
         for context in self._contexts.values():
             if context.platform != "qq":
                 continue
             if ((context.scene_kind.value == "private" and context.account_id in private_ids)
-                    or (context.scene_kind.value == "group"
+                    or (not owner_only and context.scene_kind.value == "group"
                         and (not group_ids or context.scene_id in group_ids))):
                 allowed.add(context.scope_key)
         return BehaviorPolicy(
             enabled=self.config.enabled and not self.closed, mode=self.config.mode,
             autonomy_enabled=self.config.autonomy_enabled,
-            group_autonomy_enabled=self.config.group_autonomy_enabled,
+            group_autonomy_enabled=False if owner_only else self.config.group_autonomy_enabled,
             timezone=self.config.timezone or None,
             whitelist=frozenset(allowed),
             muted_scopes=frozenset(self.config.muted_scopes.split()),
@@ -1607,7 +1653,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             part for part in request.extra_user_content_parts
             if not getattr(part, "text", "").startswith(
                 (SUFFIX, CATCHUP_SUFFIX, MEMORY_SUFFIX, PENDING_SUFFIX,
-                 PROMISE_SUFFIX, IMAGE_POLICY_SUFFIX, IMAGE_RECEIPT_SUFFIX, EXPRESSION_MARKER))
+                 PROMISE_SUFFIX, REQUEST_POLICY_SUFFIX, IMAGE_POLICY_SUFFIX,
+                 IMAGE_RECEIPT_SUFFIX, EXPRESSION_MARKER))
         ]
         from ..livinghello_coupling import allowed as coupling_allowed
         _ok = coupling_allowed(getattr(self.bridge, "host", None), "livingemotion")
@@ -1714,9 +1761,13 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 return
             if self.effective_mode(context) != "active":
                 return
-            image_policy = await self.api.get_action_policy(context, event=event)
-            image_data = image_policy.get("data", {})
-            accepted = image_data.get("allowed") is True
+            from ..domain.request_gate import classify_request
+            signal = classify_request(_event_body(event))
+            request_data = await self.request_action_policy(
+                context, event=event, kind=signal.kind)
+            request_kind = str(request_data.get("kind") or "none")
+            decision = str(request_data.get("decision") or "refuse")
+            strength = str(request_data.get("strength") or "normal")
             if not await self.validate_context(context, generation):
                 return
             # 本轮状态只供模型读取，不随历史累积；首块位置仍兼容现有消费者。
@@ -1724,9 +1775,14 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 SUFFIX + "\n" + STATE_HEADER + context_note
                 + prompt_json(prompt_state(expression))
             ).mark_as_temp())
-            request.extra_user_content_parts.append(self.bridge.text_part(
-                IMAGE_POLICY_SUFFIX + "\n【本轮新生图请求许可】"
-                + (IMAGE_ACCEPT if accepted else IMAGE_REFUSE) + IMAGE_TAIL).mark_as_temp())
+            if request_kind != "none":
+                instruction = (REQUEST_ACCEPT if decision == "accept" else
+                               REQUEST_HARD_REFUSE if strength == "hard" else
+                               REQUEST_REFUSE)
+                request.extra_user_content_parts.append(self.bridge.text_part(
+                    f"{REQUEST_POLICY_SUFFIX}\n【本轮请求判定】"
+                    f"kind={request_kind} decision={decision} strength={strength}\n"
+                    f"{instruction}{REQUEST_TAIL}").mark_as_temp())
             request.extra_user_content_parts = [
                 part for part in request.extra_user_content_parts
                 if not getattr(part, "text", "").startswith(EXPRESSION_MARKER)
@@ -2566,6 +2622,6 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         self._reply_tickets.clear()
         self._reply_contexts.clear()
         self._host_submissions.clear()
-        self._image_decisions.clear()
+        self._request_decisions.clear()
         if getattr(self, "bridge", None) is not None:
             self.bridge.sources.clear()

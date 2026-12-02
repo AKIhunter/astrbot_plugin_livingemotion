@@ -485,7 +485,7 @@ def local_appraisals(event, relationship, state, *, relationship_note="", bounda
     if harm:
         result.append(ContextAppraisal("hurt", "direct_devaluation", harm))
     warm = _matching(event.body, _WARM)
-    if (warm and relationship.score >= 250 and not _WARM_DENIAL.search(warm)
+    if (warm and relationship.score >= 510 and not _WARM_DENIAL.search(warm)
             and not _WARM_TECH.search(warm)
             and not state.get("boundary") and not boundary
             and not _BOUNDARY.search(relationship_note)):
@@ -561,7 +561,7 @@ def parse_context_appraisals(value, event, relationship, state, *,
                      and appraisal.cause_code == "devalued_contribution"
                      and not help_refs.intersection(appraisal.context_refs))
                     or (appraisal.kind == "shyness" and (
-                        relationship.score < 250 or state.get("boundary", dialogue_boundary)
+                        relationship.score < 510 or state.get("boundary", dialogue_boundary)
                         or _boundary_directive(event.body) is not None
                         or _BOUNDARY.search(relationship_note))))):
                 raise ValueError("context_appraisal_basis")
@@ -719,7 +719,7 @@ def _transition(raw, event, relationship, *, now, enabled=True, realtime=False,
             return
         if not change:
             return
-        if kind == "shyness" and relationship.score < 450:
+        if kind == "shyness" and relationship.score < 760:
             cap = min(cap, .25)
         stimulus = stable_key(kind, cause, appraisal.evidence)
         same_topic = (cause != "devalued_contribution" or not topic
@@ -850,7 +850,7 @@ def expression_items(raw, context, *, now, relationship=None, relationship_note=
              "holder": "bot", "target": "current_interlocutor"}
             for r in rows if r["intensity"] >= THRESHOLD and not (
                 r["kind"] == "shyness" and (
-                    (relationship is not None and relationship.score < 250)
+                    (relationship is not None and relationship.score < 510)
                     or state.get("boundary") or _BOUNDARY.search(relationship_note)))][:2]
 
 
@@ -866,7 +866,7 @@ def collected_values(raw, context, *, now, relationship=None, relationship_note=
     values = {kind: 0.0 for kind in POLICIES}
     for row in state["items"]:
         if row["kind"] == "shyness" and (
-                (relationship is not None and relationship.score < 250)
+                (relationship is not None and relationship.score < 510)
                 or state.get("boundary") or _BOUNDARY.search(relationship_note)):
             continue
         values[row["kind"]] = row["intensity"]

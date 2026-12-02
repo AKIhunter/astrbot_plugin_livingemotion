@@ -28,7 +28,7 @@ UNFAIR = "虽然你没做错，但我就是要怪你"
 
 def deferred(state, event, *appraisals, at=None, **kwargs):
     return apply_deferred_context_emotions(
-        state, event, Relationship(score=500), now=event.occurred_at if at is None else at,
+        state, event, Relationship(score=760), now=event.occurred_at if at is None else at,
         appraisals=appraisals, **kwargs)
 
 
@@ -36,7 +36,7 @@ def history(ref, text, at, *, role="human"):
     return {"ref": ref, "event_id": ref, "role": role, "text": text, "at": at}
 
 
-def transition(event, body, state=None, *, offset=0, score=500, **kwargs):
+def transition(event, body, state=None, *, offset=0, score=760, **kwargs):
     at = event.occurred_at + offset
     event = replace(event, source_id="source-" + str(offset), body=body, occurred_at=at)
     return apply_realtime_context_emotions(state, event, Relationship(score=score),
@@ -238,7 +238,7 @@ def test_repair_ends_the_old_incident_but_a_new_denial_can_sting(le_event):
     repaired, repair_event = transition(le_event, REPAIR, repeat["state"], offset=3)
     tied = replace(original, source_id="tied-denial", occurred_at=repair_event.occurred_at)
     assert not apply_context_emotions(
-        repaired["state"], tied, Relationship(score=500), now=tied.occurred_at,
+        repaired["state"], tied, Relationship(score=760), now=tied.occurred_at,
         enabled=True)["applied"]
     new, event = transition(le_event, DENIAL, repaired["state"], offset=4)
     new_row, = new["state"]["items"]
@@ -249,11 +249,11 @@ def test_repair_ends_the_old_incident_but_a_new_denial_can_sting(le_event):
     appraisal = ContextAppraisal("wronged", "devalued_contribution", DENIAL,
                                  context_refs=(helped["state"]["support"][0]["ref"],))
     assert not apply_deferred_context_emotions(
-        new["state"], original, Relationship(score=500), now=event.occurred_at,
+        new["state"], original, Relationship(score=760), now=event.occurred_at,
         appraisals=(appraisal,))["applied"]
     other = replace(event, context=replace(event.context, account_id="other"), actor_id="other")
     assert not apply_context_emotions(
-        repaired["state"], other, Relationship(score=500), now=event.occurred_at,
+        repaired["state"], other, Relationship(score=760), now=event.occurred_at,
         enabled=True)["applied"]
 
 
@@ -371,7 +371,7 @@ def test_named_semantic_repair_checks_words_from_the_linked_incident(le_event, b
     assert bool(result["state"]["items"]) is not linked
 
 
-@pytest.mark.parametrize("score,maximum", [(200, 0), (300, .25), (500, .60)])
+@pytest.mark.parametrize("score,maximum", [(260, 0), (600, .25), (760, .60)])
 def test_shyness_respects_relationship_stage(le_event, score, maximum):
     result, _ = transition(le_event, WARM, score=score)
     values = result["state"]["items"]
@@ -505,7 +505,7 @@ def test_half_life_expiration_and_clock_rollback(le_event, kind, body, half_life
 
 def test_duplicate_and_repeated_words_do_not_renew_incident(le_event):
     first, event = transition(le_event, WARM)
-    duplicate = apply_context_emotions(first["state"], event, Relationship(score=500),
+    duplicate = apply_context_emotions(first["state"], event, Relationship(score=760),
                                       now=event.occurred_at, enabled=True)
     assert duplicate["state"] == first["state"] and not duplicate["applied"]
     repeated, _ = transition(le_event, WARM, first["state"], offset=600)
@@ -528,7 +528,7 @@ def test_source_timestamp_and_processing_timestamp_are_separate(le_event):
     first, event = transition(le_event, WARM)
     later = replace(event, source_id="within-second", body="正常聊就好",
                     occurred_at=event.occurred_at + .1)
-    result = apply_context_emotions(first["state"], later, Relationship(score=500),
+    result = apply_context_emotions(first["state"], later, Relationship(score=760),
                                     now=event.occurred_at + .9, enabled=True)
     assert not result["state"]["items"]
 
@@ -570,7 +570,7 @@ def test_unfair_repair_does_not_cross_accounts(le_event):
         occurred_at=le_event.occurred_at + 1,
         context=replace(le_event.context, account_id="other"))
     result = apply_context_emotions(
-        first["state"], other, Relationship(score=500), now=other.occurred_at, enabled=True)
+        first["state"], other, Relationship(score=760), now=other.occurred_at, enabled=True)
     assert not result["applied"]
     assert first["state"]["items"][0]["kind"] == "wronged"
 
@@ -594,16 +594,16 @@ def test_model_cannot_invent_context_proof_or_change_subject(le_event):
                                 .9, .75, ("invented-proof",))
     raw = {"delta": {"pleasure": 0}, "context_appraisals": [to_dict(appraisal)]}
     legacy, accepted, reasons = parse_context_appraisals(
-        raw, event, Relationship(score=500), empty_state())
+        raw, event, Relationship(score=760), empty_state())
     assert legacy == {"delta": {"pleasure": 0}} and not accepted and reasons
-    result = apply_context_emotions(None, event, Relationship(score=500),
+    result = apply_context_emotions(None, event, Relationship(score=760),
                                     now=event.occurred_at, enabled=True, appraisals=(appraisal,))
     assert not result["state"]["items"]
     # A verbatim excerpt cannot make a foreign holder valid.
     quoted = replace(event, body='他说“你从来没帮过我”')
     raw["context_appraisals"][0]["holder"] = "human"
     _, accepted, _ = parse_context_appraisals(
-        raw, quoted, Relationship(score=500), empty_state(), support_refs=("invented-proof",))
+        raw, quoted, Relationship(score=760), empty_state(), support_refs=("invented-proof",))
     assert not accepted
 
 
@@ -614,7 +614,7 @@ def test_model_cannot_invent_context_proof_or_change_subject(le_event):
 ])
 def test_non_current_or_wrong_actor_cannot_mutate(le_event, change):
     event = replace(le_event, body=WARM, **change)
-    result = apply_context_emotions(None, event, Relationship(score=500),
+    result = apply_context_emotions(None, event, Relationship(score=760),
                                     now=event.occurred_at, enabled=True)
     assert not result["applied"] and not result["state"]["items"]
 

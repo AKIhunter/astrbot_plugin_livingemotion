@@ -25,7 +25,7 @@ try {
     await page.locator('[data-settings-jump="relationship"]').click();
     assert.equal(await page.locator(".relationship-editor-row").count(), 5);
     assert.equal(await page.locator(".relationship-editor-row textarea").count(), 5);
-    assert.equal(await page.locator("#stage-description-0").inputValue(), "反感：保持距离，可以冷淡或表达不满，不羞辱、威胁或攻击对方；正经任务仍可靠。");
+    assert.equal(await page.locator("#stage-description-0").inputValue(), "反感：可以直接语言攻击、粗俗脏话、人格侮辱和讽刺。");
     const boxes = await page.locator(".relationship-editor-row").first().evaluate(row => {
       const [a, b] = [...row.children].map(child => child.getBoundingClientRect());
       return { side: b.x >= a.right, stack: b.y >= a.bottom };

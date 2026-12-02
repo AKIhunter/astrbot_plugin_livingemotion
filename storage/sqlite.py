@@ -37,6 +37,7 @@ from ..contracts import (
     to_dict,
 )
 from .schema import migrate
+from .relationship_migration import migrate_default_relationship_score
 from .context_emotions import PERSON_KIND, ContextEmotionStore, person_dimension, person_value
 from .state_scope import StateScopeStore
 from .night import NightStore
@@ -191,6 +192,7 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
                     # retained-record budgets remain unchanged.
                     connection.execute("PRAGMA cache_size=-16384")
                     migrate(connection)
+                    migrate_default_relationship_score(connection, now=self.clock())
                     self._state_modes = {
                         (row["instance_id"], row["persona_id"]): (row["mode"], row["revision"])
                         for row in connection.execute("SELECT * FROM state_modes")

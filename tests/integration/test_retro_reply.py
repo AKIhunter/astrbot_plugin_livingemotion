@@ -16,6 +16,10 @@ CONFIG = {
     "persona_shared_state": True, "allow_sleep": True, "lie_in_min_minutes": 0,
     "lie_in_max_minutes": 0, "catchup_enabled": False, "catchup_reply_enabled": False,
     "wake_reply_limit": 1,
+    # Request-gate tests must not depend on a random relationship refusal.
+    "relationship_image_refusal_averse": 0, "relationship_image_refusal_unfamiliar": 0,
+    "relationship_image_refusal_friendly": 0, "relationship_image_refusal_close": 0,
+    "relationship_image_refusal_unique": 0,
 }
 
 

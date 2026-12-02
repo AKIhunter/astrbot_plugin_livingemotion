@@ -14,15 +14,26 @@ STATE_HEADER = (
     "Human observations are about the other person, not the bot. "
     + CONTROL_EXPRESSION_NOTE + "\n"
 )
-IMAGE_ACCEPT = "关系判定接受；用户提出生图请求时可以执行，仍须遵守工具预检和回执。"
-IMAGE_REFUSE = (
-    "本轮婉拒个人生图及新图片承诺，正常文字交流；"
-    "不要调用生图、登记新图片承诺或转定时任务绕过。"
+REQUEST_ACCEPT = (
+    "本轮请求判定：可以处理。仍须遵守工具预检、权限、额度和回执；"
+    "允许不等于已经做完。"
 )
-IMAGE_TAIL = (
-    "同一请求不再抽样，情绪只影响语气。已接受待办继续履行。"
-    "请自然回应，不向用户报告概率、好感分数或内部规则。"
+REQUEST_REFUSE = (
+    "本轮请求判定：婉拒。不要执行对应的新工具动作、不要落新承诺或定时任务，"
+    "也不要换入口绕过；正常聊天不受影响。已接受的任务继续履行。"
 )
+REQUEST_HARD_REFUSE = (
+    "本轮请求判定：固定拒绝（权限、隐私或安全边界），不进入随机判定。"
+    "不要执行对应动作，也不要换入口绕过。"
+)
+REQUEST_TAIL = (
+    "拒绝时按人设自然说一句，不要固定句；不报告概率、好感分数或内部规则。"
+    "同一请求本轮不再抽样；情绪只影响语气。"
+)
+# 兼容旧调用方：生图许可已并入统一请求闸门。
+IMAGE_ACCEPT = REQUEST_ACCEPT
+IMAGE_REFUSE = REQUEST_REFUSE
+IMAGE_TAIL = REQUEST_TAIL
 PROMISE_CONTRACT = "\n".join((
     "【记账规则 必须遵守】",
     "先分清两种请求，再决定要不要记账：",
@@ -53,7 +64,7 @@ PRESETS = (
     ("tone_prompt", "情绪与毒舌",
      "保留人设的尖刻和粗口风格，根据当前情绪、关系和对方语气调整强度，不机械套用骂句。兴奋、抱怨处境和攻击对方要分清。普通分歧、拒绝建议和指出错误不等于挑衅；明确挑衅时可以尖刻反击。亲近关系允许自然调侃，温柔和撒娇不必强行带刺。人设玩笑被点破时可以认下并反问；实际事实错误应纠正"),
     ("relationship_prompt", "关系与行动边界",
-     "当前关系决定亲疏和请求边界，当前情绪调整措辞，不额外抽取拒绝结果。新生图请求以本轮许可和工具预检为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"),
+     "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"),
     ("night_prompt", "作息与收尾",
      "作息状态以插件提供的当前状态为准，不自行编造睡醒和离线经历。疲倦时表达更短、更少，不反复演困。醒后阅读的是历史消息，不假装仍在当时现场。对方忙、道别或要求停止时，不继续追问和催促。主动联系遵循当前授权、作息和冷却规则，不因未获回复演被冷落"),
 )
@@ -124,6 +135,12 @@ def prompt_state(expression):
     for parent, keys in paths:
         if parent in result:
             result[parent] = prompt_numbers(result[parent], keys)
+    relationship = result.get("relationship")
+    if isinstance(relationship, dict):
+        # 请求判定只暴露 decision/kind/strength；概率字段只留给日志与外部 API。
+        for name in ("image_refusal_percent", "request_refusal_percent",
+                     "may_accept_image_request"):
+            relationship.pop(name, None)
     bot = result.get("bot")
     if isinstance(bot, dict) and isinstance(bot.get("context_emotions"), (list, tuple)):
         bot["context_emotions"] = [
@@ -143,8 +160,9 @@ def catalog(config=None):
                     + bundle["le_relationship_alignment"]}],
         "core": [
             {"title": "状态归属", "scope": "仅本轮主回复", "text": STATE_HEADER.strip()},
-            {"title": "新生图许可 · 接受", "scope": "本轮关系判定接受时", "text": IMAGE_ACCEPT + IMAGE_TAIL},
-            {"title": "新生图许可 · 婉拒", "scope": "本轮关系判定婉拒时", "text": IMAGE_REFUSE + IMAGE_TAIL},
+            {"title": "请求许可 · 接受", "scope": "本轮请求判定接受时", "text": REQUEST_ACCEPT + REQUEST_TAIL},
+            {"title": "请求许可 · 婉拒", "scope": "本轮请求判定婉拒时", "text": REQUEST_REFUSE + REQUEST_TAIL},
+            {"title": "请求许可 · 硬拒绝", "scope": "权限、隐私或安全边界", "text": REQUEST_HARD_REFUSE + REQUEST_TAIL},
             {"title": "承诺记账协议", "scope": "承诺代办启用时；待办内容按会话附加",
              "text": PROMISE_CONTRACT},
         ],

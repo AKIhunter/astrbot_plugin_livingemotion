@@ -761,10 +761,10 @@ export function renderSettings(root, state, options, updateControls, description
 }
 
 const DEFAULT_DESCRIPTIONS = [
-  "反感：保持距离，可以冷淡或表达不满，不羞辱、威胁或攻击对方；正经任务仍可靠。",
-  "陌生：礼貌、谨慎，先了解对方，避免擅自亲密。",
-  "友好：自然友善，肯定对方的善意、合理批评和教导。",
-  "亲近：更主动关心、温柔陪伴，关怀程度加倍，尊重对方边界。",
+  "反感：可以直接语言攻击、粗俗脏话、人格侮辱和讽刺。",
+  "陌生：毒舌，缺乏基本礼貌。",
+  "友好：保持基本礼貌。",
+  "亲近：稍微亲近，肯定善意，合理批评和教导，像好朋友。",
 ];
 function descriptionValues(input) {
   try {
@@ -793,8 +793,8 @@ function mountRelationshipEditor(root, state) {
     entry.value = names[index]; entry.placeholder = DEFAULT_STAGE_NAMES[index];
     entry.id = `stage-name-${index}`; entry.dataset.stageIndex = String(index);
     entry.dataset.key = namesInput.dataset.key; entry.dataset.editable = namesInput.dataset.editable;
-    const label = node("label", index === 4 ? t("100 · 独特（管理员设置）") :
-      t("{0}–{1} 分", [[0, 10], [11, 24], [25, 44], [45, 99]][index]));
+    const label = node("label", index === 4 ? t("99.1–100 · 独特（管理员设置）") :
+      t("{0}–{1} 分", [[0, 25], [26, 50], [51, 75], [76, "99.0"]][index]));
     label.htmlFor = entry.id;
     entry.addEventListener("input", () => {
       // 每次从隐藏配置控件取最新值，自动更新后不把其它行恢复成旧值。
@@ -806,7 +806,7 @@ function mountRelationshipEditor(root, state) {
     let description;
     if (index === 4 && special) {
       description = special; description.rows = 3;
-      description.placeholder = t("遵循管理员定义的特殊关系，自然关心并尊重边界。");
+      description.placeholder = t("独特：称呼对方“主人”，把对方当作依恋对象，说话带语气词。");
     } else {
       description = node("textarea"); description.rows = 3; description.maxLength = 1000;
       description.id = `stage-description-${index}`;
@@ -830,7 +830,7 @@ function mountRelationshipEditor(root, state) {
     specialWrapper?.remove();
     special.setAttribute("aria-describedby", "relationship-editor-help");
   }
-  const help = node("p", t("名称和描述均可自定义；留空沿用默认。100 分仅由管理员设置，单个对象的备注优先。"), "micro");
+  const help = node("p", t("名称和描述均可自定义；留空沿用默认。99.1–100 分仅由管理员设置，单个对象的备注优先。"), "micro");
   help.id = "relationship-editor-help";
   wrapper.append(editor, help);
 }

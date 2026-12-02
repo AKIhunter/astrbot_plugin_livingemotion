@@ -53,6 +53,20 @@
     "default": false,
     "description": "允许随机等待后主动找话题，需正常模式、时区与号码授权。例：等待90–240分钟再评估。"
   },
+  "behavior_target_mode": {
+    "type": "string",
+    "default": "owner_only",
+    "options": [
+      "owner_only",
+      "allowlist"
+    ],
+    "description": "主动目标模式。owner_only 只对管理员QQ主动；allowlist 沿用现有私聊QQ和群名单。all 暂不开放。旧配置未设置时按 owner_only；要沿用旧名单请手动选 allowlist。"
+  },
+  "behavior_owner_qq": {
+    "type": "string",
+    "default": "",
+    "description": "管理员QQ，仅在 owner_only 模式使用；必须已有真实私聊来源。留空时不主动找任何人。例：12345678。"
+  },
   "proactive_native_yield": {
     "type": "bool",
     "default": true,
@@ -111,7 +125,7 @@
   "behavior_emotional_share": {
     "type": "bool",
     "default": true,
-    "description": "允许熟悉私聊中分享轻微心情，不索求安慰、不带入群聊。例：聊聊今天的趣事。"
+    "description": "允许熟悉私聊中分享轻微心情，不带入群聊。例：聊聊今天的趣事。"
   },
   "behavior_provider_id": {
     "type": "string",
@@ -639,7 +653,7 @@
   "relationship_stage_names": {
     "type": "string",
     "default": "[\"反感\",\"陌生\",\"友好\",\"亲近\",\"独特\"]",
-    "description": "5档关系名称：0–10反感、11–24陌生、25–44友好、45–99亲近、100独特。须为5项JSON数组；空字符串使用默认名称。旧11项自动兼容，保留特殊名称。普通互动最高99，100由管理员设置。小数按下一档下界划分。"
+    "description": "5档关系名称：0–25反感、26–50陌生、51–75友好、76–99.0亲近、99.1–100独特。须为5项JSON数组；空字符串使用默认名称。旧11项自动兼容，保留特殊名称。普通互动最高99.0，99.1–100由管理员设置。小数按下一档下界划分。"
   },
   "relationship_stage_descriptions": {
     "type": "string",
@@ -649,7 +663,7 @@
   "relationship_special_description": {
     "type": "string",
     "default": "",
-    "description": "100分独特关系的自定义说明，最多1000字，影响回复中的关系表达。单个对象的关系备注优先于此说明。例：主人，温柔陪伴、主动关心，保留傲娇表达。"
+    "description": "99.1–100 分独特关系的自定义说明，最多1000字，影响回复中的关系表达。单个对象的关系备注优先于此说明。例：主人，温柔陪伴、主动关心，保留傲娇表达。"
   },
   "relationship_edit_enabled": {
     "type": "bool",
@@ -658,38 +672,38 @@
   },
   "relationship_image_refusal_averse": {
     "type": "int",
-    "default": 90,
+    "default": 100,
     "min": 0,
     "max": 100,
-    "description": "反感阶段（显示好感低于11）的个人生图及新图片承诺婉拒概率，0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
+    "description": "反感阶段（显示好感 0–25）的请求婉拒率（含生图及新图片承诺），0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
   },
   "relationship_image_refusal_unfamiliar": {
     "type": "int",
-    "default": 60,
+    "default": 80,
     "min": 0,
     "max": 100,
-    "description": "陌生阶段（显示好感11至低于25）的个人生图及新图片承诺婉拒概率，0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
+    "description": "陌生阶段（显示好感 26–50）的请求婉拒率（含生图及新图片承诺），0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
   },
   "relationship_image_refusal_friendly": {
     "type": "int",
     "default": 30,
     "min": 0,
     "max": 100,
-    "description": "友好阶段（显示好感25至低于45）的个人生图及新图片承诺婉拒概率，0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
+    "description": "友好阶段（显示好感 51–75）的请求婉拒率（含生图及新图片承诺），0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
   },
   "relationship_image_refusal_close": {
     "type": "int",
     "default": 10,
     "min": 0,
     "max": 100,
-    "description": "亲近阶段（显示好感45至低于100）的个人生图及新图片承诺婉拒概率，0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
+    "description": "亲近阶段（显示好感 76–99.0）的请求婉拒率（含生图及新图片承诺），0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
   },
   "relationship_image_refusal_unique": {
     "type": "int",
-    "default": 5,
+    "default": 0,
     "min": 0,
     "max": 100,
-    "description": "独特阶段（管理员设置的显示好感100）的个人生图及新图片承诺婉拒概率，0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
+    "description": "独特阶段（管理员设置的显示好感 99.1–100）的请求婉拒率（含生图及新图片承诺），0–100整数百分比。0不因关系随机拒绝，100必定婉拒。可在LivingEmotion控制台→设置→关系调整；同一请求只判定一次，已有待办继续履行，情绪只影响语气。"
   },
   "window_days": {
     "type": "int",
@@ -794,12 +808,12 @@
   "relationship_prompt_enabled": {
     "type": "bool",
     "default": false,
-    "description": "关系与行动边界：开启后在“设置 → 提示词注入”编辑并保存，普通主回复追加关系与行动表达协调要求；关闭保留文本，生图许可、拒绝概率和承诺兑现仍执行。"
+    "description": "关系与行动边界：开启后在“设置 → 提示词注入”编辑并保存，普通主回复追加关系与行动表达协调要求；关闭保留文本，请求许可、请求婉拒率和承诺兑现仍执行。"
   },
   "relationship_prompt_text": {
     "type": "string",
     "description": "关系与行动边界 · 提示词；最多2000字，开启时不能为空。",
-    "default": "当前关系决定亲疏和请求边界，当前情绪调整措辞，不额外抽取拒绝结果。新生图请求以本轮许可和工具预检为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
+    "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
   },
   "night_prompt_enabled": {
     "type": "bool",

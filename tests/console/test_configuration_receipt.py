@@ -110,7 +110,7 @@ def test_description_limits(value):
 def test_descriptions_match_stages_and_special_note_precedence():
     config = replace(Config(), relationship_stage_descriptions='["可靠完成任务","","更友善","温柔陪伴"]',
                      relationship_special_description="主人，主动关心")
-    for index, score in enumerate((0, 110, 250, 450)):
+    for index, score in enumerate((0, 260, 510, 760)):
         expected = ("可靠完成任务", RELATIONSHIP_STAGE_DESCRIPTIONS[1], "更友善", "温柔陪伴")[index]
         assert relationship_behavior(score, config)["description"] == expected
     assert relationship_behavior(1000, config)["description"] == "主人，主动关心"

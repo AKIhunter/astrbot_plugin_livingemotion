@@ -370,7 +370,7 @@ class LivingEmotionAPI:
         return scope
 
     async def get_action_policy(self, context, *, event) -> dict[str, Any]:
-        """关系只拦新个人生图请求；已经落库的生图义务不因关系变化撤销。"""
+        """生图兼容入口；统一请求闸门由请求类别复用同一份阶段婉拒率。"""
         try:
             scope = await self._image_scope(context, event)
             pid = (event.get_extra("livingemotion:promise_id")
@@ -385,7 +385,9 @@ class LivingEmotionAPI:
                     if needs_image(row["description"]):
                         return self._result(
                             "ok", "action_policy", contract="livingemotion.image-policy.v1",
-                            data={"allowed": True, "reason": "existing_obligation"})
+                            data={"allowed": True, "reason": "existing_obligation",
+                                  "decision": "accept", "kind": "image",
+                                  "strength": "normal"})
             data = await self._application.image_action_policy(scope, event=event)
             return self._result("ok", "action_policy", contract="livingemotion.image-policy.v1", data=data)
         except Exception:

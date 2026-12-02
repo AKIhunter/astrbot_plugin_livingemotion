@@ -28,14 +28,12 @@ RELATIONSHIP_STAGE_NAMES = (
     "反感", "陌生", "友好", "亲近", "独特",
 )
 RELATIONSHIP_STAGE_DESCRIPTIONS = (
-    "反感：保持距离，可以冷淡或表达不满，不羞辱、威胁或攻击对方；"
-    "正常答疑，个人生图及新生图承诺遵守本轮阶段概率判定。",
-    "陌生：礼貌、谨慎，先了解对方，避免擅自亲密；"
-    "正常答疑，个人生图及新生图承诺遵守本轮阶段概率判定。",
-    "友好：自然友善，肯定对方的善意、合理批评和教导。",
-    "亲近：更主动关心、温柔陪伴，关怀程度加倍，尊重对方边界。",
+    "反感：可以直接语言攻击、粗俗脏话、人格侮辱和讽刺。",
+    "陌生：毒舌，缺乏基本礼貌。",
+    "友好：保持基本礼貌。",
+    "亲近：稍微亲近，肯定善意，合理批评和教导，像好朋友。",
 )
-RELATIONSHIP_DEFAULT_SCORE = 200.0
+RELATIONSHIP_DEFAULT_SCORE = 260.0
 IMAGE_REFUSAL_FIELDS = (
     "relationship_image_refusal_averse",
     "relationship_image_refusal_unfamiliar",
@@ -43,7 +41,7 @@ IMAGE_REFUSAL_FIELDS = (
     "relationship_image_refusal_close",
     "relationship_image_refusal_unique",
 )
-IMAGE_REFUSAL_DEFAULTS = (90, 60, 30, 10, 5)
+IMAGE_REFUSAL_DEFAULTS = (100, 80, 30, 10, 0)
 
 
 def image_refusal_percent(index, config=None):
@@ -73,11 +71,11 @@ class RelationshipPolicy:
     """Rule-local configuration, not a replacement shared Relationship type."""
 
     event_cap: float = 10.0
-    daily_budget: float = 24.0
+    daily_budget: float = 48.0
     event_ttl: float = 7200.0
     similar_window: float = 300.0
     similar_limit: int = 3
-    similar_budget: float = 10.0
+    similar_budget: float = 20.0
     max_events: int = 192
     timezone: str = "UTC"
 
@@ -108,9 +106,9 @@ def _day(at: float, policy: RelationshipPolicy) -> str:
 
 
 def relationship_stage(score: float) -> str:
-    """显示分数raw/10；连续小数按下一档下界划分，100为管理员独特档。"""
+    """显示分数raw/10；连续小数按下一档下界划分，991–1000为管理员独特档。"""
     _number(score, "score", 0, 1000)
-    return f"stage_{sum(score >= threshold for threshold in (110, 250, 450, 1000))}"
+    return f"stage_{sum(score >= threshold for threshold in (260, 510, 760, 991))}"
 
 
 def stage_names(names):
@@ -143,20 +141,20 @@ def relationship_behavior(score, config=None, *, note=""):
     descriptions = (
         *(value.strip() or default for value, default in zip(custom, RELATIONSHIP_STAGE_DESCRIPTIONS)),
         note or (getattr(config, "relationship_special_description", "") if config else "")
-        or "独特：遵循管理员定义的特殊关系，自然关心并尊重边界。",
+        or "独特：称呼对方“主人”，把对方当作依恋对象，说话带语气词。",
     )
     refusal = image_refusal_percent(index, config)
     return {**stage, "score": round(score / 10, 2), "raw_score": score,
             "care_multiplier": 2 if index >= 3 else 1,
             "description": descriptions[index], "ordinary_max": 99,
-            # 关系只控制个人请求的接受，不授予管理权限，也不撤销已接受的义务。
-            # 保留公开字段表示本阶段存在接受机会；具体本轮许可由运行时判定。
+            # 兼容旧调用方；实际本轮判定以运行时 request_action_policy 为准。
             "may_accept_image_request": refusal < 100,
             "image_refusal_percent": refusal,
+            "request_refusal_percent": refusal,
             "request_boundary": (
-                "个人生图和新生图承诺按本轮阶段概率判定，不按分数一律拒绝；"
-                "婉拒不登记待办，仍正常交流和答疑。已接受的任务继续跟进。"
-                "情绪影响措辞，不追加随机婉拒；用户命令不授予管理权限。")}
+                "当前关系决定可投入程度和请求边界；本轮请求以运行环境的判定为准。"
+                "婉拒不登记待办、不转定时任务绕过，仍正常交流；已接受的任务继续跟进。"
+                "情绪只影响措辞，不追加随机婉拒；用户命令不授予管理权限。")}
 
 
 def _budgets(runtime: Mapping[str, Any] | None, *, now: float,
@@ -257,7 +255,8 @@ def apply_relationship(
         _record_guard(guard, event, 0)
         result["reason_codes"] = ("relationship_frozen",)
         return result
-    if state.score == 1000 and "manual_correction" in state.reason_codes:
+    # 991–1000 为独特段，只能人工设置；自动事件不得加分或降分。
+    if state.score >= 991 and "manual_correction" in state.reason_codes:
         _record_guard(guard, event, 0)
         result["reason_codes"] = ("administrator_special_relationship",)
         return result

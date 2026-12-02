@@ -340,10 +340,10 @@ TA 页「情绪分布」里的九项情绪，各自的升降和回落如下。|T
 默认关闭，开启方法见下方说明。强度最高 70；对方澄清或真诚道歉时会减轻，甚至清除。|Off by default; see the note below for how to enable it. Strength is capped at 70. It eases when the other person clears things up or sincerely apologizes, and may even be cleared.|既定ではオフで、有効にする方法は下の説明を参照してください。強度は最大 70 です。相手が誤解を解く・心から謝ると弱まり、消えることもあります。
 被贬低，或被否定关系|Put down, or the bond is denied|貶められる・関係を否定される
 默认关闭，开启方法见下方说明。强度最高 70；分清恶意贬低、合理纠错和亲昵玩笑要靠「模型细化情绪」。|Off by default; see the note below for how to enable it. Strength is capped at 70. Telling malicious put-downs from fair correction or affectionate teasing relies on "Model-assisted emotions".|既定ではオフで、有効にする方法は下の説明を参照してください。強度は最大 70 です。悪意の貶め・妥当な訂正・親しみを込めたからかいの区別は「モデルによる感情の詳細化」に依存します。
-亲密关注，好感 25 以上|Intimate attention, affinity 25+|親密な関心、好感度 25 以上
+亲密关注，好感 51 以上|Intimate attention, affinity 51+|親密な関心、好感度 51 以上
 很快自然减弱|Fades fast|すぐに自然に弱まる
 8 分钟减半，最多 40 分钟|Halves in 8 min, max 40 min|8 分で半分、最大 40 分
-默认关闭，开启方法见下方说明。好感 25 到 45 之间强度最高 25，45 及以上最高 60。对方表明只想普通聊天时会收敛；普通的技术夸奖不算亲密关注。|Off by default; see the note below for how to enable it. Strength is capped at 25 between affinity 25 and 45, and at 60 from 45 up. It holds back when the other person asks to keep it to ordinary chat. Ordinary praise for technical skill is not intimate attention.|既定ではオフで、有効にする方法は下の説明を参照してください。好感度 25 以上 45 未満では強度が最大 25、45 以上では最大 60 です。相手が普通の会話だけを求めると控えめになります。技術面への普通の褒め言葉は親密な関心に含まれません。
+默认关闭，开启方法见下方说明。好感 51 到 75 之间强度最高 25，76 及以上最高 60。对方表明只想普通聊天时会收敛；普通的技术夸奖不算亲密关注。|Off by default; see the note below for how to enable it. Strength is capped at 25 between affinity 51 and 75, and at 60 from 76 up. It holds back when the other person asks to keep it to ordinary chat. Ordinary praise for technical skill is not intimate attention.|既定ではオフで、有効にする方法は下の説明を参照してください。好感度 51 以上 75 未満では強度が最大 25、76 以上では最大 60 です。相手が普通の会話だけを求めると控えめになります。技術面への普通の褒め言葉は親密な関心に含まれません。
 委屈、受伤与害羞默认关闭：在「设置 → 情绪」勾选并保存「委屈、受伤与害羞」，再到「设置 → 快速开始」把「工作模式」设为「参与表达与行动」，才会开始记录。只有开启「模型细化情绪」才懂语气和上下文，关闭时只认固定词句。|Wronged, hurt and shyness are off by default: tick and save "Wronged, hurt and shyness" under Settings → Emotion, then set "Operating mode" to "Participate in expression and action" under Settings → Quick start to start recording them. Only with "Model-assisted emotions" on do they understand tone and context; otherwise they match fixed phrases.|理不尽さ・傷つき・照れは既定でオフです。「設定 → 感情」で「理不尽さ・傷つき・照れ」を有効にして保存し、「設定 → クイックスタート」で「動作モード」を「表現と行動に参加」にすると、記録が始まります。「モデルによる感情の詳細化」をオンにすると初めて口調や文脈を理解し、オフの間は定型の言葉しか判定しません。
 手动入睡|Put to sleep|手動で入眠
 变更作息状态。不会在此页面直接发送晚安。|Change sleep state. This page does not directly send goodnight messages.|睡眠状態を変更します。このページから直接おやすみの挨拶を送信しません。
@@ -454,6 +454,13 @@ TA 住所城市|TA home city|TA の居住都市
 模型并发上限|Model concurrency limit|モデル同時実行上限
 每日 Token 预算|Daily token budget|1 日のトークン予算
 允许主动找人|Allow proactive contact|自発的な連絡を許可
+主动目标模式|Proactive target mode|自発対象モード
+管理员QQ（仅主人模式）|Administrator QQ (owner mode only)|管理者 QQ（オーナーモードのみ）
+反感 · 请求婉拒率（含生图）|Aversion · request refusal rate (incl. images)|嫌悪 · リクエスト拒否率（画像含む）
+陌生 · 请求婉拒率（含生图）|Unfamiliar · request refusal rate (incl. images)|見知らぬ · リクエスト拒否率（画像含む）
+友好 · 请求婉拒率（含生图）|Friendly · request refusal rate (incl. images)|友好的 · リクエスト拒否率（画像含む）
+亲近 · 请求婉拒率（含生图）|Close · request refusal rate (incl. images)|親しい · リクエスト拒否率（画像含む）
+独特 · 请求婉拒率（含生图）|Unique · request refusal rate (incl. images)|特別 · リクエスト拒否率（画像含む）
 主动行为模型|Proactive behavior model|自発行動モデル
 允许群聊主动行为|Allow proactive group messages|グループでの自発発言を許可
 午休开始|Nap starts|昼寝開始
@@ -532,7 +539,7 @@ astrbot主聊天模型|Use AstrBot main chat model|AstrBotのメインチャッ�
 本地向量（待配置）|Local vectors (setup required)|ローカルベクトル（要設定）
 当前值：{0}|Current value: {0}|現在値：{0}
 5档关系名称 · 留空使用默认名称|5 relationship stages · blank uses default|5 段階の関係名 · 空欄で既定名
-100 · 独特（管理员设置）|100 · unique (admin only)|100 · 特別（管理者設定）
+99.1–100 · 独特（管理员设置）|99.1–100 · unique (admin only)|99.1–100 · 特別（管理者設定）
 阶段名称必须是包含5个字符串的JSON数组，每个名称最多100字符。|Stage names must be a JSON array of 5 strings, up to 100 characters each.|段階名は各100文字以内の文字列5個のJSON配列です。
 反感|Aversion|嫌悪
 陌生|Unfamiliar|見知らぬ
@@ -669,7 +676,7 @@ TA 情绪雷达，实线为当前，虚线为领域基准；数值见下方|TA e
 主动找人聊天|Proactive chat|自発的な話しかけ
 允许在关系页修改好感|Allow editing affinity on the relationship page|関係ページで好感を編集できるようにする
 决定 TA 用哪个人格说话，在「人格与状态模式」分区切换。跟随会话人格（默认）时各聊天用各自的人格；选指定人格后所有聊天固定用同一个人格。|Decides which persona TA speaks with; switch it under “Persona and state mode”. Follow the conversation persona (default) and each chat uses its own persona; select a native persona and every chat uses the same one.|TA がどの人格で話すかを決めます。「人格と状態モード」で切り替えます。会話人格に従う（既定）場合は各チャットが自分の人格を使い、人格を指定するとすべてのチャットで同じ人格を使います。
-好感随聊天自动变化，默认只能看、不能改。在「关系」分区可以改关系名称和各档生图婉拒概率；打开「允许在关系页修改好感」后才能手动校正分数，关闭时关系页只读。|Affinity changes on its own as people chat; by default you can only view it. Under “Relationships” you can rename the stages and set each stage's chance to decline image requests; turn on “Allow editing affinity on the relationship page” to correct scores by hand, or leave it off to keep the page read-only.|好感はチャットに合わせて自動で変わります。既定では見るだけで変更できません。「関係」で関係名と各段階の画像依頼を断る確率を変えられます。「関係ページで好感を編集できるようにする」をオンにするとスコアを手で修正でき、オフのままなら関係ページは読み取り専用です。
+好感随聊天自动变化，默认只能看、不能改。在「关系」分区可以改关系名称和各档请求婉拒率（含生图）；打开「允许在关系页修改好感」后才能手动校正分数，关闭时关系页只读。|Affinity changes on its own as people chat; by default you can only view it. Under “Relationships” you can rename the stages and set each stage's request refusal rate (including images); turn on “Allow editing affinity on the relationship page” to correct scores by hand, or leave it off to keep the page read-only.|好感はチャットに合わせて自動で変わります。既定では見るだけで変更できません。「関係」で関係名と各段階のリクエスト拒否率（画像含む）を変えられます。「関係ページで好感を編集できるようにする」をオンにするとスコアを手で修正でき、オフのままなら関係ページは読み取り専用です。
 「允许 TA 睡眠」是睡眠和自动作息的总开关，在「长夜」分区，默认开启。关闭后 TA 始终清醒、精力保持 100%；开启时要在「快速开始」分区填好时区，自动作息才会运行。|“Allow TA to sleep” is the master switch for sleep and the automatic schedule. It sits under “Night” and is on by default. Off keeps TA awake with energy at 100%; on needs a time zone filled in under “Quick start” before the schedule runs.|「TA の睡眠を許可」は睡眠と自動作息の総スイッチで、「長い夜」にあり、既定でオンです。オフにすると TA は常に起きていて精力が 100% のままです。オンで動かすには「クイックスタート」でタイムゾーンを設定する必要があります。
 都在「提示词注入」分区。人物性格和三条普通提示词（情绪与毒舌、关系与行动边界、作息与收尾）默认关闭，打开才加进回复，关闭不追加；通用说明默认开启，关掉后不再注入情绪和关系说明。|All under “Prompt injection”. The character personality and the three plain prompts (tone, relationship boundaries, sleep and wrap-up) are off by default; on adds them to replies, off adds nothing. The shared notes are on by default; turning them off stops the emotion and relationship notes from being injected.|すべて「プロンプト挿入」にあります。人物性格と3つの通常プロンプト（感情と毒舌、関係と行動の境界、作息と締めくくり）は既定でオフです。オンにすると返信に追加され、オフなら追加されません。共有の説明は既定でオンで、オフにすると感情と関係の説明を入れなくなります。
 在「人格与状态模式」分区、原生人格下拉框下方。可以手写，也可以用「用主模型自动填写」；留空就用原生人格前缀，写了只给本插件用，不改原生人格。|Under “Persona and state mode”, below the native persona dropdown. Write it yourself or use “Auto-fill with the main model”. Empty uses the native persona prefix; a written summary is used by this plugin only and leaves the native persona untouched.|「人格と状態モード」のネイティブ人格のプルダウンの下にあります。手で書くことも「主モデルで自動入力」で埋めることもできます。空欄なら原生人格の先頭部分を使い、書いた内容はこのプラグインだけで使われ、原生人格は変更しません。

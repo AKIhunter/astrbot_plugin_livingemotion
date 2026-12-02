@@ -27,7 +27,8 @@ async def proactive_app(tmp_path, *, draw=0):
     app, host, native, message, context, binding, clock = await generation_app(tmp_path)
     native.update(
         diary_enabled=False, dream_enabled=False, autonomy_enabled=True,
-        autonomy_scopes=context.scope_key, behavior_random_min_minutes=30,
+        behavior_target_mode="allowlist", autonomy_scopes=context.scope_key,
+        behavior_random_min_minutes=30,
         behavior_random_max_minutes=30, relationship_edit_enabled=True,
     )
     await app.refresh_config()
@@ -235,7 +236,8 @@ async def test_group_uses_latest_speaker_once_and_never_private_material(tmp_pat
         await app.on_message(first)
         await app.on_message(second)
         group = Context.from_dict(second.extra["livingemotion:context"])
-        native.update(autonomy_scopes=group.scope_key, group_autonomy_enabled=True)
+        native.update(behavior_target_mode="allowlist", autonomy_scopes=group.scope_key,
+                      group_autonomy_enabled=True)
         await app.refresh_config()
         host_sender(app, host)
         await app.tick()

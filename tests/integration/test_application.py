@@ -107,6 +107,7 @@ async def request_to_model(app, event, request=None):
 async def test_native_qq_names_and_number_grants_keep_private_group_separate(tmp_path):
     app, _, native = await application(tmp_path, {
         "autonomy_qq_ids": "12345678", "autonomy_qq_group_ids": "34567890",
+        "behavior_target_mode": "allowlist",
     })
     try:
         cases = [
@@ -460,7 +461,8 @@ async def test_relationship_use_revalidates_after_later_await(tmp_path, monkeypa
 async def test_history_keeps_real_counts_and_absolute_cooldown(tmp_path, monkeypatch, unresolved):
     app, host, native, message, context, binding, clock = await generation_app(tmp_path)
     try:
-        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key)
+        native.update(autonomy_enabled=True, behavior_target_mode="allowlist",
+                      autonomy_scopes=context.scope_key)
         await app.refresh_config()
         policy = app.behavior.policy
         app.behavior.policy = lambda: replace(policy(), min_score=0, cooldown_seconds=1)
@@ -573,7 +575,8 @@ async def generation_app(tmp_path):
 async def test_non_proactive_behavior_prompt_has_no_recent_dialogue(tmp_path):
     app, host, native, message, context, binding, clock = await generation_app(tmp_path)
     try:
-        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key)
+        native.update(autonomy_enabled=True, behavior_target_mode="allowlist",
+                      autonomy_scopes=context.scope_key)
         await app.refresh_config()
         request = SimpleNamespace(
             intent=BehaviorIntent(
@@ -659,7 +662,8 @@ async def test_experience_invalidated_before_dispatch_or_save(tmp_path, change, 
 async def test_behavior_shared_worker_unknown_history_and_clear(tmp_path):
     app, host, native, message, context, binding, clock = await generation_app(tmp_path)
     try:
-        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key,
+        native.update(autonomy_enabled=True, behavior_target_mode="allowlist",
+                      autonomy_scopes=context.scope_key,
                       relationship_edit_enabled=True)
         await app.refresh_config()
         from astrbot_plugin_livingemotion.adapters.behavior_sender import AstrBotBehaviorSender
@@ -698,7 +702,8 @@ async def test_wake_catchup_revalidated_and_scheduled_sleep_waits_for_receipt(tm
     from astrbot_plugin_livingemotion.domain.night import ReplyReceipt
     app, host, native, message, context, binding, clock = await generation_app(tmp_path)
     try:
-        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key,
+        native.update(autonomy_enabled=True, behavior_target_mode="allowlist",
+                      autonomy_scopes=context.scope_key,
                       night_schedule_enabled=True, sleep_at="23:00", wake_at="08:00",
                       relationship_edit_enabled=True)
         await app.refresh_config()

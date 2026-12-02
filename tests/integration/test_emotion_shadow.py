@@ -206,7 +206,7 @@ async def test_paired_controls(tmp_path, monkeypatch, prior, account, body, resp
     try:
         if response == "warm":
             await write_relationship_override(app.store, context, expected_version=1,
-                actor_id="offline-test", reason="high relationship for boundary test", score=60)
+                actor_id="offline-test", reason="high relationship for boundary test", score=76)
         keys = await setup(app, native, clock, [(prior, account)])
         install, calls, differences = install_script(app, provider, monkeypatch)
         row = None

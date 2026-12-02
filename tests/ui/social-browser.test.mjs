@@ -11,7 +11,7 @@ const report = { checks: [], errors: [] };
 try {
   assert.deepEqual(stageNames(["反感","冷淡","陌生","相识","熟悉","友好","亲近","信赖","知己","挚友","主人"]),
     ["反感", "陌生", "友好", "亲近", "主人"]);
-  for (const [score, index] of [[0,0],[10.9,0],[11,1],[24.9,1],[25,2],[44.9,2],[45,3],[99,3],[100,4]])
+  for (const [score, index] of [[0,0],[25.9,0],[26,1],[50.9,1],[51,2],[75.9,2],[76,3],[99.0,3],[99.1,4],[99.9,4],[100,4]])
     assert.equal(relationshipStage({ score }, []).index, index);
   for (const width of [1280, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 1000 } });
@@ -23,7 +23,7 @@ try {
     const entries = page.locator(".stage-name-editor input");
     assert.equal(await entries.count(), 5);
     assert.deepEqual(await page.locator(".stage-name-editor label").allTextContents(),
-      ["0–10 分", "11–24 分", "25–44 分", "45–99 分", "100 · 独特（管理员设置）"]);
+      ["0–25 分", "26–50 分", "51–75 分", "76–99.0 分", "99.1–100 · 独特（管理员设置）"]);
     await entries.nth(4).fill("主人");
     const special = page.locator("#config-relationship_special_description");
     assert.equal(await special.evaluate(el => el.tagName), "TEXTAREA");

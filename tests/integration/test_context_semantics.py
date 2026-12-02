@@ -76,7 +76,7 @@ async def semantic_app(path, **options):
     app.model_binding = binding
     _, context, _ = await ingest(app, "setup", "你好")
     await write_relationship_override(app.store, context, expected_version=0,
-        actor_id="offline-test", reason="semantic fixture", score=50)
+        actor_id="offline-test", reason="semantic fixture", score=76)
     native["emotion_model_enabled"] = True
     await app.refresh_config()
     return app, host, native, clock, context, provider

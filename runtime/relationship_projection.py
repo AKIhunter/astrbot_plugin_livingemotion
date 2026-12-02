@@ -45,7 +45,7 @@ async def read_relationship_projection(
     result = replace(local, stage=relationship_stage(local.score),
                      identity_revision=context.identity_revision)
     generations = {context.scope_key: (context, generation)}
-    if local.score < 1000 and identity.provider_token and len(identity.accounts) > 1 and (
+    if local.score < 991 and identity.provider_token and len(identity.accounts) > 1 and (
             default_baseline or local.evidence_complete):
         contexts = await store.list_contexts(limit=CONTEXT_LIMIT)
         # A truncated inventory cannot establish a complete projection.

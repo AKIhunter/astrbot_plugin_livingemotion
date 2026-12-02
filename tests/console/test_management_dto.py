@@ -71,7 +71,7 @@ async def test_relationship_platform_keys_override_restart_version_and_audit(
     assert (await read_relationship_override(le_store, group))["score"] == 621
     projected = Relationship(score=5, trust=None, familiarity=0.25, boundary=None)
     effective = await apply_relationship_override(le_store, group, projected)
-    assert effective.score == 621 and effective.stage == "stage_3"
+    assert effective.score == 621 and effective.stage == "stage_2"
     assert effective.trust is None and effective.familiarity == 0.25
     assert await apply_relationship_override(le_store, qq, None) is None
     # A separate store connection establishes persistence without in-memory cache.

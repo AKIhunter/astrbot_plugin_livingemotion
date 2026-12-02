@@ -26,6 +26,7 @@ async def gate_app(tmp_path, *, group="", allowed=False):
         "timezone": "UTC", "dnd_start": "00:00", "dnd_end": "00:01",
         "allow_sleep": False,
         "autonomy_enabled": True, "group_autonomy_enabled": True,
+        "behavior_target_mode": "allowlist",
         "autonomy_qq_ids": "20002", "autonomy_qq_group_ids": "10001",
     })
     fake = FakeLH(allowed=allowed, reason="blacklist" if not allowed else "allowed")

@@ -7,7 +7,7 @@ const filled = value => text(value, "").trim() !== "";
 const ORDINARY_PROMPTS = ["tone_prompt", "relationship_prompt", "night_prompt"];
 // 关系分区的默认值（与 config.py 一致）：任一项改过才算「已配置」。
 const DEFAULT_STAGE_NAMES = '["反感","陌生","友好","亲近","独特"]';
-const DEFAULT_REFUSAL = [["averse", 90], ["unfamiliar", 60], ["friendly", 30], ["close", 10], ["unique", 5]];
+const DEFAULT_REFUSAL = [["averse", 100], ["unfamiliar", 80], ["friendly", 30], ["close", 10], ["unique", 0]];
 // 键、名称、用在哪。向量模型不是聊天模型：留空是「未配置」，不跟随主模型。
 const MODELS = [
   ["provider_id", "默认生成模型", "所有后台任务"],
@@ -25,7 +25,7 @@ const STEPS = [
     help: "决定 TA 用哪个人格说话，在「人格与状态模式」分区切换。跟随会话人格（默认）时各聊天用各自的人格；选指定人格后所有聊天固定用同一个人格。",
     configured: values => ["explicit", "none"].includes(values.persona_mode) },
   { id: "relationship", key: "relationship_edit_enabled", focus: "#stage-name-0", title: "关系",
-    help: "好感随聊天自动变化，默认只能看、不能改。在「关系」分区可以改关系名称和各档生图婉拒概率；打开「允许在关系页修改好感」后才能手动校正分数，关闭时关系页只读。",
+    help: "好感随聊天自动变化，默认只能看、不能改。在「关系」分区可以改关系名称和各档请求婉拒率（含生图）；打开「允许在关系页修改好感」后才能手动校正分数，关闭时关系页只读。",
     configured: values => values.relationship_edit_enabled === true || filled(values.relationship_special_description) ||
       (filled(values.relationship_stage_names) && values.relationship_stage_names !== DEFAULT_STAGE_NAMES) ||
       (filled(values.relationship_stage_descriptions) && values.relationship_stage_descriptions !== '["","","",""]') ||

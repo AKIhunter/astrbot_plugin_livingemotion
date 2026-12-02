@@ -119,8 +119,8 @@ async def test_observe_or_disabled_does_not_collect_or_inject(tmp_path, options)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("score,note,expected", [
-    (20, "", False), (30, "", True), (50, "", True),
-    (50, "只聊工作，保持专业", False),
+    (26, "", False), (60, "", True), (76, "", True),
+    (76, "只聊工作，保持专业", False),
 ])
 async def test_shyness_manual_relation_and_boundary(tmp_path, score, note, expected):
     app, host, _, clock = await local_app(tmp_path)
@@ -134,7 +134,7 @@ async def test_shyness_manual_relation_and_boundary(tmp_path, score, note, expec
         assert bool(rows) == expected
         if expected:
             assert rows[0]["kind"] == "shyness"
-            assert rows[0]["intensity"] <= (.25 if score == 30 else .60)
+            assert rows[0]["intensity"] <= (.25 if score == 60 else .60)
         request = SimpleNamespace(extra_user_content_parts=[])
         await app.on_llm_request(message, request)
         parts = [p.text for p in request.extra_user_content_parts if p.text.startswith(SUFFIX)]
@@ -152,7 +152,7 @@ async def test_config_relationship_description_blocks_shyness(tmp_path):
     try:
         _, context, _ = await ingest(app, "start", "你好")
         await write_relationship_override(app.store, context, expected_version=0,
-            actor_id="test", reason="offline", score=50)
+            actor_id="test", reason="offline", score=76)
         clock[0] += 1
         _, _, record = await ingest(app, "warm", WARM)
         assert feelings(app, record, context)
@@ -753,7 +753,7 @@ async def test_intimate_praise_raises_shyness_without_saying_the_word(tmp_path):
     try:
         _, context, _ = await ingest(app, "start-warm", "你好")
         await write_relationship_override(app.store, context, expected_version=0,
-            actor_id="test", reason="offline", score=50)
+            actor_id="test", reason="offline", score=76)
         clock[0] += 1
         message, context, record = await ingest(app, "praise", "亲亲你")
         rows = feelings(app, record, context)

@@ -102,7 +102,7 @@ export function stageNames(value) {
 }
 export function relationshipStage(item, configured) {
   const index = typeof item.score === "number" && Number.isFinite(item.score) && item.score >= 0 && item.score <= 100 ?
-    [11, 25, 45, 100].filter(threshold => item.score >= threshold).length :
+    [26, 51, 76, 99.1].filter(threshold => item.score >= threshold).length :
     Number.isInteger(item.stage_index) && item.stage_index >= 0 && item.stage_index <= 4 ? item.stage_index :
     /^stage_[0-4]$/.test(item.stage_key || "") ? Number(item.stage_key.slice(6)) : null;
   if (index === null) return { index, name: t("未建立"), custom: false };

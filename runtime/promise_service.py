@@ -86,12 +86,27 @@ class PromiseService:
             if not description:
                 continue
             from .promise_actions import needs_image
-            policy = getattr(self.app, "image_action_policy", None)
-            if needs_image(description) and callable(policy):
-                permission = await policy(context, event=event)
-                if permission.get("allowed") is not True:
-                    results.append({"status": "relationship_refused"})
-                    continue
+            request_kind = "image" if needs_image(description) else "promise"
+            if event is not None:
+                marker = event.get_extra("livingemotion:request_decision")
+                permission = (marker.get("data") if isinstance(marker, dict)
+                              and isinstance(marker.get("data"), dict) else None)
+                policy = getattr(self.app, "request_action_policy", None)
+                if permission is None and callable(policy):
+                    permission = await policy(context, event=event, kind=request_kind)
+                if permission is not None:
+                    if permission.get("allowed") is not True:
+                        results.append({"status": "relationship_refused",
+                                        "request_kind": request_kind})
+                        continue
+                else:
+                    legacy = getattr(self.app, "image_action_policy", None)
+                    if request_kind == "image" and callable(legacy):
+                        permission = await legacy(context, event=event)
+                        if permission.get("allowed") is not True:
+                            results.append({"status": "relationship_refused",
+                                            "request_kind": request_kind})
+                            continue
             if RECURRING.search(str(bucket)) or RECURRING.search(description):
                 results.append({"status": "recurring_requires_future_task"})
                 continue

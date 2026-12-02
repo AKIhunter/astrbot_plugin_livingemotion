@@ -30,6 +30,7 @@ async def joint_app(path, **options):
         "context_emotions_enabled": True, "promise_enabled": False,
         "weather_factor_enabled": False, "timezone": "UTC",
         "autonomy_enabled": True, "group_autonomy_enabled": True,
+        "behavior_target_mode": "allowlist",
         "autonomy_qq_ids": f"{TRIGGER} {LAST}",
         "autonomy_qq_group_ids": f"{GROUP} {OTHER_GROUP}",
         **options,

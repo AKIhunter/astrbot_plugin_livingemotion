@@ -171,7 +171,8 @@ async def test_application_interaction_trace_expression_behavior_and_mode_contro
         await app.on_message(message)
         assert message.extra["livingemotion:ingest"] == "accepted"
         context = Context.from_dict(message.extra["livingemotion:context"])
-        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key)
+        native.update(autonomy_enabled=True, behavior_target_mode="allowlist",
+                      autonomy_scopes=context.scope_key)
         await app.refresh_config()
         before = (await app.api.get_bot_state(context))["data"]
         before_expression = await expression()
@@ -376,7 +377,7 @@ async def test_state_reason_and_material_isolation_matrix(le_store, le_event, ch
         json.dumps(BotAffect().__dict__, default=list)
     )
     assert (await api.get_observation(foreign))["data"] is None
-    assert (await api.get_relationship(foreign))["data"]["score"] == 200
+    assert (await api.get_relationship(foreign))["data"]["score"] == 260
     assert (await le_store.query_records(foreign, "emotion"))["total"] == 0
     assert await le_store.read_window(foreign) == []
     gateway = MemoryGateway(clock=le_store.clock)
@@ -479,7 +480,7 @@ async def test_application_bound_relationship_read_reprojects_retained_ledger(
             contexts.append(Context.from_dict(message.extra["livingemotion:context"]))
         values = [(await app.store.get_state(c, "relationship", c.account_id)).value["score"]
                   for c in contexts]
-        assert values == [200, 200]
+        assert values == [260, 260]
         original = [await app.store.relationship_ledger(c) for c in contexts]
         now = app.store.clock() + 31 * 86400
         app.store.clock = lambda: now
@@ -493,7 +494,7 @@ async def test_application_bound_relationship_read_reprojects_retained_ledger(
         unbound = (await app.api.get_relationship(current))["data"]["score"]
         assert [await app.store.relationship_ledger(c) for c in contexts] == original
         # Default baseline belongs to the relationship once, not to every linked source.
-        assert (bound, unbound) == (200, values[0]), {
+        assert (bound, unbound) == (260, values[0]), {
             "local_scores": values, "bound_api_score": bound, "unbound_api_score": unbound,
         }
         assert host.sends == 0
@@ -554,7 +555,8 @@ async def test_application_inflight_generation_uses_live_persona_and_identity(tm
             context, 0, expected_version=record.version, actor_id="synthetic-admin",
             reason="Set eligible relationship", score=700,
         )).accepted
-        native.update(autonomy_enabled=True, autonomy_scopes=context.scope_key,
+        native.update(autonomy_enabled=True, behavior_target_mode="allowlist",
+                      autonomy_scopes=context.scope_key,
                       timezone="UTC", dnd_start="00:00", dnd_end="00:01")
         await app.refresh_config()
 

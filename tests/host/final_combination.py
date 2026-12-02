@@ -176,7 +176,8 @@ async def behavior_persona(core, e):
 
     try:
         p.application.native_config.update(
-            autonomy_enabled=True, autonomy_scopes=ctx.scope_key, timezone="UTC",
+            autonomy_enabled=True, behavior_target_mode="allowlist",
+            autonomy_scopes=ctx.scope_key, timezone="UTC",
             model_input_tokens=16384, memory_mode="none")
         await p.application.refresh_config()
         p.application.model_binding = binding
