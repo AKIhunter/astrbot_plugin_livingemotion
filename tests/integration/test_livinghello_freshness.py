@@ -11,7 +11,7 @@ from test_retro_reply import FinalMessage, at_time
 
 def delegate(event, *, policy="", freshness=""):
     event.extra["_livinghello_policy_send_check"] = lambda: policy
-    event.extra["_at_guard_send_check"] = lambda: freshness
+    event.extra["_livinghello_send_check"] = lambda: freshness
 
 
 def install_window(host, seconds):
@@ -76,7 +76,7 @@ async def test_delegation_does_not_bypass_final_protections(tmp_path, case):
         await app.on_message(FinalMessage(identifier="new", group="group"))
         delegate(old)
         if case == "no_owner":
-            old.extra.pop("_at_guard_send_check")
+            old.extra.pop("_livinghello_send_check")
         if case == "missing_policy":
             old.extra.pop("_livinghello_policy_send_check")
         if case in ("recall", "expired"):
@@ -84,11 +84,11 @@ async def test_delegation_does_not_bypass_final_protections(tmp_path, case):
         if case in ("blacklist", "policy_changed"):
             delegate(old, policy=case)
         if case == "blocked":
-            old.extra["_at_guard_delivery_blocked"] = "cancelled"
+            old.extra["_livinghello_delivery_blocked"] = "cancelled"
         if case == "callback_error":
             def broken():
                 raise ValueError("synthetic")
-            old.extra["_at_guard_send_check"] = broken
+            old.extra["_livinghello_send_check"] = broken
         if case == "revision":
             old.extra["livingemotion:reply_lease"]["revision"] = "obsolete"
         if case == "generation":
@@ -107,3 +107,17 @@ async def test_delegation_does_not_bypass_final_protections(tmp_path, case):
         assert host.sends == 0
     finally:
         await app.terminate()
+
+def test_legacy_event_keys_are_read_after_new_key():
+    from astrbot_plugin_livingemotion.runtime.application import _peer_extra
+
+    class ExtraEvent:
+        def __init__(self, extra):
+            self.extra = extra
+        def get_extra(self, key):
+            return self.extra.get(key)
+
+    event = ExtraEvent({"_at_guard_delivery_blocked": "legacy"})
+    assert _peer_extra(event, "_livinghello_delivery_blocked") == "legacy"
+    event.extra["_livinghello_delivery_blocked"] = "new"
+    assert _peer_extra(event, "_livinghello_delivery_blocked") == "new"

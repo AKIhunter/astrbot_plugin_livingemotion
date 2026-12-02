@@ -1,7 +1,7 @@
 """每次发现当前 LivingHello；支持历史运行时名字，不保存跨重载实例。"""
 
-NAMES = ("astrbot_plugin_at_guard", "astrbot_plugin_LivingHello",
-         "astrbot_plugin_livinghello", "livinghello")
+NAMES = ("astrbot_plugin_LivingHello", "astrbot_plugin_livinghello",
+         "livinghello")
 
 
 def discover(lookup):

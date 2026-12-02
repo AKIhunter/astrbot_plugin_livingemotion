@@ -133,7 +133,7 @@ async def test_blocked_reply_does_not_cancel(scenario):
     pid = await seed(s, "窗边")
     event = Event()
     event.set_extra("livingemotion:promise_cancels", ["窗边"])
-    event.set_extra("_at_guard_superseded", True)
+    event.set_extra("_livinghello_superseded", True)
     app = SimpleNamespace(config=SimpleNamespace(promise_enabled=True), _promises=lambda: s.service)
     await Application.flush_promises(app, s.context, event)
     assert (await s.service.promises.get(pid))["status"] == "scheduled"

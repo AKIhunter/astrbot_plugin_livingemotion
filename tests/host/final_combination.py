@@ -222,7 +222,7 @@ async def consumers(core, e):
     bridge = importlib.import_module("data.plugins.BiliBot.core.emotion_bridge")
     bili_name = "astrbot_plugin_bilibili_ai_bot"
     bili = core.star_context.get_registered_star(bili_name).star_cls
-    expected = {NAME, "astrbot_plugin_at_guard", "astrbot_plugin_livingmemory", bili_name}
+    expected = {NAME, "astrbot_plugin_LivingHello", "astrbot_plugin_livingmemory", bili_name}
     actual = {m.name for m in core.star_context.get_all_stars() if m.activated}
     e.check("C42.four_real_instances", expected <= actual, detail=sorted(actual))
     chosen, api, _ = await bridge._provider(bili, "ingest_event")
@@ -235,7 +235,7 @@ async def consumers(core, e):
     e.check("C40.actual_bili_neutral_public_ingest",
             isinstance(result, dict) and result.get("status") in ("accepted", "duplicate"),
             detail=result)
-    for target in ("astrbot_plugin_at_guard", NAME, bili_name):
+    for target in ("astrbot_plugin_LivingHello", NAME, bili_name):
         old = plugin(core).api
         ok, _ = await core.plugin_manager.reload(target)
         bili = core.star_context.get_registered_star(bili_name).star_cls
