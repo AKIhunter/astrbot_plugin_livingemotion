@@ -20,8 +20,8 @@ from test_application import application, generation_app, Message
 
 
 @pytest.mark.parametrize("score,index", [
-    (0, 0), (100, 0), (109, 0), (110, 1), (249, 1), (250, 2),
-    (449, 2), (450, 3), (990, 3), (999, 3), (1000, 4),
+    (0, 0), (100, 0), (259, 0), (260, 1), (509, 1), (510, 2),
+    (759, 2), (760, 3), (990, 3), (990.9, 3), (991, 4), (999, 4), (1000, 4),
 ])
 def test_continuous_five_stage_boundaries(score, index):
     assert relationship_stage(score) == f"stage_{index}"
@@ -56,6 +56,27 @@ def test_quoted_denied_and_meta_language_never_scores(le_event, body):
     assert not set(signals) & {"insult", "praise"}
 
 
+@pytest.mark.parametrize("score", [991, 999, 1000])
+@pytest.mark.parametrize("body", ["你真棒", "你就是个废物"])
+def test_manual_unique_band_is_not_changed_by_events(le_event, score, body):
+    state = Relationship(score=score, reason_codes=("manual_correction",))
+    event = replace(le_event, body=body)
+    result = apply_relationship(state, event, now=event.occurred_at)
+    assert result["relationship"] == state
+    assert result["reason_codes"] == ("administrator_special_relationship",)
+
+
+def test_near_unique_band_still_changes(le_event):
+    positive = apply_relationship(Relationship(score=985),
+                                  replace(le_event, body="你真棒"), now=le_event.occurred_at)
+    assert positive["relationship"].score == 990
+    negative = apply_relationship(
+        Relationship(score=990, reason_codes=("manual_correction",)),
+        replace(le_event, body="你就是个废物"), now=le_event.occurred_at)
+    assert negative["relationship"].score == 980
+    assert negative["reason_codes"] != ("administrator_special_relationship",)
+
+
 def test_automatic_cap_special_and_care_multiplier(le_event):
     event = replace(le_event, body="你真棒")
     assert apply_relationship(Relationship(score=989), event, now=event.occurred_at)[
@@ -65,15 +86,15 @@ def test_automatic_cap_special_and_care_multiplier(le_event):
     # 使用未触及开心限幅的小刺激，验证原有亲近关怀倍率仍保留。
     care = replace(le_event, body="你辛苦了", confidence=.1)
     near = apply_emotion(BotAffect(), care, now=care.occurred_at,
-                         relationship=Relationship(score=500))["affect"]
+                         relationship=Relationship(score=800))["affect"]
     friendly = apply_emotion(BotAffect(), care, now=care.occurred_at,
-                             relationship=Relationship(score=300))["affect"]
+                             relationship=Relationship(score=500))["affect"]
     assert near.pleasure > friendly.pleasure
     from astrbot_plugin_livingemotion.domain.dreaming import six_emotions
     assert six_emotions(near)["affection"] > six_emotions(friendly)["affection"]
     assert six_emotions(friendly)["affection"] > six_emotions(BotAffect())["affection"]
-    assert relationship_behavior(500)["care_multiplier"] == 2
-    assert "不羞辱" in relationship_behavior(50)["description"]
+    assert relationship_behavior(800)["care_multiplier"] == 2
+    assert "可以直接语言攻击" in relationship_behavior(50)["description"]
 
 
 def test_model_cannot_score_old_or_quoted_memory():
@@ -146,7 +167,7 @@ async def test_joint_refinement_authorized_memory_and_single_ledger(tmp_path, re
             assert after == local and bot == bot_before
             assert app.emotion_model_analysis([context])["status"] == "discarded"
         else:
-            assert after.value["score"] == local.value["score"] == 205
+            assert after.value["score"] == local.value["score"] == 265
             assert after.version == local.version + 1 and bot.version == bot_before.version + 1
             assert after.value["_account_affect"]["state"]["pleasure"] == local.value[
                 "_account_affect"]["state"]["pleasure"] == 0

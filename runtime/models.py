@@ -536,6 +536,12 @@ class Generation:
                 "role": row["role"], "text": row["text"],
                 "minutes_ago": max(0, int((request.intent.created_at - row["at"]) // 60)),
             } for row in recent]
+            relationship_view = relationship_behavior(
+                request.snapshot.relationship.score, self.config,
+                note=(override or {}).get("note", ""))
+            for name in ("image_refusal_percent", "request_refusal_percent",
+                         "may_accept_image_request"):
+                relationship_view.pop(name, None)
             system += (
                 " You are initiating a natural conversation, not answering a request. "
                 "Use the persona's language; 1-3 short sentences, at most one easy question. "
@@ -556,8 +562,7 @@ class Generation:
                 "scene": context.scene_kind.value,
                 "recent_dialogue": recent_prompt,
                 "relationship": prompt_numbers({
-                    **relationship_behavior(request.snapshot.relationship.score, self.config,
-                                             note=(override or {}).get("note", "")),
+                    **relationship_view,
                     "closeness": request.snapshot.relationship.normalized,
                     "trust": request.snapshot.relationship.trust,
                     "boundary": request.snapshot.relationship.boundary,

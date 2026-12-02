@@ -64,9 +64,11 @@ class RelationshipTransitionTests(unittest.TestCase):
         self.assertIsNone(result["relationship"].trust)
 
     def test_score_stages_and_bounds(self):
-        for score, stage in ((0, "stage_0"), (99.9, "stage_0"),
-                             (110, "stage_1"), (300, "stage_2"),
-                             (600, "stage_3"), (850, "stage_3"), (1000, "stage_4")):
+        for score, stage in ((0, "stage_0"), (259.9, "stage_0"),
+                             (260, "stage_1"), (510, "stage_2"),
+                             (760, "stage_3"), (850, "stage_3"), (990, "stage_3"),
+                             (990.9, "stage_3"), (991, "stage_4"), (999, "stage_4"),
+                             (1000, "stage_4")):
             self.assertEqual(relationship_stage(score), stage)
         positive = apply_relationship(Relationship(score=999), event(signals=("care",)),
                                       now=1000)
@@ -155,8 +157,8 @@ class RelationshipTransitionTests(unittest.TestCase):
             result = apply_relationship(state, event(1000, str(number), ("care",)),
                                         now=1000, runtime=runtime)
             state, runtime = result["relationship"], result["runtime"]
-        self.assertEqual(state.score, 10)
-        self.assertEqual(runtime["days"]["1970-01-01"], 10)
+        self.assertEqual(state.score, 20)
+        self.assertEqual(runtime["days"]["1970-01-01"], 20)
         result = apply_relationship(state, event(1000, "0", ("care",)), now=1000,
                                     runtime=runtime)
         self.assertEqual(result["reason_codes"], ("duplicate_event",))
@@ -222,7 +224,7 @@ class RelationshipTransitionTests(unittest.TestCase):
             for bucket in ("days", "negative_days"):
                 for day, amount in runtime.get(bucket, {}).items():
                     self.assertGreaterEqual(amount, high_water.get((bucket, day), 0))
-                    self.assertLessEqual(amount, 24)
+                    self.assertLessEqual(amount, 48)
                     high_water[bucket, day] = amount
                 high_water[day] = amount
             canonical_json(result)

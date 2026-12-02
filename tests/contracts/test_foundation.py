@@ -44,6 +44,7 @@ def test_qq_lists_accept_separators_and_deduplicate_without_guessing():
 @pytest.mark.parametrize("kwargs", [
     {"queue_size": 0}, {"enabled": "false"}, {"model_concurrency": True},
     {"window_days": 8}, {"window_per_scope": 201}, {"mode": "invalid"},
+    {"behavior_target_mode": "all"}, {"behavior_owner_qq": "bad"},
 ])
 def test_config_rejects_unsafe_values(kwargs):
     with pytest.raises(ValueError):

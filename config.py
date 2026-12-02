@@ -47,6 +47,9 @@ class Config:
     memory_read: bool = False
     memory_export: bool = False
     autonomy_enabled: bool = False
+    # owner_only：只主动找管理员；allowlist：沿用 autonomy_qq_ids/群名单。
+    behavior_target_mode: str = "owner_only"
+    behavior_owner_qq: str = ""
     group_autonomy_enabled: bool = False
     # 宿主自己也有一条「主动找主人聊话题」的 cron。两套同时跑，
     # 同一时段就会各说一次。默认让行：检测到宿主任务在跑时不发自己的
@@ -194,11 +197,11 @@ class Config:
     relationship_stage_names: str = RELATIONSHIP_STAGE_NAMES_DEFAULT
     relationship_stage_descriptions: str = '["","","",""]'
     relationship_special_description: str = ""
-    relationship_image_refusal_averse: int = 90
-    relationship_image_refusal_unfamiliar: int = 60
+    relationship_image_refusal_averse: int = 100
+    relationship_image_refusal_unfamiliar: int = 80
     relationship_image_refusal_friendly: int = 30
     relationship_image_refusal_close: int = 10
-    relationship_image_refusal_unique: int = 5
+    relationship_image_refusal_unique: int = 0
     wake_autocatchup_enabled: bool = True
     wake_greeting_enabled: bool = True
     wake_greeting_texts: str = (
@@ -353,6 +356,10 @@ class Config:
         object.__setattr__(self, "weather_weight_scale", float(scale))
         qq_numbers(self.autonomy_qq_ids)
         qq_numbers(self.autonomy_qq_group_ids)
+        if self.behavior_target_mode not in ("owner_only", "allowlist"):
+            raise ValueError("behavior_target_mode: expected owner_only or allowlist")
+        if self.behavior_owner_qq and len(qq_numbers(self.behavior_owner_qq)) != 1:
+            raise ValueError("behavior_owner_qq: expected one valid QQ number")
         object.__setattr__(self, "dream_theme_pool", json.dumps(
             theme_pool(self.dream_theme_pool), ensure_ascii=False))
         if self.dream_owner_qq and len(qq_numbers(self.dream_owner_qq)) != 1:

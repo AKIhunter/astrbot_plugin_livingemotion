@@ -139,7 +139,7 @@ async def test_facade_r9_and_admin_is_not_authorization(le_store, le_context, le
     assert (await api.ingest_event(le_event))["status"] == "duplicate"
     assert (await api.get_bot_state(le_context))["type"] == "bot"
     assert (await api.get_observation(le_context))["type"] == "observation"
-    assert (await api.get_relationship(le_context))["data"]["normalized"] == 0.2
+    assert (await api.get_relationship(le_context))["data"]["normalized"] == 0.26
     availability = await api.get_availability(le_context)
     assert availability["block_chat"] is False
     preview = await api.preview_behavior(le_context)

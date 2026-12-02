@@ -15,6 +15,8 @@ emotion_interval_seconds|Minimum seconds between model emotion analyses. Quiet h
 emotion_quiet_start_hour|Start hour of the quiet window, local 0–23. Equal start and end disables it. Only model analysis is skipped.|静かな時間帯の開始時刻（0～23 時）です。開始と終了が同じなら無効です。モデル分析のみを止めます。
 emotion_quiet_end_hour|End hour of the quiet window, local 0–23. Analysis resumes at this hour; start greater than end wraps overnight.|静かな時間帯の終了時刻（0～23 時）です。この時刻から分析を再開し、開始が終了より大きい場合は日付をまたぎます。
 autonomy_enabled|Allow proactive contact after saving. Authorized contacts, timing, sleep and budget gates still apply.|保存後の自発連絡を許可します。連絡先の許可、時間、睡眠、予算の制限に従います。
+behavior_target_mode|owner_only contacts only the administrator; allowlist uses the existing private/group lists. all is not open.|owner_only は管理者だけに連絡し、allowlist は既存の個別・グループ名簿を使います。all は未開放です。
+behavior_owner_qq|Administrator QQ for owner_only; must have a real private conversation. Blank sends to nobody.|owner_only 用の管理者 QQ です。実際の個別会話が必要で、空欄では誰にも送りません。
 autonomy_qq_ids|Comma or space separated QQ IDs, matching known private conversations only. Blank authorizes no new private contacts.|QQ 番号をカンマや空白で区切ります。既知の個別会話のみ照合し、空欄では新たな私聊を許可しません。
 autonomy_qq_group_ids|QQ group IDs, not member IDs. Blank covers known groups only when group autonomy is enabled; all gates still apply.|メンバー番号ではなく QQ グループ番号です。空欄は群の自発行動が有効な場合に既知の全群が対象です。
 group_autonomy_enabled|Separate master switch for groups. Private emotions and memories must not be shared into groups.|グループ用の独立したスイッチです。個別会話の感情や記憶をグループに共有しません。
@@ -90,8 +92,8 @@ model_daily_limit|Daily background model reservation budget shared across emotio
 model_input_tokens|Input budget per task, 1–32768 UTF-8 bytes. This is neither a token count nor a character count, and not a daily total.|タスクごとの入力予算は 1～32768 の UTF-8 バイトです。トークン数でも文字数でもなく、日次合計でもありません。
 model_output_tokens|Output token cap per task, 1–8192. Proactive messages may use a smaller internal limit.|タスクごとの出力は 1～8192 トークンです。自発メッセージは内部でさらに短くする場合があります。
 model_timeout_seconds|Request timeout, 1–120 seconds. Timeout does not prove non-execution; unknown sends are not repeated.|要求タイムアウトは 1～120 秒です。未実行を保証しないため、結果不明の送信は繰り返しません。
-relationship_special_description|Custom behavior for the administrator-set unique relationship at 100. Per-account notes take priority.|管理者が設定する100点の特別な関係の説明です。相手別メモを優先します。
-relationship_stage_names|Five names: 0–10, 11–24, 25–44, 45–99 and unique 100. Ordinary interactions cap at 99; old eleven-name settings remain compatible.|0～10、11～24、25～44、45～99、特別な100の5名称です。通常は99が上限で、旧11名称も互換対応します。`;
+relationship_special_description|Custom behavior for the administrator-set unique relationship at 99.1–100. Per-account notes take priority.|管理者が設定する99.1～100点の特別な関係の説明です。相手別メモを優先します。
+relationship_stage_names|Five names: 0–25, 26–50, 51–75, 76–99.0 and unique 99.1–100. Ordinary interactions cap at 99.0; old eleven-name settings remain compatible.|0～25、26～50、51～75、76～99.0、特別な99.1～100の5名称です。通常は99.0が上限で、旧11名称も互換対応します。`;
 const help = Object.fromEntries(rows.split("\n").map(row => { const [key, en, ja] = row.split("|"); return [key, [en, ja]]; }));
 const examples = Object.fromEntries(`enabled|Enable and select observe-only mode to inspect state first.|まず有効にし、観察モードで状態を確認します。
 mode|Use observe-only while checking settings, then switch to active mode.|設定確認中は観察モード、確認後は通常モードを選びます。

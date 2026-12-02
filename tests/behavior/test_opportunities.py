@@ -35,7 +35,7 @@ def test_relationship_controls_emotional_share_and_motive_rotation():
     }
     for scene, rel, enabled in (
         (SceneKind.GROUP, relation, True),
-        (SceneKind.PRIVATE, replace(relation, score=599), True),
+        (SceneKind.PRIVATE, replace(relation, score=759), True),
         (SceneKind.PRIVATE, replace(relation, trust=.2), True),
         (SceneKind.PRIVATE, replace(relation, boundary=.8), True),
         (SceneKind.PRIVATE, replace(relation, evidence_complete=False), True),

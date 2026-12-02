@@ -43,7 +43,6 @@ CONTROL_MIN_CONFIDENCE = 0.75
 CONTROL_EXPRESSION_NOTE = (
     "control是你此刻应对互动、解释处境和表达意愿的掌控感，不是好感或知识准确率。"
     "按control_style调整语气，不报告数值；事实断言仍依据证据，工具许可和已接受任务照常遵守。"
-    "低掌控不索取安慰、不逃避任务，高掌控不攻击或压迫对方。"
 )
 # 情绪强度预设：只放大规则增量与单次/同类闸门，不改半衰期与衰减速度。
 INTENSITY_PRESETS = {"gentle": 1.35, "normal": 1.6, "intense": 2.0}
@@ -683,7 +682,7 @@ def apply_emotion(
     weight = event.confidence * policy.sensitivity
     if relationship is not None:
         weight *= 0.75 + 0.25 * relationship.normalized
-    if relationship is not None and relationship.score >= 450 and set(signals) & {
+    if relationship is not None and relationship.score >= 760 and set(signals) & {
             "sadness", "anxiety", "care"}:
         weight *= 2  # 亲近加倍关怀；单事件情绪上限仍然有效，不双倍刷好感。
     delta = [sum(RULES[s][i] for s in signals) * weight * policy.rule_gain

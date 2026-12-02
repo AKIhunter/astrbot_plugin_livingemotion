@@ -18,7 +18,7 @@ async def contract_text(tmp_path, *, hour=10, minute=0):
         "night_schedule_enabled": False, "promise_enabled": True,
     })
     try:
-        message = FinalMessage(identifier="contract-probe")
+        message = FinalMessage(identifier="contract-probe", body="发张自拍")
         request = SimpleNamespace(extra_user_content_parts=[])
         await app.on_llm_request(message, request)
         return "\n".join(
@@ -33,7 +33,7 @@ async def test_contract_allows_immediate_image_tool_and_forbids_mark(tmp_path):
     text = await contract_text(tmp_path)
     # 即时路径的三个关键口径都要在。
     assert "直接做" in text and "绝对不写记账指令" in text
-    assert "本轮新生图请求许可" in text
+    assert "本轮请求判定" in text and "kind=image" in text
     assert "行动仍按本轮许可处理" in text
     # 旧版的绝对禁令必须消失：它会把即时生图一起禁掉。
     assert "绝对不要调用生图" not in text

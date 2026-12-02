@@ -92,13 +92,13 @@ def test_daily_remainder_and_independent_buckets(le_event, negative, available, 
     bucket = "negative_days" if negative else "days"
     opposite = "days" if negative else "negative_days"
     runtime = {"version": 1, "scope_key": le_event.context.account_key,
-               bucket: {day: 24 - available}, opposite: {day: 24}}
+               bucket: {day: 48 - available}, opposite: {day: 48}}
     result = apply_relationship(Relationship(score=500),
         replace(le_event, body="你是废物" if negative else "我关心你"),
         now=le_event.occurred_at, runtime=runtime)
     assert (result["relationship"].score - 500) / 10 == (-expected if negative else expected)
-    assert result["runtime"][opposite][day] == 24
-    assert result["runtime"][bucket][day] == 24 - available + expected * 10
+    assert result["runtime"][opposite][day] == 48
+    assert result["runtime"][bucket][day] == 48 - available + expected * 10
 
 
 @pytest.mark.parametrize("field", ["event_cap", "similar_budget", "daily_budget"])

@@ -127,8 +127,8 @@ async def test_producer_public_comment_isolation_and_neutral_state(le_store, le_
         **source, "scene_kind": "private", "scene_id": "author",
     })
     assert Context.from_dict(private["data"]).scope_key != context.scope_key
-    # 生产默认新关系为20展示点；未产生证据时保持该起点。
-    assert (await api.get_relationship(private["data"]))["data"]["score"] == 200
+    # 生产默认新关系为26展示点；未产生证据时保持该起点。
+    assert (await api.get_relationship(private["data"]))["data"]["score"] == 260
     availability = await api.get_availability(context)
     assert availability["available"] is False and availability["block_chat"] is False
     assert (await api.resolve_producer_context({**source, "instance_id": "forged"}))[
