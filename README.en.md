@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.13.5-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.0-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,8 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.13.5` (2026-12-01)
+Current version: `v0.14.0` (2026-12-02)
 
-- Proactive messages include the latest few dialogue turns so they can connect to the current topic. Settings and Night pages are consolidated, with units and defaults matching actual behavior.
+- Relationship stages now use 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100 bands with higher default score and event budgets; a unified request gate and owner-only proactive target mode are added, and untouched default relationship scores migrate to 260.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).
