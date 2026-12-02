@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.13.5-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.0-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,9 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.13.5`（2026-12-01）
+当前版本：`v0.14.0`（2026-12-02）
 
-- 主动消息会带上最近几句对话，能接上最近话题；设置页与长夜页收敛，单位和默认值提示与实际行为一致。
+- 关系五档阈值重排为 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100，默认分与事件预算上调；新增统一请求闸门与主动目标模式；未调整过的默认关系分自动迁移到 260。
 
 完整变化与历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 
