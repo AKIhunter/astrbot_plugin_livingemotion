@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.0-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.1-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,7 +136,7 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.0`（2026-12-02）
+当前版本：`v0.14.1`（2026-12-02）
 
 - 关系五档阈值重排为 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100，默认分与事件预算上调；新增统一请求闸门与主动目标模式；未调整过的默认关系分自动迁移到 260。
 

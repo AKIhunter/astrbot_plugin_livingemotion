@@ -14,7 +14,7 @@ from final_run import hashes
 
 PLUGINS = (
     "astrbot_plugin_livingemotion",
-    "astrbot_plugin_at_guard",
+    "astrbot_plugin_LivingHello",
     "LivingMemory",
     "BiliBot",
 )

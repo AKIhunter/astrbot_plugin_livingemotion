@@ -238,7 +238,7 @@ def main():
     sources = [plugin_root]
     if args.scenario != "single":
         sources += [plugin_root.parent / n for n in
-                    ("astrbot_plugin_at_guard", "LivingMemory", "BiliBot")]
+                    ("astrbot_plugin_LivingHello", "LivingMemory", "BiliBot")]
     for source in sources:
         shutil.copytree(source, root / "data/plugins" / source.name, ignore=shutil.ignore_patterns(
             ".git", ".venv", ".trae", "__pycache__", "*.pyc", "node_modules", "tests",

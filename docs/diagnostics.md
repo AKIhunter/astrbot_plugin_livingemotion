@@ -54,7 +54,7 @@ python -B tests/host/diagnostic_flow.py --host-source /path/to/AstrBot --lh /pat
 原生联合验收需要固定版本 AstrBot 的完整解释器和同级 LH 工作树。以下服务仅监听本机，数据目录应使用临时路径：
 
 ```bash
-python -B tests/console/diagnostics_browser_server.py --host-source /path/to/AstrBot --data-root /tmp/lhle-diagnostic-test --port 18945
+python -B tests/console/diagnostics_browser_server.py --host-source /path/to/AstrBot --data-root /tmp/livingemotion-diagnostic-test --port 18945
 DIAGNOSTICS_BASE_URL=http://127.0.0.1:18945 node tests/ui/diagnostics-browser.test.mjs
 ```
 

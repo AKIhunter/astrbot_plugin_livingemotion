@@ -6,8 +6,8 @@ import pytest
 from astrbot_plugin_livingemotion.contracts import Context
 from test_application import Message, application
 
-LH_NAMES = ("astrbot_plugin_at_guard", "astrbot_plugin_LivingHello",
-            "astrbot_plugin_livinghello", "livinghello")
+LH_NAMES = ("astrbot_plugin_LivingHello", "astrbot_plugin_livinghello",
+            "livinghello")
 
 
 class FakeLH:

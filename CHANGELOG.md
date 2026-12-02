@@ -2,6 +2,19 @@
 
 本项目遵循语义化版本规范：热修与小补丁只升第三位，兼容新增升第二位，破坏性变更升第一位。
 
+## 0.14.1 - 2026-12-02
+
+### 🔁 命名清理
+
+- 共享提示词 bundle 契约从 `lhle.prompt-bundle.v1` 改为 `livingemotion.prompt-bundle.v1`，marker 与请求内属性同步改为 `livingemotion`；旧 `lhle` 契约、marker 和请求属性保留一版只读回退。
+- LE 读取 LH 的投递计划、阻断、顶替和发送复核 extra 时先读 `_livinghello_*`，缺失时回退 `_at_guard_*`；写阻断原因时同步写旧键一版用于回滚。
+- LH 发现名只保留 `astrbot_plugin_LivingHello`、`astrbot_plugin_livinghello` 和 `livinghello`，不再接受 `astrbot_plugin_at_guard`；测试旧名允许项同步改为 `livinghello`。
+
+### ✅ 验证
+
+- 全量 2,964 项通过（含 201 项 subtests），0 失败、0 错误；文档检查 PASS（26 docs / 172 links / 143 fields / 151 defaults）。
+- 与 0.14.0 基线 2,964 项一致，新增失败 0。
+
 ## 0.14.0 - 2026-12-02
 
 ### ✨ 新增

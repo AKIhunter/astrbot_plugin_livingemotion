@@ -25,7 +25,7 @@ async def test_host_hook_keeps_submission_rejection_reason(tmp_path, reason):
             "allowed": False, "status": "rejected", "reason_code": reason,
         })
         assert await app.on_reply_submitted(message) is False
-        assert message.get_extra("_at_guard_delivery_blocked") == reason
+        assert message.get_extra("_livinghello_delivery_blocked") == reason
         context = Context.from_dict(message.get_extra("livingemotion:context"))
         assert (await app.store.energy_history(context, category="reply"))["total"] == 0
         assert host.sends == 0
@@ -60,7 +60,7 @@ async def test_real_host_submission_survives_normal_wake(tmp_path, finish):
         # 真实宿主钩子内部先 tick 清理会话，再走真实提交事务。
         assert await app.on_reply_submitted(message) is True
         assert await app.on_reply_submitted(message) is True
-        assert message.get_extra("_at_guard_delivery_blocked") is None
+        assert message.get_extra("_livinghello_delivery_blocked") is None
         assert (await app.store.energy_history(context, category="reply"))["total"] == 1
         assert (await app.night_snapshot(context)).wake_window_deadline is None
         assert host.sends == 0
@@ -98,7 +98,7 @@ async def test_archive_version_conflict_allows_delivery_and_retries(tmp_path):
         })
         app._retry_reply_archive = AsyncMock()
         assert await app.record_host_submission(context, identifier, "synthetic") is True
-        assert message.get_extra("_at_guard_delivery_blocked") is None
+        assert message.get_extra("_livinghello_delivery_blocked") is None
         await asyncio.sleep(0)
         app._retry_reply_archive.assert_awaited_once()
         assert (await app.store.energy_history(context, category="reply"))["total"] == 1

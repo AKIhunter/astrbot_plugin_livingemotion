@@ -67,6 +67,37 @@ from .promise_service import CANCEL, MARK
 from .manual_experience import ManualExperienceRuntime
 from .persona_style import PersonaStyle
 
+
+def _peer_extra(event, key, default=None):
+    """Read a LivingHello event extra: new key first, legacy name second."""
+    getter = getattr(event, "get_extra", None)
+    if not callable(getter):
+        return default
+    value = getter(key)
+    if value is not None:
+        return value
+    legacy = key.replace("_livinghello_", "_at_guard_", 1)
+    if legacy != key:
+        value = getter(legacy)
+        if value is not None:
+            return value
+    bare = key.replace("_livinghello_", "at_guard_", 1)
+    if bare == key:
+        return default
+    value = getter(bare)
+    return default if value is None else value
+
+
+def _peer_set_extra(event, key, value):
+    """Write a LivingHello event extra and mirror the legacy delivery-blocked key."""
+    setter = getattr(event, "set_extra", None)
+    if not callable(setter):
+        return
+    setter(key, value)
+    if key == "_livinghello_delivery_blocked":
+        setter("_at_guard_delivery_blocked", value)
+
+
 SUFFIX = "<!--livingemotion:state:v1-->"
 _INTEREST_NOUN = re.compile(
     r"我(?:最近|最近在|现在|现在在|一直|一直在)?(?:在|正在)?"
@@ -1052,8 +1083,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             except BaseException:
                 delivery["failed"] = True
                 raise
-            plan = event.get_extra("_at_guard_delivery_plan") or {}
-            if result is False or plan.get("failed") or event.get_extra("_at_guard_delivery_blocked"):
+            plan = _peer_extra(event, "_livinghello_delivery_plan") or {}
+            if result is False or plan.get("failed") or _peer_extra(event, "_livinghello_delivery_blocked"):
                 delivery["failed"] = True
             else:
                 delivery["success"].update(id(part) for part in (getattr(message, "chain", ()) or ()))
@@ -1072,7 +1103,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         if not bool(getattr(self.config, "promise_enabled", True)):
             return
         service = self._promises()
-        if event.get_extra("at_guard_delivery_blocked") or event.get_extra("_at_guard_superseded"):
+        if _peer_extra(event, "_livinghello_delivery_blocked") or _peer_extra(event, "_livinghello_superseded"):
             return
         try:
             if created:
@@ -1110,12 +1141,11 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         raw = event.get_extra("livingemotion:context")
         if not raw or self.closed or not self.config.enabled:
             return
-        if (event.get_extra("at_guard_delivery_blocked")
-                or event.get_extra("_at_guard_delivery_blocked")
-                or event.get_extra("_at_guard_superseded")
+        if (_peer_extra(event, "_livinghello_delivery_blocked")
+                or _peer_extra(event, "_livinghello_superseded")
                 or event.get_extra("livingemotion:unavailable")):
             return
-        plan = event.get_extra("_at_guard_delivery_plan")
+        plan = _peer_extra(event, "_livinghello_delivery_plan")
         if plan:
             if plan.get("failed"):
                 return
@@ -1856,7 +1886,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 if availability.block_chat:
                     stop(next(iter(availability.reason_codes), "unknown"))
                     return
-            blocked = event.get_extra("_at_guard_delivery_blocked")
+            blocked = _peer_extra(event, "_livinghello_delivery_blocked")
             if blocked or (callable(getattr(event, "is_stopped", None)) and event.is_stopped()):
                 stop(blocked or "event_stopped")
                 return
@@ -1995,27 +2025,27 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
 
     @staticmethod
     def _discard(event, reason):
-        """丢弃已生成回复时留下具体原因，供 at_guard 归到 cancelled。
+        """丢弃已生成回复时留下具体原因，供 LivingHello 归到 cancelled。
 
         只补第一个原因：更底层的检查已经说明为什么失效，后续复检不再改写。
         """
         if event is None:
             return
-        if not event.get_extra("_at_guard_delivery_blocked"):
-            event.set_extra("_at_guard_delivery_blocked", reason)
+        if not _peer_extra(event, "_livinghello_delivery_blocked"):
+            _peer_set_extra(event, "_livinghello_delivery_blocked", reason)
 
     async def _native_freshness_valid(self, event, context, lease):
         watermark = await self.store.human_watermark(context)
         # 群聊发送由 LivingHello 复核撤回、黑名单与有效期；新群消息本身
         # 不撤销已生成的回复。私聊同理：生成期间到达的新消息不撤销在飞回复，
         # 每条消息各自持有 lease，旧回复照常投递，新消息按自己的轮次生成。
-        policy = event.get_extra("_livinghello_policy_send_check")
-        freshness = event.get_extra("_at_guard_send_check")
+        policy = _peer_extra(event, "_livinghello_policy_send_check")
+        freshness = _peer_extra(event, "_livinghello_send_check")
         if (context.scene_kind == SceneKind.GROUP
                 and callable(policy) and callable(freshness)
                 and callable(getattr(event, "get_group_id", None))
                 and str(event.get_group_id()) == context.scene_id):
-            if event.get_extra("_at_guard_delivery_blocked"):
+            if _peer_extra(event, "_livinghello_delivery_blocked"):
                 return False
             try:
                 blocked = policy() or freshness()
@@ -2028,7 +2058,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             return True
         if context.scene_kind == SceneKind.PRIVATE:
             # 私聊水位由 LivingHello 判定：被新消息顶替或已阻断时不再投递。
-            if event.get_extra("_at_guard_delivery_blocked"):
+            if _peer_extra(event, "_livinghello_delivery_blocked"):
                 return False
             if callable(freshness):
                 try:
@@ -2054,7 +2084,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             self._discard(event, "context_changed")
             return False
         if not await self._native_freshness_valid(event, context, lease):
-            if not event.get_extra("_at_guard_delivery_blocked"):
+            if not _peer_extra(event, "_livinghello_delivery_blocked"):
                 self._discard(event, "superseded_by_new_message")
             return False
         memory_lease = event.get_extra("livingemotion:memory_lease")
@@ -2243,10 +2273,10 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             return finish(False, "stopped", "event_stopped")
         context = Context.from_dict(raw)
         if not await self._native_reply_valid(event, context, lease, memory=False):
-            return finish(False, "stopped", event.get_extra("_at_guard_delivery_blocked") or "peer_blocked")
+            return finish(False, "stopped", _peer_extra(event, "_livinghello_delivery_blocked") or "peer_blocked")
         await self.advance_scope(context)
         if not await self._native_reply_valid(event, context, lease):
-            return finish(False, "stopped", event.get_extra("_at_guard_delivery_blocked") or "peer_blocked")
+            return finish(False, "stopped", _peer_extra(event, "_livinghello_delivery_blocked") or "peer_blocked")
         result = event.get_result() if callable(getattr(event, "get_result", None)) else None
         chain = getattr(result, "chain", ()) or ()
         if not chain:
@@ -2270,7 +2300,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         # operation before handing the buffered result back to the host.
         allowed = await self._native_reply_valid(event, context, lease)
         if not allowed:
-            return finish(allowed, "stopped", event.get_extra("_at_guard_delivery_blocked") or "peer_blocked")
+            return finish(allowed, "stopped", _peer_extra(event, "_livinghello_delivery_blocked") or "peer_blocked")
         return finish(allowed, "submitted", submission.get("reason_code"), count=len(chain))
 
     async def merge_closing_into_reply(self, event):
