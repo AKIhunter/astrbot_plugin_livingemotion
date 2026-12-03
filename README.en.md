@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.1-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.2-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,8 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.1` (2026-12-02)
+Current version: `v0.14.2` (2026-12-03)
 
-- Relationship stages now use 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100 bands with higher default score and event budgets; a unified request gate and owner-only proactive target mode are added, and untouched default relationship scores migrate to 260.
+- Relationship stages now use 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100 bands with higher default score and event budgets; a unified request gate and owner-only proactive target mode are added, and untouched default relationship scores migrate to 260. Group member records migrate by their owning scope, and databases mis-marked by 0.14.0/0.14.1 are repaired on startup.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).
