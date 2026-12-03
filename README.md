@@ -4,8 +4,8 @@
 
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
-[![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.2-3a8060)](CHANGELOG.md)
+[![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
+[![Version](https://img.shields.io/badge/version-0.14.3-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -45,7 +45,7 @@
 
 ## 🚀 第一次使用
 
-1. 从本仓库安装，使用 AstrBot 4.29.1–4.29.4、Python≥3.12。
+1. 从本仓库安装，使用 AstrBot 4.29.1–4.30.2、Python≥3.12。
 2. 打开插件页面 `livingemotion → 设置 → 快速开始`，选择人格方式并保存。
 3. 情绪强度先选「平常」。本地规则不需要模型，生成和主动功能按需开启。
 4. 使用作息时填写时区和时间，开启「允许 TA 睡眠」；希望始终清醒则关闭。
@@ -118,7 +118,7 @@
 | Telegram、Discord | 基础情绪、关系与回复注入；QQ号码名单不适用，未做真实平台投递验收 |
 | WebChat | 当前不支持，源码明确拒绝该入口 |
 
-- 宿主：AstrBot 4.29.1–4.29.4、Python≥3.12；范围外版本须独立验收。
+- 宿主：AstrBot 4.29.1–4.30.2、Python≥3.12；范围外版本须独立验收。
 - 升级：SQLite 自动升至 v9，旧历史不回填；新增默认值只补缺省项，显式保存值优先。
 - 配套：图片回执与原事项结算需要 LivingHello 2.9.0；提示词映射基础契约支持LH 2.8.0。LivingMemory 走可选公开接口，能力不足时显示 unsupported。
 - 凭据：模型密钥在宿主模型管理页面设置，插件设置里保存的是 Provider ID；不要把凭据写进公开报告。
@@ -136,9 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.2`（2026-12-03）
+当前版本：`v0.14.3`（2026-12-03）
 
-- 关系五档阈值重排为 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100，默认分与事件预算上调；新增统一请求闸门与主动目标模式；未调整过的默认关系分自动迁移到 260。群聊成员的关系记录按所属会话迁移，0.14.0/0.14.1 漏判过的库会在启动时补齐。
+- 同时兼容 AstrBot 4.29.1 与 4.30.2：人格解析按宿主签名适配两种参数与返回形态；承诺生图在 4.30 改用等价唤醒事件，4.29 保持原定时事件；模型链同时读取 `agent` 与 `agent_runner` 配置键。
 
 完整变化与历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 

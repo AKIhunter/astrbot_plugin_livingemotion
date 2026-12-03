@@ -98,6 +98,21 @@ def host_conf(primary, fallbacks):
 
 
 @pytest.mark.asyncio
+async def test_unset_model_reads_astrbot_430_agent_key():
+    """4.30.2 起宿主把快速开始的模型配置放在 agent 键下。"""
+    primary = router("multi_api_router:upstream_1")
+    store = FakeStore()
+    instance = app({"multi_api_router:upstream_1": primary},
+                   {"agent": {"config": {"model": {
+                       "provider_id": "multi_api_router:upstream_1",
+                       "fallback_provider_ids": []}}}}, store)
+
+    binding = await instance._select_model_binding("catchup", ROUTE)
+    assert await binding.generate("sys", "data", 64, 1) == "ok"
+    assert primary.calls == 1
+
+
+@pytest.mark.asyncio
 async def test_unset_model_follows_default_then_host_fallback():
     """没选具体模型：先默认生成模型，异常就换宿主备用生成模型。"""
     primary = router("multi_api_router:upstream_1", fail=True)

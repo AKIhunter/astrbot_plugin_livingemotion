@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本规范：热修与小补丁只升第三位，兼容新增升第二位，破坏性变更升第一位。
 
+## 0.14.3 - 2026-12-03
+
+### 🧩 兼容
+
+- **同时支持 AstrBot 4.29.1 与 4.30.2**：`metadata.yaml` 支持范围改为 `>=4.29.1,<=4.30.2`，现网 4.29.1 不被阻断。
+- **人格解析双版本**：新增 `adapters/host_persona.py`，按宿主 `resolve_selected_persona` 的实际签名传参，并统一返回三项。4.30.2 只传 `umo`/`platform_name`、解包三项；4.29.x 继续传 `conversation_persona_id`、解包四项。`adapters/astrbot.py` 与 `adapters/persona.py` 两处调用都已切换。
+- **承诺生图事件兼容**：4.30.2 已移除 `astrbot.core.cron.events.CronMessageEvent`。新增兼容层：4.29.x 继续使用原事件，4.30.2 使用等价的 `AgentWakeupEvent`，承诺生图的生成、交付与恢复路径保持一致。
+- **模型链配置键兼容**：`runtime/models.py` 的 `_host_model_chain` 同时读取 4.30.2 的 `agent` 与 4.29.x 的 `agent_runner` 键。
+
+### ✅ 验证
+
+- 新增双版本回归：人格解析三参数/三项返回与四参数/四项返回、模型链 `agent`/`agent_runner`、承诺事件 4.29 原事件与 4.30 等价事件。
+- 全量 2,971 项通过（另有 201 项 subtests），0 失败、0 错误；文档检查 PASS（26 docs / 172 links / 143 fields / 151 defaults）。
+
 ## 0.14.2 - 2026-12-03
 
 ### 🩹 修复

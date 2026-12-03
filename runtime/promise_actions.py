@@ -235,22 +235,42 @@ class ImagePromiseAction:
             ttl_seconds=self.service._trace_ttl(), recovery=True)
 
     def make_event(self, context, row):
-        from astrbot.core.cron.events import CronMessageEvent
         from astrbot.core.platform.message_session import MessageSession
 
         from ..contracts import to_dict
-        event = CronMessageEvent(
-            context=self.app.host, session=MessageSession.from_str(context.route),
-            message=str(row.get("note") or row["description"]),
-            extras={"livingemotion:promise_id": row["promise_id"],
-                    "livingemotion:context": to_dict(context)},
-        )
+        session = MessageSession.from_str(context.route)
+        message = str(row.get("note") or row["description"])
+        extras = {"livingemotion:promise_id": row["promise_id"],
+                  "livingemotion:context": to_dict(context)}
+        event = self._cron_event(session, message, extras)
         # 同一尝试固定ID；明确拒收后的下一次尝试有独立ID。未知结果不进入下一次。
         event.message_obj.message_id = "promise:" + row["promise_id"] + ":" + str(row.get("retry_count", 0))
         event.message_obj.sender.user_id = context.account_id
         # 继承定时事件的 member 身份，不能凭空给管理权限。
         event.role = "member"
         return event
+
+    def _cron_event(self, session, message, extras):
+        """4.29 用 CronMessageEvent；4.30 移除后改用等价的 AgentWakeupEvent。"""
+        try:
+            from astrbot.core.cron.events import CronMessageEvent
+        except ImportError:
+            from astrbot.core.platform.agent_wakeup_event import AgentWakeupEvent
+            from astrbot.core.platform.platform_metadata import PlatformMetadata
+
+            lookup = getattr(self.app.host, "get_platform_inst", None)
+            platform = lookup(session.platform_id) if callable(lookup) else None
+            meta = platform.meta() if platform is not None else PlatformMetadata(
+                name="cron", description="CronJob", id=session.platform_id)
+            event = AgentWakeupEvent(
+                context=self.app.host, session=session, platform_meta=meta,
+                prompt=message, source="plugin",
+                source_id="astrbot_plugin_livingemotion", role="member")
+            for key, value in extras.items():
+                event.set_extra(key, value)
+            return event
+        return CronMessageEvent(context=self.app.host, session=session,
+                                message=message, extras=extras)
 
     @staticmethod
     def image_chain(path):

@@ -32,7 +32,7 @@ WORKSPACE = Path(os.environ.get("LIVINGEMOTION_WORKSPACE", Path(__file__).resolv
 BASE = WORKSPACE / ".livingemotion-retro-host"
 PYTHON = WORKSPACE / ".livingemotion-host-t1/venv/bin/python3.12"
 HOST4 = WORKSPACE / ".livingemotion-host-t1/AstrBot"
-CANDIDATE_SPEC = ">=4.29.1,<=4.29.4"
+CANDIDATE_SPEC = ">=4.29.1,<=4.30.2"
 CANDIDATE_VERSION = "0.2.0"
 
 
