@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from ..contracts import Context, stable_key
+from .host_persona import resolve_selected
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,8 @@ class AstrBotPersonaSource:
                 raise ValueError("native_explicit_lookup_unavailable")
             return await self.explicit_lookup(explicit_id)
         conversation_id = await self.conversation_persona(route)
-        persona_id, persona, _, special = await self.persona_manager.resolve_selected_persona(
+        persona_id, persona, special = await resolve_selected(
+            self.persona_manager,
             umo=route,
             conversation_persona_id=conversation_id,
             platform_name=self.platform_name(route),

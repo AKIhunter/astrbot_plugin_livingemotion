@@ -104,3 +104,19 @@ async def test_native_none_and_webchat_special_fail_closed():
         await source(context().route, None)
     with pytest.raises(ValueError, match="explicit_lookup"):
         await source(context().route, "explicit")
+
+async def test_host_without_conversation_argument_returns_three_items():
+    """AstrBot 4.30 起宿主只收 umo/platform_name，返回三项。"""
+
+    class Host:
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            assert platform_name == "aiocqhttp"
+            return "session-selected", {"prompt": "原生人格"}, False
+
+    source = AstrBotPersonaSource(
+        Host(),
+        conversation_persona=AsyncMock(return_value="conversation-selected"),
+        platform_name=lambda route: "aiocqhttp",
+        render=lambda native: native["prompt"],
+    )
+    assert (await source(context().route, None)).prompt == "原生人格"

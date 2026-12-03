@@ -16,7 +16,7 @@ author: AKIhunter
 # Public repository; commits and CI are recorded in GitHub.
 repo: https://github.com/AKIhunter/astrbot_plugin_livingemotion
 # Candidate gate; final four-host evidence is recorded in docs/compatibility.md.
-astrbot_version: ">=4.29.1,<=4.29.4"
+astrbot_version: ">=4.29.1,<=4.30.99"
 # 声明基础消息接入；主动投递与回执能力的差异见 docs/compatibility.md。
 support_platforms:
   - aiocqhttp
