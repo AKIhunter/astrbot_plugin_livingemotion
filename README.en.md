@@ -4,8 +4,8 @@
 
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
-[![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.29.4-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.2-3a8060)](CHANGELOG.md)
+[![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
+[![Version](https://img.shields.io/badge/version-0.14.3-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -45,7 +45,7 @@ Developer: [AKIhunter](https://github.com/AKIhunter). Feedback QQ group: 9913506
 
 ## 🚀 Getting Started
 
-1. Install from this repository on AstrBot 4.29.1–4.29.4 with Python 3.12 or later.
+1. Install from this repository on AstrBot 4.29.1–4.30.2 with Python 3.12 or later.
 2. Open the plugin page `livingemotion → Settings`, select your persona mode and save.
 3. Local mood rules work without model calls; enable generation and proactive features only as needed.
 4. Configure an IANA timezone before enabling sleep. Disabling sleep keeps the persona awake at 100% energy.
@@ -119,7 +119,7 @@ Enable wronged, hurt and shyness under Settings → Emotions, set Operating mode
 | Telegram, Discord | Basic emotion, relationships and reply injection; the QQ account list does not apply, and real platform delivery has not been verified |
 | WebChat | Currently rejected by the source code |
 
-- Host: AstrBot 4.29.1–4.29.4 with Python 3.12 or later; other versions need separate acceptance.
+- Host: AstrBot 4.29.1–4.30.2 with Python 3.12 or later; other versions need separate acceptance.
 - Upgrades: SQLite upgrades automatically to v9 without backfilling old history. New defaults only fill missing items, and explicitly saved values win.
 - Companion plugins: image receipts and original-promise settlement need LivingHello 2.9.0; the basic prompt mapping contract supports LH 2.8.0. LivingMemory is optional and reports unsupported when a capability is missing.
 - Credentials: model keys are configured in the host's model management page; plugin settings store Provider IDs. Never put credentials in public reports.
@@ -136,8 +136,8 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.2` (2026-12-03)
+Current version: `v0.14.3` (2026-12-03)
 
-- Relationship stages now use 0–25 / 26–50 / 51–75 / 76–99.0 / 99.1–100 bands with higher default score and event budgets; a unified request gate and owner-only proactive target mode are added, and untouched default relationship scores migrate to 260. Group member records migrate by their owning scope, and databases mis-marked by 0.14.0/0.14.1 are repaired on startup.
+- Compatible with both AstrBot 4.29.1 and 4.30.2: persona resolution adapts to either host signature and return shape; promise images use an equivalent wakeup event on 4.30 while 4.29 keeps the original cron event; the model chain reads both `agent` and `agent_runner` configuration keys.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).

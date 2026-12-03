@@ -349,8 +349,9 @@ class Generation:
     async def _host_model_chain(self, route):
         """快速开始页的「默认生成模型」与「备用生成模型」。
 
-        只读宿主为这个会话解析出来的 agent_runner 配置，不越界去碰别的插件，
-        也不替用户猜别的 provider。
+        只读宿主为这个会话解析出来的 Agent 配置（4.30 起键名为 ``agent``，
+        4.29 及以前为 ``agent_runner``），不越界去碰别的插件，也不替用户猜
+        别的 provider。
         """
         reader = getattr(self.host, "get_config", None)
         if reader is None:
@@ -361,7 +362,8 @@ class Generation:
             conf = reader(route) if route else reader()
             if inspect.isawaitable(conf):
                 conf = await conf
-            runner = (conf or {}).get("agent_runner") or {}
+            settings = conf or {}
+            runner = settings.get("agent") or settings.get("agent_runner") or {}
             model = (runner.get("config") or {}).get("model") or {}
             primary = str(model.get("provider_id") or "")
             fallbacks = [str(pid) for pid in (model.get("fallback_provider_ids") or [])

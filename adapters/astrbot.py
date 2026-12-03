@@ -7,6 +7,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, replace
 
 from ..contracts import ActorRole, Context, Event, SceneKind, rebuild_route, stable_key
+from .host_persona import resolve_selected
 from .identity import IdentityAdapter, IdentitySnapshot, context_from_event
 from .persona import NativePersona, PersonaAdapter, PersonaSnapshot
 
@@ -50,8 +51,9 @@ class AstrBotBridge:
         conv = await conversations.get_conversation(route, cid) if cid else None
         source = next((s for s in self.sources.values() if s.context.route == route), None)
         platform = source.event().platform_meta.name if source and source.event() else ""
-        pid, persona, _, special = await manager.resolve_selected_persona(
-            umo=route, conversation_persona_id=conv.persona_id if conv else None,
+        pid, persona, special = await resolve_selected(
+            manager, umo=route,
+            conversation_persona_id=conv.persona_id if conv else None,
             platform_name=platform,
         )
         if special:
