@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.3` (2026-12-03)
+Current version: `v0.14.3` (2026-12-04)
 
 - Compatible with both AstrBot 4.29.1 and 4.30.2: persona resolution adapts to either host signature and return shape; promise images use an equivalent wakeup event on 4.30 while 4.29 keeps the original cron event; the model chain reads both `agent` and `agent_runner` configuration keys.
+- Promise cards show a local countdown, actual send time and delay bucket; times follow the configured timezone, and unknown values are labelled instead of styled as errors.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).

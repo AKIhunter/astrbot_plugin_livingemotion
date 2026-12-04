@@ -37,6 +37,10 @@
 .promise-target { overflow-wrap: anywhere; }
 .promise-when { text-align: right; font-size: 12px; line-height: 18px; color: var(--muted); }
 .promise-at { display: block; color: var(--text); font: 12px/18px var(--mono); overflow-wrap: anywhere; }
+.promise-bucket { color: var(--muted); overflow-wrap: anywhere; }
+.promise-eta { display: block; color: var(--text); font-variant-numeric: tabular-nums; }
+.promise-eta-unknown { color: var(--muted); }
+.promise-sent { display: block; color: var(--accent); overflow-wrap: anywhere; }
 .promise-brief { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .promise-preview { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .promise-expand, .promise-collapse { flex: none; font-size: 12px; color: var(--accent); }

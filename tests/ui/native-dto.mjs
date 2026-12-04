@@ -8704,13 +8704,13 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-02T10:34:14.155224+00:00",
+  "captured_at": "2026-12-04T06:47:17.590558+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
     "config.py": "21548b8c127a805b63ebc5cc17670d899b6e1c096175527b1fdeae702b0b1d14",
     "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
-    "runtime/console.py": "f722b322966160f0f5c3c4e70a0ae98bc8e23234cc4fb8b44ac71a1a98d4f885",
+    "runtime/console.py": "3865bbb704e8c625719a8ace8cf6ff867307779621e9f2ddc38548fd6fc34c9b",
     "runtime/config_help.py": "b646f9fefd490607894267de6924efa0430c821e863b04edb740ecc104015642",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
     "storage/sqlite.py": "c7d93c19fbf057d42afcd147f7218419c159114227f990b33158a90bcb1fb87d",

@@ -1402,6 +1402,7 @@ class Console:
                     "reason": row.get("last_error", ""),
                     "advance_count": int(row.get("advance_count") or 0),
                     "created_at": row["created_at"],
+                    "sent_at": row.get("sent_at"),
                     "due_at": row["due_at"],
                     "original_due_at": row["original_due_at"],
                     "context_id": target.account_key if target else "",

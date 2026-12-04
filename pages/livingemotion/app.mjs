@@ -735,8 +735,42 @@ function promiseStatus(item) {
   if (item.status === "running") return t("执行中");
   return t(item.reason ? "等待重试" : "待执行");
 }
+const PROMISE_TICK_SECONDS = 15;
+// 时间统一按配置时区展示；缺失或非法值只标为未知，不渲染成错误红。
 function promiseTime(value) {
-  return date(value, state.data?.config?.values?.timezone, { year: "numeric", second: "2-digit" });
+  if (value === undefined || value === null || value === "") return t("时间未知");
+  const parsed = new Date(typeof value === "number" ? value * 1000 : value);
+  if (Number.isNaN(parsed.getTime())) return t("时间未知");
+  return date(value, text(state.data?.config?.values?.timezone, "") || "Asia/Shanghai",
+    { year: "numeric", second: "2-digit" });
+}
+function promiseCountdownText(deadline, now) {
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1000));
+  if (remaining <= 0) return t("即将发送");
+  return t("还剩 {0} 分 {1} 秒", [Math.floor(remaining / 60), remaining % 60]);
+}
+// 服务端 eta_seconds 只作为锚点，本地每秒递减；真实发出仍受调度 tick 与模型生成影响。
+function promiseCountdown(item) {
+  if (item.status === "sent" || (item.sent_at !== undefined && item.sent_at !== null)) {
+    return node("span", t("已发送 {0}", [promiseTime(item.sent_at)]), "promise-sent");
+  }
+  if (item.eta_seconds === undefined || item.eta_seconds === null) {
+    return node("span", t("时间未知"), "promise-eta promise-eta-unknown");
+  }
+  const eta = Number(item.eta_seconds);
+  if (!Number.isFinite(eta)) {
+    return node("span", t("时间未知"), "promise-eta promise-eta-unknown");
+  }
+  const deadline = Date.now() + Math.max(0, eta) * 1000;
+  const element = node("span", promiseCountdownText(deadline, Date.now()), "promise-eta");
+  element.dataset.promiseDeadline = String(deadline);
+  return element;
+}
+function tickPromiseCountdowns() {
+  const now = Date.now();
+  for (const element of document.querySelectorAll("[data-promise-deadline]")) {
+    element.textContent = promiseCountdownText(Number(element.dataset.promiseDeadline), now);
+  }
 }
 function renderPromisePanel(data) {
   const host = $("behavior-promises");
@@ -770,10 +804,14 @@ function renderPromisePanel(data) {
       controlled(String(item.target_label || t("用户 ID"))),
       controlled(String(item.target_id || t("未记录"))),
     ]), "promise-target"));
+    if (text(item.bucket_label, "")) {
+      meta.append(node("span", t("档位 {0}", [item.bucket_label]), "promise-bucket"));
+    }
     const when = node("div", undefined, "promise-when");
     when.append(node("span", ["waiting", "unknown"].includes(item.status) ? t("原定时间") : t("执行时间")));
     when.append(node("time", promiseTime(["waiting", "unknown"].includes(item.status)
       ? item.original_due_at : item.due_at), "promise-at"));
+    when.append(promiseCountdown(item));
     head.append(meta, when);
     const brief = node("div", undefined, "promise-brief");
     brief.append(node("span", controlled(String(item.description || "")), "promise-preview"),
@@ -815,7 +853,9 @@ function renderPromisePanel(data) {
     });
     cards.append(card);
   }
-  host.replaceChildren(node("p", t("共 {0} 项", [data.total ?? items.length]), "hint"), cards);
+  host.replaceChildren(node("p", t("共 {0} 项", [data.total ?? items.length]), "hint"),
+    node("p", t("实际发出受 {0} 秒一次 tick 与模型生成影响，不保证秒级准时。",
+      [PROMISE_TICK_SECONDS]), "hint"), cards);
   if (focused) [...cards.children].find(card => card.dataset.promiseId === focused)
     ?.querySelector("summary").focus({ preventScroll: true });
 }
@@ -2122,8 +2162,10 @@ async function boot() {
     if (!document.hidden && state.section === "behavior" && state.data &&
         !state.behaviorLogLoading) void loadBehaviorOutcome($("behavior-outcome"));
   }, 5000);
+  // 承诺倒计时只在本地每秒递减，数据仍由既有自动刷新校准。
+  const promiseUpdate = setInterval(tickPromiseCountdowns, 1000);
   window.addEventListener("pagehide", () => {
-    clearInterval(autoUpdate); clearInterval(behaviorUpdate); clearInterval(environmentClock);
+    clearInterval(autoUpdate); clearInterval(behaviorUpdate); clearInterval(promiseUpdate); clearInterval(environmentClock);
     state.generation++; state.recordGeneration++;
   }, { once: true });
 }

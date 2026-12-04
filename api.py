@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 from .config import Config
+from .cron_compat import is_cron_wakeup
 from .domain.relationship import initial_relationship
 from .contracts import (
     API_VERSION,
@@ -340,7 +341,8 @@ class LivingEmotionAPI:
         app = self._application
         if not self._active or not self._config.enabled or app is None or app.closed:
             raise ValueError("plugin_unavailable")
-        timed = bool(event.get_extra("cron_job") or event.get_extra("livingemotion:promise_id"))
+        timed = bool(is_cron_wakeup(event)
+                     or event.get_extra("livingemotion:promise_id"))
         handoff = bool(event.get_extra("_livinghello_image_failure"))
         if context is None and (timed or handoff):
             # 宿主 cron 没有入站消息钩子：只从已登记的真实会话重建来源。
@@ -473,7 +475,7 @@ class LivingEmotionAPI:
             from .storage.promise_store import is_adjustment
             getter = getattr(event, "get_message_str", None)
             user_text = getter() if callable(getter) else getattr(event, "message_str", "")
-            if (event.get_extra("cron_job") or event.get_extra("livingemotion:promise_id")
+            if (is_cron_wakeup(event) or event.get_extra("livingemotion:promise_id")
                     or not is_adjustment(user_text)):
                 return self._result("rejected", "user_adjustment_required")
             rows = list(await app._promises().active(scope))
@@ -513,7 +515,7 @@ class LivingEmotionAPI:
             app = self._application
             binding = event.get_extra("_livinghello_image_binding")
             if (not app.config.promise_enabled or not app.promise_actions_active()
-                    or event.get_extra("cron_job")
+                    or is_cron_wakeup(event)
                     or not isinstance(binding, dict)
                     or binding.get("use_reference") is not False
                     or any(not isinstance(binding.get(k), str) or not 1 <= len(binding[k]) <= n

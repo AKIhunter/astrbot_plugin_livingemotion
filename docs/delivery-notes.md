@@ -14,6 +14,7 @@ node tests/ui/omissions-browser.test.mjs
 npm --prefix tests/ui run test:browser
 node tests/ui/sleep-master-browser.test.mjs
 node tests/ui/promise-cancel-browser.test.mjs
+node tests/ui/promise-display-browser.test.mjs
 ```
 
 ## 检查分层
