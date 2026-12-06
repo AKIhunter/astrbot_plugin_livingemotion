@@ -662,4 +662,3 @@ def test_external_summary_without_source_ids_falls_back_to_profile():
 def test_window_per_scope_upper_bound_is_available():
     assert Config.from_mapping({"window_per_scope": 600}).window_per_scope == 600
     assert Config.from_mapping({"model_input_tokens": 200000}).model_input_tokens == 200000
-
