@@ -148,4 +148,20 @@ async def test_active_promise_panel_has_required_fields_and_never_mutates(le_sto
     assert row["retry_count"] == 2 and row["prompt_retry_count"] == 1
     assert row["waiting_deadline"] == le_store.clock() + 600
     assert row["target_id"] == le_context.scene_id
+    assert row["sent_at"] is None
     assert await promises.get(created["promise_id"]) == before
+
+
+async def test_active_promise_panel_exposes_sent_at(le_store, le_context):
+    await le_store.register_context(le_context)
+    promises = PromiseStore(le_store)
+    created = await promises.create(le_context, description="synthetic reminder", note="",
+                                    bucket="稍后", due_at=le_store.clock() + 60)
+    sent_at = le_store.clock() + 3
+    await le_store._run(lambda db: db.execute(
+        "UPDATE promises SET sent_at=? WHERE promise_id=?", (sent_at, created["promise_id"])))
+    service = SimpleNamespace(promises=promises, retry_limit=3, wait_timeout=600)
+    app = SimpleNamespace(config=replace(Config(), promise_enabled=True), store=le_store,
+                          _promises=lambda: service)
+    panel = await Console._promise_panel(app, "")
+    assert panel["items"][0]["sent_at"] == sent_at

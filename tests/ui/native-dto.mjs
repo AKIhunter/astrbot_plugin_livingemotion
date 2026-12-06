@@ -60,7 +60,7 @@ export const nativeDTO = {
       "emotion_quiet_start_hour": 3,
       "emotion_quiet_end_hour": 8,
       "emotion_intensity": "normal",
-      "model_input_tokens": 32768,
+      "model_input_tokens": 200000,
       "model_output_tokens": 1024,
       "model_timeout_seconds": 30,
       "window_days": 7,
@@ -1036,11 +1036,11 @@ export const nativeDTO = {
         "key": "model_input_tokens",
         "label": "模型输入上限",
         "section": "emotion",
-        "value": 32768,
+        "value": 200000,
         "type": "integer",
         "advanced": true,
         "help": "每次后台模型任务的输入预算。",
-        "details": "历史字段名保留；实际按完整请求UTF-8字节上界估计，范围1–32768，不是账单Token。",
+        "details": "范围1–200000；20万不是目标值，素材少时按实际使用，只有超过才降级。",
         "example": "中文通常占多个字节，不能把此值当作可输入字符数。",
         "parent": "emotion_model_enabled",
         "level": 1,
@@ -2764,7 +2764,8 @@ export const nativeDTO = {
         {
           "stem": "relationship_prompt",
           "title": "关系与行动边界",
-          "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
+          "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成",
+          "help": "这是写给 TA 看的「相处规矩」：说话能有多亲近、哪些请求可以答应、答应后怎么交代，都看这段文字。打开右边的开关后，TA 每次正常回话都会先按它想一想，所以会更有分寸：熟人可以自然亲近，不熟的人保持距离；做不到就直说，不硬答应；答应了就按真实进度讲，不反复保证，也不假装做完。它只影响正常聊天的说法；请求能不能做、会不会被拒绝、答应的事到时间会不会真的去做，仍由插件另外判断。拿不准就先用预置，改完记得保存。"
         },
         {
           "stem": "night_prompt",
@@ -3144,7 +3145,7 @@ export const nativeDTO = {
         "emotion_quiet_start_hour": 3,
         "emotion_quiet_end_hour": 8,
         "emotion_intensity": "normal",
-        "model_input_tokens": 32768,
+        "model_input_tokens": 200000,
         "model_output_tokens": 1024,
         "model_timeout_seconds": 30,
         "window_days": 7,
@@ -4120,11 +4121,11 @@ export const nativeDTO = {
           "key": "model_input_tokens",
           "label": "模型输入上限",
           "section": "emotion",
-          "value": 32768,
+          "value": 200000,
           "type": "integer",
           "advanced": true,
           "help": "每次后台模型任务的输入预算。",
-          "details": "历史字段名保留；实际按完整请求UTF-8字节上界估计，范围1–32768，不是账单Token。",
+          "details": "范围1–200000；20万不是目标值，素材少时按实际使用，只有超过才降级。",
           "example": "中文通常占多个字节，不能把此值当作可输入字符数。",
           "parent": "emotion_model_enabled",
           "level": 1,
@@ -5848,7 +5849,8 @@ export const nativeDTO = {
           {
             "stem": "relationship_prompt",
             "title": "关系与行动边界",
-            "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
+            "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成",
+            "help": "这是写给 TA 看的「相处规矩」：说话能有多亲近、哪些请求可以答应、答应后怎么交代，都看这段文字。打开右边的开关后，TA 每次正常回话都会先按它想一想，所以会更有分寸：熟人可以自然亲近，不熟的人保持距离；做不到就直说，不硬答应；答应了就按真实进度讲，不反复保证，也不假装做完。它只影响正常聊天的说法；请求能不能做、会不会被拒绝、答应的事到时间会不会真的去做，仍由插件另外判断。拿不准就先用预置，改完记得保存。"
           },
           {
             "stem": "night_prompt",
@@ -8704,13 +8706,13 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-02T10:34:14.155224+00:00",
+  "captured_at": "2026-12-04T06:47:17.590558+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
     "config.py": "21548b8c127a805b63ebc5cc17670d899b6e1c096175527b1fdeae702b0b1d14",
     "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
-    "runtime/console.py": "f722b322966160f0f5c3c4e70a0ae98bc8e23234cc4fb8b44ac71a1a98d4f885",
+    "runtime/console.py": "3865bbb704e8c625719a8ace8cf6ff867307779621e9f2ddc38548fd6fc34c9b",
     "runtime/config_help.py": "b646f9fefd490607894267de6924efa0430c821e863b04edb740ecc104015642",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
     "storage/sqlite.py": "c7d93c19fbf057d42afcd147f7218419c159114227f990b33158a90bcb1fb87d",

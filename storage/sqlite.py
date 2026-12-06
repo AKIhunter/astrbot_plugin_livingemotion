@@ -915,7 +915,7 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
 
     async def read_window(self, context: Context, *, after_seq: int = 0,
                           limit: int = 200) -> list[dict[str, Any]]:
-        if type(limit) is not int or limit < 1 or limit > 200:
+        if type(limit) is not int or limit < 1 or limit > 600:
             raise ValueError("invalid window limit")
         limit = min(limit, self.config.window_per_scope)
         cutoff = self._now() - self.config.window_days * 86400

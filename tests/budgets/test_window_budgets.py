@@ -104,7 +104,7 @@ async def test_lower_ttl_cleanup_inactive_sources(rig, record_property):
 
 
 @pytest.mark.parametrize("field,value", (
-    ("window_days", 8), ("window_per_scope", 201), ("window_global", 10001),
+    ("window_days", 8), ("window_per_scope", 601), ("window_global", 10001),
     ("body_max_chars", 8001),
 ))
 def test_window_hard_maxima_cannot_be_raised(field, value):

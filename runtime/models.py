@@ -710,8 +710,17 @@ class Generation:
                 if result.get("status") in ("created", "duplicate") and auto_memory is not None:
                     await auto_memory.ingest_experience(experience, generations=fresh)
                 return result
-            if not all([await guard(source, gen) for source, gen in generations]):
-                return {"status": "rejected", "reason_code": "context_changed"}
+            for source, gen in generations:
+                if source.scope_key == experience.context.scope_key:
+                    if not await guard(source, gen):
+                        return {"status": "rejected", "reason_code": "context_changed"}
+                    continue
+                # Multi-session diary sources are read-only local evidence.
+                # Their generation is the CAS boundary; per-item provenance
+                # was validated before generation.  Do not require a live
+                # bridge event for every historical scope.
+                if await self.store.get_generation(source) != gen:
+                    return {"status": "rejected", "reason_code": "context_changed"}
             day = (experience.period if experience.kind.value == "diary" else
                    datetime.fromtimestamp(experience.created_at, ZoneInfo(
                        self.config.timezone or "Asia/Shanghai")).date().isoformat())

@@ -7,10 +7,20 @@ from zoneinfo import ZoneInfo
 from astrbot.api import logger
 
 from ..adapters.weather import WeatherReport
-from ..contracts import ContentKind, Experience, prompt_json
-from ..prompt_precision import EMOTION_FIELDS, prompt_mood, prompt_numbers
+from ..contracts import ContentKind, Experience
+from ..prompt_precision import prompt_mood
 from ..runtime.background import ModelResultUnknown
-from .experience import SYSTEM_PROMPT, parse_entry, perspective, _plain, emotion_snapshot
+from .experience import (
+    parse_entry,
+    system_prompt_for,
+    _plain,
+    emotion_snapshot,
+)
+from .experience_input import (
+    DIARY_MATERIAL_CHARS,
+    payload_for_experience,
+    payload_json,
+)
 from ..storage.experiences import owner_key
 from ..domain.dreaming import DEFAULT_THEMES, dream_profile
 
@@ -34,6 +44,9 @@ class ManualSnapshot:
     mood: object = None
     themes: tuple = DEFAULT_THEMES
     current_emotions: object = None
+    relationships: tuple = ()
+    source_summary: dict | None = None
+    input_tokens: int = 200000
 
 
 class ManualExperienceService:
@@ -99,28 +112,133 @@ class ManualExperienceService:
                             weather = candidate
                     except Exception:
                         pass
-                # 六情绪是五维的纯函数投影，天气不再叠加到这里。
-                emotions = dict(snapshot.mood or {})
-                data = prompt_json({
-                    "purpose": snapshot.kind, "narrator": "bot_first_person",
-                    "persona": snapshot.persona,
-                    "program_header": {"date": snapshot.day, "timezone": snapshot.timezone,
-                                       "city": snapshot.home_city or "未配置"},
-                    "body_character_limit": min(2000, snapshot.body_chars),
-                    "mood": {"emotions": prompt_numbers(emotions, EMOTION_FIELDS),
-                             "basis": "daily_recorded_mean"},
-                    "dream": prompt_mood(dream_profile(emotions, snapshot.themes))
-                             if snapshot.kind == "dream" else None,
-                    "grounding": ("Use verified materials only." if snapshot.materials else
-                                  "无已验证当日经历。日记仅作人格自省，不编造聊天、行程或真实事件；"
-                                  "梦境是想象，必须明确说明。"),
-                    "materials": [{"source_id": m.evidence.source_id,
-                                   "kind": m.evidence.kind.value,
-                                   "perspective": perspective(m.evidence), "text": m.text[:1200]}
-                                  for m in snapshot.materials],
-                })
-                if not 0 < snapshot.binding.count(SYSTEM_PROMPT, data) <= 32768:
-                    raise ValueError("input_token_limit")
+                # 手动与自动共用同一套 payload：场景标签、关系、记忆、情绪弧线
+                # 都来自共享 builder，避免两套逻辑漂移。
+                mood = dict(snapshot.mood or {})
+                if "emotions" not in mood:
+                    # Older callers/tests supplied the six-axis map directly.
+                    mood = {"emotions": dict(mood), "basis": "daily_recorded_mean"}
+                emotions = dict(mood.get("emotions") or {})
+                dream = (prompt_mood(dream_profile(emotions, snapshot.themes))
+                         if snapshot.kind == "dream" else None)
+                system = system_prompt_for(snapshot.kind)
+                hard_limit = min(int(snapshot.input_tokens), 200000)
+
+                def attempt(selected, chars):
+                    payload = payload_for_experience(
+                        snapshot.kind,
+                        context=snapshot.context,
+                        persona_text=snapshot.persona,
+                        mood=prompt_mood(mood) if mood else None,
+                        dream=dream,
+                        materials=tuple(selected),
+                        relationships=snapshot.relationships,
+                        diary_day=snapshot.day,
+                        home_city=snapshot.home_city,
+                        timezone=snapshot.timezone,
+                        body_chars=snapshot.body_chars,
+                        material_chars=chars,
+                    )
+                    text = payload_json(payload)
+                    tokens = snapshot.binding.count(system, text)
+                    return text, tokens
+
+                if snapshot.kind == "diary":
+                    # Same rule as automatic diary: try all material first,
+                    # then drop whole windows only when the actual token count
+                    # exceeds the safety cap.
+                    try:
+                        data, tokens = attempt(
+                            snapshot.materials, DIARY_MATERIAL_CHARS)
+                        if not 0 < tokens <= hard_limit:
+                            raise ValueError("input_token_limit")
+                        selected = tuple(snapshot.materials)
+                    except ValueError:
+                        selected = ()
+                        data = ""
+                        window_end = len(snapshot.materials)
+                        while (
+                            window_end > 0
+                            and not snapshot.materials[window_end - 1].window
+                        ):
+                            window_end -= 1
+                        for count in range(
+                            len(snapshot.materials) - 1, window_end - 1, -1
+                        ):
+                            try:
+                                data, tokens = attempt(
+                                    snapshot.materials[:count], DIARY_MATERIAL_CHARS)
+                            except ValueError:
+                                continue
+                            if 0 < tokens <= hard_limit:
+                                selected = tuple(snapshot.materials[:count])
+                                break
+                        window_only = tuple(
+                            item for item in snapshot.materials if item.window)
+                        human_only = tuple(
+                            item for item in window_only
+                            if item.evidence.kind == ContentKind.INTERACTION)
+                        if not selected:
+                            for candidate in (window_only, human_only):
+                                try:
+                                    data, tokens = attempt(
+                                        candidate, DIARY_MATERIAL_CHARS)
+                                except ValueError:
+                                    continue
+                                if 0 < tokens <= hard_limit:
+                                    selected = candidate
+                                    break
+                        if not selected:
+                            starts = []
+                            last_window = None
+                            for index, item in enumerate(human_only):
+                                key = item.window or f"single:{item.evidence.source_id}:{index}"
+                                if key != last_window:
+                                    starts.append(index)
+                                    last_window = key
+                            for keep in range(len(starts) - 1, 0, -1):
+                                count = starts[keep]
+                                try:
+                                    data, tokens = attempt(
+                                        human_only[:count], DIARY_MATERIAL_CHARS)
+                                except ValueError:
+                                    continue
+                                if 0 < tokens <= hard_limit:
+                                    selected = tuple(human_only[:count])
+                                    break
+                        if not selected:
+                            first_count = starts[1] if len(starts) > 1 else len(human_only)
+                            for chars in (800, 600, 400, 300, 200, 120):
+                                try:
+                                    data, tokens = attempt(
+                                        human_only[:first_count], chars)
+                                except ValueError:
+                                    continue
+                                if 0 < tokens <= hard_limit:
+                                    selected = tuple(human_only[:first_count])
+                                    break
+                        if not selected:
+                            data, tokens = attempt((), 0)
+                            if not 0 < tokens <= hard_limit:
+                                raise ValueError("input_token_limit")
+                            selected = ()
+                else:
+                    plans = [
+                        (len(snapshot.materials), 1200),
+                        (len(snapshot.materials), 600), (6, 600),
+                        (3, 400), (1, 300), (0, 0),
+                    ]
+                    selected = ()
+                    data = ""
+                    for count, chars in plans:
+                        count = min(count, len(snapshot.materials))
+                        data, tokens = attempt(
+                            snapshot.materials[:count], chars)
+                        if 0 < tokens <= hard_limit:
+                            selected = tuple(snapshot.materials[:count])
+                            break
+                    else:
+                        raise ValueError("input_token_limit")
                 if not await self.current(snapshot):
                     raise ValueError("persona_or_model_changed")
                 if not await self.store.mark_experience_job(snapshot.request_id, "running", "generating"):
@@ -128,23 +246,31 @@ class ManualExperienceService:
                 await self.store.record_manual_dispatch(
                     snapshot.request_id, snapshot.context, snapshot.day, snapshot.kind)
                 dispatched = True
-                raw = await asyncio.wait_for(snapshot.binding.generate(SYSTEM_PROMPT, data, 8192, 90), 90)
-                parsed = parse_entry(raw, allowed_sources={m.evidence.source_id for m in snapshot.materials},
+                raw = await asyncio.wait_for(
+                    snapshot.binding.generate(system, data, 8192, 90), 90)
+                parsed = parse_entry(raw, allowed_sources={m.evidence.source_id for m in selected},
                                      max_chars=min(2000, snapshot.body_chars))
                 if not await self.current(snapshot):
                     raise ValueError("persona_or_model_changed")
                 header = (f"日期：{snapshot.day}\n住所：{snapshot.home_city or '未配置'}\n"
                           f"天气：{weather.summary if weather.status == 'ok' else '未获取'}\n\n"
                           if snapshot.kind == "diary" else f"日期：{snapshot.day} · 想象\n\n")
+                if snapshot.kind == "diary":
+                    emotional = emotion_snapshot(
+                        dict(mood.get("emotions") or {}), at=snapshot.accepted_at)
+                    emotional["peak"] = mood.get("peak")
+                    emotional["timeline"] = mood.get("timeline")
+                else:
+                    emotional = emotion_snapshot(
+                        dict(snapshot.current_emotions or {}), at=snapshot.accepted_at)
                 entry = Experience(
                     "", snapshot.context, ContentKind(snapshot.kind), snapshot.day,
                     snapshot.accepted_at, header + parsed.body,
-                    evidence=tuple(m.evidence for m in snapshot.materials
+                    evidence=tuple(m.evidence for m in selected
                                    if m.evidence.source_id in parsed.source_ids),
                     expires_at=snapshot.accepted_at + snapshot.retention_days * 86400, clarity=1.0,
                     title=parsed.title if snapshot.kind == "diary" else "",
-                    emotion_snapshot=                    emotion_snapshot(
-                        dict(snapshot.current_emotions or {}), at=snapshot.accepted_at))
+                    emotion_snapshot=emotional)
                 await self.commit(snapshot, entry)
                 await self.store.finish_quota("manual:" + snapshot.request_id,
                                              status="succeeded", reason_code="private_archive_updated")

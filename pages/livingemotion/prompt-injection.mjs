@@ -1,4 +1,5 @@
 import { node, button } from "./dom.mjs";
+import { t } from "./i18n.mjs?v=0.14.6-20261206-r1";
 
 const invalidText = value => Array.from(value).some(c => c.length === 1 &&
   c.charCodeAt(0) >= 0xD800 && c.charCodeAt(0) <= 0xDFFF);
@@ -57,8 +58,7 @@ function renderCharacter(section, state, catalog, updateControls) {
     else if (area !== document.activeElement) load();
     else paint();
   };
-  article.append(label, node("p", "在本页选择毒舌、可爱、温柔或自定义并保存。开启注入当前文字；关闭保留各自草稿。关系描述与情绪独立影响表达。", "hint"),
-    select, area, count, button("恢复当前预置", () => {
+  article.append(label, select, area, count, button("恢复当前预置", () => {
       if (select.value === "custom") edit("character_custom_text", "");
       else { const next = {...edits()}; delete next[select.value]; edit("character_preset_texts", JSON.stringify(next)); }
       load();
@@ -68,16 +68,24 @@ function renderCharacter(section, state, catalog, updateControls) {
 
 export function renderPromptInjection(section, state, updateControls) {
   const catalog = state.data.config.prompt_injection;
-  section.append(node("p", "功能提示词为预置，随对应功能提供；普通提示词独立开关，可编辑并统一保存。", "hint"));
   if (!catalog) {
     section.append(node("p", "提示词读取失败，请检查插件版本。", "empty"));
     return;
   }
-  if (catalog.characters) renderCharacter(section, state, catalog, updateControls);
-  const coreLabel = node("label", "通用说明 · 预置", "prompt-switch");
+
+  const readonly = node("details", undefined, "prompt-zone");
+  readonly.open = false;
+  const readonlySummary = node("summary", undefined, "prompt-zone-summary");
+  readonlySummary.append(node("span", "预制", "prompt-zone-title"),
+    node("span", "内置只读，不能改", "prompt-zone-tag"));
+  readonly.append(readonlySummary);
+
+  const coreRow = node("div", undefined, "prompt-heading");
+  const coreLabel = node("label", "通用说明（只读）", "prompt-title");
   const coreToggle = node("input"); coreToggle.type = "checkbox"; coreToggle.id = "config-prompt_core_enabled";
   coreToggle.dataset.editable = "true";
-  coreLabel.htmlFor = coreToggle.id; coreLabel.append(coreToggle);
+  coreLabel.htmlFor = coreToggle.id;
+  coreRow.append(coreLabel, coreToggle);
   const currentCore = () => Object.hasOwn(state.draft, "prompt_core_enabled") ? state.draft.prompt_core_enabled : state.data.config.values.prompt_core_enabled;
   coreToggle.checked = currentCore() !== false;
   coreToggle.addEventListener("change", () => {
@@ -87,27 +95,55 @@ export function renderPromptInjection(section, state, updateControls) {
   });
   coreLabel.dataset.promptStem = "core";
   coreLabel._syncPrompt = () => { coreToggle.checked = currentCore() !== false; };
-  section.append(coreLabel, node("p", "在本页调整。开启注入下方共享、情绪和关系说明；关闭不注入这些说明，动态关系描述仍保留。", "hint"));
-  const core = node("details", undefined, "prompt-core");
-  core.append(node("summary", "预置提示词"));
-  core.open = state.promptReadonlyOpen === true;
-  core.addEventListener("toggle", () => { state.promptReadonlyOpen = core.open; });
+  const coreArticle = node("article", undefined, "prompt-entry");
+  coreArticle.append(coreRow);
+  readonly.append(coreArticle);
+
   for (const item of [...catalog.shared || [], ...catalog.core || []]) {
     const article = node("article", undefined, "prompt-entry");
     article.append(node("h4", item.title), node("p", item.scope, "micro"),
       node("pre", item.text, "prompt-readonly"));
-    core.append(article);
+    readonly.append(article);
   }
-  section.append(core, node("h3", "普通提示词"));
+
+  const custom = node("details", undefined, "prompt-zone");
+  custom.open = true;
+  const customSummary = node("summary", undefined, "prompt-zone-summary");
+  customSummary.append(node("span", "通配", "prompt-zone-title"),
+    node("span", "可自己改，打开才生效", "prompt-zone-tag"));
+  custom.append(customSummary);
+  if (catalog.characters) renderCharacter(custom, state, catalog, updateControls);
+
   for (const item of catalog.ordinary || []) {
-    if (!state.data.config.values[item.stem + "_enabled"] &&
-        state.data.config.values[item.stem + "_text"] === item.default) continue;
     const enabledKey = item.stem + "_enabled", textKey = item.stem + "_text";
     const article = node("article", undefined, "prompt-entry");
-    const label = node("label", item.title, "prompt-switch");
     const toggle = node("input"); toggle.type = "checkbox";
     toggle.id = "config-" + enabledKey; toggle.dataset.key = enabledKey; toggle.dataset.editable = "true";
-    label.htmlFor = toggle.id; label.append(toggle);
+    const heading = node("div", undefined, "prompt-heading");
+    const title = node("label", item.title, "prompt-title");
+    title.htmlFor = toggle.id;
+    heading.append(title);
+    // 说明只在标题右侧问号里出现：悬浮看 title，点开显示浮层，不占用正文。
+    let help = null;
+    if (item.help) {
+      const helpId = `prompt-help-${item.stem}`;
+      help = node("div", item.help, "prompt-help-popover");
+      help.id = helpId; help.hidden = true;
+      help.setAttribute("role", "tooltip");
+      const wrap = node("span", undefined, "prompt-help-wrap");
+      const helpButton = button("?", () => {
+        const expanded = helpButton.getAttribute("aria-expanded") !== "true";
+        helpButton.setAttribute("aria-expanded", String(expanded));
+        help.hidden = !expanded;
+      }, "help-button prompt-help-button");
+      helpButton.setAttribute("aria-label", t("查看{0}的说明", [item.title]));
+      helpButton.setAttribute("aria-controls", helpId);
+      helpButton.setAttribute("aria-expanded", "false");
+      helpButton.title = item.help;
+      wrap.append(helpButton);
+      heading.append(wrap);
+    }
+    heading.append(toggle);
     const area = node("textarea"); area.rows = 5; area.spellcheck = false;
     area.id = "config-" + textKey; area.dataset.key = textKey; area.dataset.editable = "true";
     area.setAttribute("aria-label", item.title + " · 提示词");
@@ -132,16 +168,18 @@ export function renderPromptInjection(section, state, updateControls) {
     }
     toggle.addEventListener("change", () => edit(enabledKey, toggle.checked));
     area.addEventListener("input", () => edit(textKey, area.value));
-    article.append(label, node("p", "开启后在本页编辑并保存，普通主回复追加本项；关闭保留文本。功能指令始终按原功能提供。", "hint"),
-      area, count, button("恢复预置", () => { area.value = item.default; edit(textKey, area.value); }));
+    article.append(heading);
+    if (help) article.append(help);
+    article.append(area, count, button("恢复预置", () => { area.value = item.default; edit(textKey, area.value); }));
     article.dataset.promptStem = item.stem;
     article._syncPrompt = () => {
       if (!Object.hasOwn(state.draft, enabledKey)) toggle.checked = state.data.config.values[enabledKey] === true;
       if (!Object.hasOwn(state.draft, textKey) && area !== document.activeElement) area.value = state.data.config.values[textKey] ?? item.default;
       paint();
     };
-    section.append(article); paint();
+    custom.append(article); paint();
   }
+  section.append(readonly, custom);
 }
 
 export function syncPromptInjection(root) {

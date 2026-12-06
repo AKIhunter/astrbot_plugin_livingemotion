@@ -10,12 +10,29 @@
   color-scheme: light;
 }
 /* 功能文案只读；普通文案平铺，沿用现有主题与控件。 */
-.prompt-entry { margin: 14px 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.prompt-entry { position: relative; margin: 14px 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .prompt-entry h4 { margin: 0 0 4px; }
 .prompt-readonly { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; font: inherit; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 .prompt-entry textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
 .prompt-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
 .prompt-switch input { width: 18px; height: 18px; }
+/* 预制 / 通配两个折叠区；默认收起，点标题展开。 */
+.prompt-zone { border-top: 1px solid var(--line); }
+.prompt-zone > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; padding: 12px 0; cursor: pointer; list-style: none; }
+.prompt-zone > summary::-webkit-details-marker { display: none; }
+.prompt-zone > summary::after { content: "展开"; margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
+.prompt-zone[open] > summary::after { content: "收起"; }
+.prompt-zone-title { font-size: 16px; font-weight: 600; }
+.prompt-zone-tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.prompt-zone .prompt-entry:first-of-type { margin-top: 0; }
+/* 标题右侧问号；说明浮层不占正文。 */
+.prompt-heading { display: flex; align-items: center; gap: 8px; }
+.prompt-heading .prompt-title { font-weight: 600; min-width: 0; }
+.prompt-heading > input[type="checkbox"] { width: 18px; height: 18px; margin-left: auto; flex: 0 0 auto; }
+.prompt-help-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.prompt-heading .prompt-help-button { flex: 0 0 auto; width: 24px; height: 24px; min-height: 24px; font-size: 12px; }
+.prompt-help-popover { position: absolute; top: 42px; left: 0; z-index: 20; width: min(520px, 100%); max-height: 50vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 30px rgba(0, 0, 0, .16); color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.65; white-space: normal; overflow-wrap: anywhere; }
+.prompt-entry > select, .prompt-entry > textarea { margin-top: 8px; }
 /* 真实发送与测试发送并排；空出的右侧给承诺列表。 */
 .behavior-action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .behavior-action-row > * { min-width: 0; }
@@ -37,6 +54,10 @@
 .promise-target { overflow-wrap: anywhere; }
 .promise-when { text-align: right; font-size: 12px; line-height: 18px; color: var(--muted); }
 .promise-at { display: block; color: var(--text); font: 12px/18px var(--mono); overflow-wrap: anywhere; }
+.promise-bucket { color: var(--muted); overflow-wrap: anywhere; }
+.promise-eta { display: block; color: var(--text); font-variant-numeric: tabular-nums; }
+.promise-eta-unknown { color: var(--muted); }
+.promise-sent { display: block; color: var(--accent); overflow-wrap: anywhere; }
 .promise-brief { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .promise-preview { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .promise-expand, .promise-collapse { flex: none; font-size: 12px; color: var(--accent); }
@@ -586,3 +607,37 @@ dialog h2 { margin: 12px 0 16px; } dialog input { width: 100%; margin-top: 8px; 
 .onboarding-model-name, .onboarding-model-use { grid-column: 1; word-break: keep-all; }
 .onboarding-model-use { color: var(--muted); font-size: 12px; }
 .onboarding-model-state { grid-column: 2; grid-row: 1 / span 2; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; color: var(--accent); text-align: right; }
+/* 首次启用的轻量引导：左目录 + 右内容，模态层独立于设置页。 */
+.first-run-guide { width: min(1040px, calc(100% - 32px)); max-height: min(88dvh, 820px); overflow: auto; }
+.first-run-layout { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.first-run-toc { min-width: 0; padding-right: 16px; border-right: 1px solid var(--line); position: sticky; top: 0; align-self: start; }
+.first-run-toc .eyebrow { margin: 0 0 4px; }
+.first-run-toc-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.first-run-toc-button { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 40px; padding: 6px 8px; border-color: transparent; background: transparent; text-align: left; font-size: 13px; line-height: 1.4; }
+.first-run-toc-button[aria-current="step"] { background: var(--accent-bg); color: var(--accent-ink); border-color: var(--accent); }
+.first-run-toc-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.first-run-toc-button[aria-current="step"] .first-run-toc-num { color: inherit; }
+.first-run-content { min-width: 0; }
+.first-run-head { display: flex; align-items: center; gap: 12px; }
+.first-run-count { margin-left: auto; color: var(--muted); font-size: 12px; }
+.first-run-close { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.first-run-guide h2 { margin: 14px 0 10px; font-size: 24px; }
+.first-run-guide h2:focus { outline: none; }
+.first-run-lead { margin: 0; line-height: 1.7; }
+.first-run-points { margin: 14px 0 0; padding-left: 20px; }
+.first-run-points li { margin: 6px 0; line-height: 1.65; font-size: 13px; }
+.first-run-points b { color: var(--accent); font-weight: 600; }
+.first-run-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 16px; }
+.first-run-model { display: grid; gap: 4px; align-content: start; width: 100%; min-height: 88px; padding: 12px; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.first-run-model:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-bg); }
+.first-run-model-name { font-size: 13px; font-weight: 600; }
+.first-run-model-use, .first-run-model-state { font-size: 12px; color: var(--muted); }
+.first-run-model-state { overflow-wrap: anywhere; }
+.first-run-model[data-configured="true"] .first-run-model-state { color: var(--accent); }
+.first-run-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+/* 从引导卡片跳到设置后，短暂高亮目标字段。 */
+.field.onboarding-highlight { animation: le-onboarding-highlight 2.4s ease-out; border-radius: 10px; }
+@keyframes le-onboarding-highlight { 0%, 100% { box-shadow: 0 0 0 0 transparent; background: transparent; } 15%, 65% { box-shadow: 0 0 0 3px var(--accent-bg); background: var(--accent-bg); } }
+@media (prefers-reduced-motion: reduce) { .field.onboarding-highlight { outline: 2px solid var(--accent); outline-offset: 3px; } }
+@media (max-width: 760px) { .first-run-guide { padding: 24px; } .first-run-layout { grid-template-columns: 132px minmax(0, 1fr); gap: 16px; } .first-run-toc { padding-right: 10px; } }
+@media (max-width: 480px) { .first-run-guide { padding: 20px 16px; } .first-run-layout { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; } .first-run-toc { padding-right: 8px; } .first-run-toc-button { padding: 6px 4px; font-size: 12px; } .first-run-model { min-height: 80px; padding: 10px; } }

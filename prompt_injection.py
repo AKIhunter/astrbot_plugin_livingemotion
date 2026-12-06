@@ -69,6 +69,17 @@ PRESETS = (
      "作息状态以插件提供的当前状态为准，不自行编造睡醒和离线经历。疲倦时表达更短、更少，不反复演困。醒后阅读的是历史消息，不假装仍在当时现场。对方忙、道别或要求停止时，不继续追问和催促。主动联系遵循当前授权、作息和冷却规则，不因未获回复演被冷落"),
 )
 DEFAULTS = {stem: text for stem, _, text in PRESETS}
+# 普通提示词旁的说明：只用于页面帮助，不进入注入文本。
+ORDINARY_HELP = {
+    "relationship_prompt": (
+        "这是写给 TA 看的「相处规矩」：说话能有多亲近、哪些请求可以答应、"
+        "答应后怎么交代，都看这段文字。打开右边的开关后，TA 每次正常回话都会先按它想一想，"
+        "所以会更有分寸：熟人可以自然亲近，不熟的人保持距离；做不到就直说，不硬答应；"
+        "答应了就按真实进度讲，不反复保证，也不假装做完。它只影响正常聊天的说法；"
+        "请求能不能做、会不会被拒绝、答应的事到时间会不会真的去做，仍由插件另外判断。"
+        "拿不准就先用预置，改完记得保存。"
+    ),
+}
 KEYS = {stem + suffix for stem, _, _ in PRESETS for suffix in ("_enabled", "_text")}
 CHARACTER_KEYS = {"prompt_core_enabled", "character_prompt_enabled", "character_preset",
                   "character_custom_text", "character_preset_texts"}
@@ -166,6 +177,7 @@ def catalog(config=None):
             {"title": "承诺记账协议", "scope": "承诺代办启用时；待办内容按会话附加",
              "text": PROMISE_CONTRACT},
         ],
-        "ordinary": [{"stem": stem, "title": title, "default": default}
+        "ordinary": [{"stem": stem, "title": title, "default": default,
+                      "help": ORDINARY_HELP.get(stem, "")}
                      for stem, title, default in PRESETS],
     }

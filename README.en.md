@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.3-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.6-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,10 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.3` (2026-12-03)
+Current version: `v0.14.6` (2026-12-06)
 
-- Compatible with both AstrBot 4.29.1 and 4.30.2: persona resolution adapts to either host signature and return shape; promise images use an equivalent wakeup event on 4.30 while 4.29 keeps the original cron event; the model chain reads both `agent` and `agent_runner` configuration keys.
+- Diary and dream input budgets now use provider tokens with a 200,000 safety cap and actual-material usage; legacy 32768 migrates automatically, legacy `window_per_scope=200` migrates to 400, and explicit smaller values stay unchanged.
+- Diary, dream and share use one bounded multi-session material builder: up to 5 active sessions, four local-day windows, an emotion timeline, a relationship roster and optional memory fallback; each task keeps its own prompt.
+- Adds first-run onboarding and a settings view that keeps drafts while editing budgets, switches and prompts.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) (Chinese).

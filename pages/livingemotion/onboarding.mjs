@@ -1,6 +1,6 @@
-import { t } from "./i18n.mjs?v=eff0d6f932b0";
-import { list, text } from "./model.mjs?v=eff0d6f932b0";
-import { node, button } from "./dom.mjs?v=eff0d6f932b0";
+import { t } from "./i18n.mjs?v=0.14.6-20261206-r1";
+import { list, text } from "./model.mjs?v=0.14.6-20261206-r1";
+import { node, button } from "./dom.mjs?v=0.14.6-20261206-r1";
 
 const filled = value => text(value, "").trim() !== "";
 // 分区以配置 DTO 的 section 为准；focus 是这一步的第一个相关字段。
@@ -44,10 +44,50 @@ const STEPS = [
     help: "默认生成模型留空就用 astrbot主聊天模型，其他项留空就沿用默认生成模型，只在某项需要单独指定时才选。向量模型是另一类模型，只有本地向量记忆需要，留空即未配置。",
     configured: values => MODELS.some(([key]) => filled(values[key])) },
 ];
+// 首次启用的轻量引导：只在后端 onboarding.pending 时自动出现。
+// 关闭不写状态，只有保存成功才由后端标记完成。
+const FIRST_RUN_STEPS = [
+  {
+    title: "这个插件做什么",
+    short: "插件做什么",
+    lead: "给 AstrBot 的人格加上会变化的心情、和每个人的关系、作息与精力，让 TA 按这些状态说话。",
+    points: [
+      ["和原生人格配合", "不用换人格；插件只补充心情、关系、作息和主动行为。"],
+      ["默认很克制", "没开的功能不会自己动；开了也会按作息、额度和权限执行。"],
+    ],
+  },
+  {
+    title: "关键设置在哪",
+    short: "关键设置",
+    lead: "点「设置」就能看到。第一次先保持默认也可以。",
+    points: [
+      ["快速开始", "填时区、选人格，决定 TA 的基本状态。"],
+      ["提示词注入", "分成「预制」（只读）和「通配」（可自己改）；第一次可以先不动。"],
+    ],
+  },
+  {
+    title: "保存一次就不再提示",
+    short: "保存与完成",
+    lead: "改完点底部的「保存」。保存成功才算完成这次新手引导。",
+    points: [
+      ["只关掉不算完成", "没有保存过配置时，下次打开插件页还会看到这个引导。"],
+      ["想再看怎么办", "页面顶部一直有「新手引导」按钮，可以随时打开完整说明。"],
+    ],
+  },
+  {
+    title: "模型配置",
+    short: "模型配置",
+    lead: "这些模型决定 TA 的后台任务用哪个模型。点一张卡片，直接跳到设置里对应的位置。",
+    points: [],
+    models: true,
+  },
+];
 // 页面每 60 秒自动刷新、切换页签都会重建内容区：展开状态留在模块里，清单不会被自动收起。
 let open = false;
 // 风格摘要不在配置值里：只跟风格摘要编辑器自己的 data-custom 同步。
 let styleCustom = false, view = null, observer = null;
+let firstRun = null, firstRunShown = false, firstRunStep = 0;
+let firstRunHost = null, firstRunState = null, firstRunHighlightTimer = null;
 
 const groupOf = (state, key) => state.data.config.fields.find(field => field.key === key)?.section;
 function modelState(state, key) {
@@ -75,8 +115,13 @@ function goTo(host, group, selector) {
   host.openSettings(group);
   const section = host.settings.querySelector(`[data-task-group="${group}"]`);
   if (!section) return; // 找不到分区时 jumpToSettingsGroup 已给出控制台提示。
+  const target = section.querySelector(selector);
+  // 目标可能藏在默认收起的 details 里；先展开祖先，再滚动和聚焦。
+  for (let parent = target; parent; parent = parent.parentElement) {
+    if (parent.tagName === "DETAILS") parent.open = true;
+  }
   section.scrollIntoView({ block: "start" });
-  section.querySelector(selector)?.focus();
+  target?.focus();
 }
 function renderModels(host) {
   const rows = node("ul", undefined, "onboarding-models");
@@ -99,6 +144,143 @@ function renderStep(step, index, host) {
   if (step.id === "models") item.append(renderModels(host));
   return item;
 }
+function firstRunModelSummary(key) {
+  const values = firstRunState?.data?.config?.values || {};
+  const value = text(values[key], "").trim();
+  const field = list(firstRunState?.data?.config?.fields).find(item => item?.key === key);
+  const option = list(field?.options).find(item => item?.value === value);
+  const label = option?.label || value;
+  if (value) return { configured: true, text: "已配置 · " + label };
+  const fallback = key === "embedding_provider_id" ? "" :
+    key === "provider_id" ? "跟随当前聊天模型" : "沿用默认生成模型";
+  return { configured: false, text: fallback ? "未配置 · " + fallback : "未配置" };
+}
+function renderFirstRunModels(container) {
+  const cards = MODELS.map(([key, name, use]) => {
+    const summary = firstRunModelSummary(key);
+    const card = button("", () => jumpToModel(key), "first-run-model");
+    card.dataset.modelKey = key;
+    card.dataset.configured = String(summary.configured);
+    card.setAttribute("aria-label", `${name}，${use}，${summary.text}，跳到设置`);
+    card.append(node("span", name, "first-run-model-name"),
+      node("span", use, "first-run-model-use"),
+      node("span", summary.text, "first-run-model-state"));
+    return card;
+  });
+  container.replaceChildren(...cards);
+}
+function jumpToModel(key) {
+  if (!firstRunHost) return;
+  const group = groupOf(firstRunHost.state, key);
+  if (!group) return;
+  firstRun.close();
+  goTo(firstRunHost, group, `#config-${key}`);
+  const field = firstRunHost.settings.querySelector(`#config-${key}`)?.closest(".field");
+  if (!field) return;
+  field.classList.remove("onboarding-highlight");
+  void field.offsetWidth;
+  field.classList.add("onboarding-highlight");
+  clearTimeout(firstRunHighlightTimer);
+  firstRunHighlightTimer = setTimeout(() => field.classList.remove("onboarding-highlight"), 2600);
+}
+function paintFirstRun() {
+  if (!firstRun) return;
+  const step = FIRST_RUN_STEPS[firstRunStep];
+  firstRun.querySelector("#first-run-count").textContent = `${firstRunStep + 1} / ${FIRST_RUN_STEPS.length}`;
+  firstRun.querySelector("#first-run-title").textContent = step.title;
+  firstRun.querySelector("#first-run-lead").textContent = step.lead;
+  const points = firstRun.querySelector("#first-run-points");
+  points.hidden = Boolean(step.models);
+  if (!step.models) {
+    points.replaceChildren(...step.points.map(([label, detail]) => {
+      const item = node("li");
+      item.append(node("b", label + "："), document.createTextNode(detail));
+      return item;
+    }));
+  }
+  const models = firstRun.querySelector("#first-run-models");
+  models.hidden = !step.models;
+  if (step.models) renderFirstRunModels(models);
+  firstRun.querySelectorAll("[data-first-run-step]").forEach(control => {
+    if (Number(control.dataset.firstRunStep) === firstRunStep) control.setAttribute("aria-current", "step");
+    else control.removeAttribute("aria-current");
+  });
+  firstRun.querySelector(".first-run-prev").disabled = firstRunStep === 0;
+  firstRun.querySelector(".first-run-next").textContent =
+    firstRunStep === FIRST_RUN_STEPS.length - 1 ? "去设置" : "下一步";
+}
+function createFirstRunGuide() {
+  const dialog = node("dialog", undefined, "first-run-guide");
+  dialog.setAttribute("aria-labelledby", "first-run-title");
+  const layout = node("div", undefined, "first-run-layout");
+  const toc = node("nav", undefined, "first-run-toc");
+  toc.setAttribute("aria-label", "新手引导目录");
+  toc.append(node("p", "新手引导", "eyebrow"));
+  const tocList = node("ol", undefined, "first-run-toc-list");
+  FIRST_RUN_STEPS.forEach((step, index) => {
+    const item = node("li");
+    const control = button("", () => {
+      firstRunStep = index;
+      paintFirstRun();
+      dialog.querySelector("#first-run-title")?.focus({ preventScroll: true });
+    }, "first-run-toc-button");
+    control.dataset.firstRunStep = String(index);
+    control.append(node("span", String(index + 1), "first-run-toc-num"), node("span", step.short, "first-run-toc-label"));
+    item.append(control); tocList.append(item);
+  });
+  toc.append(tocList);
+
+  const content = node("section", undefined, "first-run-content");
+  const head = node("div", undefined, "first-run-head");
+  const count = node("span", undefined, "first-run-count"); count.id = "first-run-count";
+  const close = button("关闭", () => dialog.close(), "first-run-close");
+  close.setAttribute("aria-label", "关闭新手引导");
+  head.append(count, close);
+  const title = node("h2"); title.id = "first-run-title"; title.tabIndex = -1;
+  const lead = node("p", undefined, "first-run-lead"); lead.id = "first-run-lead";
+  const points = node("ul", undefined, "first-run-points"); points.id = "first-run-points";
+  const models = node("div", undefined, "first-run-models");
+  models.id = "first-run-models"; models.hidden = true;
+  const prev = button("上一步", () => {
+    if (firstRunStep > 0) {
+      firstRunStep -= 1;
+      paintFirstRun();
+      title.focus({ preventScroll: true });
+    }
+  }, "first-run-prev");
+  const next = button("下一步", () => {
+    if (firstRunStep < FIRST_RUN_STEPS.length - 1) {
+      firstRunStep += 1;
+      paintFirstRun();
+      title.focus({ preventScroll: true });
+      return;
+    }
+    dialog.close();
+    firstRunHost?.openSettings?.("quick_start");
+  }, "first-run-next primary");
+  const actions = node("div", undefined, "first-run-actions");
+  actions.append(prev, next);
+  content.append(head, title, lead, points, models, actions);
+  layout.append(toc, content);
+  dialog.append(layout);
+  document.body.append(dialog);
+  return dialog;
+}
+function maybeShowFirstRun(state) {
+  firstRunState = state;
+  if (!firstRun) return;
+  const pending = state.data?.onboarding?.pending === true;
+  if (!pending) {
+    if (firstRun.open) firstRun.close();
+    return;
+  }
+  if (firstRunShown || firstRun.open) return;
+  firstRunShown = true;
+  firstRunStep = 0;
+  paintFirstRun();
+  firstRun.showModal();
+  firstRun.querySelector("#first-run-title")?.focus({ preventScroll: true });
+}
 // 开关（#onboarding-toggle）和面板（#onboarding-panel）是 index.html 里的固定节点：
 // 开关在顶栏、与「导出诊断日志」同一排，面板占标题栏下方整行，任何页签都能展开。
 // 切换语言时 app.mjs 会再调一次：每次都重建清单，展开状态沿用模块里的 open。
@@ -115,6 +297,9 @@ export function mountOnboarding(settings, state, openSettings) {
     open = !open; panel.hidden = !open; toggle.setAttribute("aria-expanded", String(open));
   };
   paint(panel, state);
+  firstRun ??= createFirstRunGuide();
+  firstRunHost = host;
+  maybeShowFirstRun(state);
   view = { settings, panel, state };
   // 风格摘要编辑器读完或保存后会改写 data-custom：据此刷新第 5 步的状态。
   observer ??= new MutationObserver(() => {
@@ -124,4 +309,7 @@ export function mountOnboarding(settings, state, openSettings) {
   observer.observe(settings, { attributes: true, attributeFilter: ["data-custom"], subtree: true });
 }
 // 状态标记只改文字，不重建清单：自动刷新时正在点按的按钮不会丢焦点。
-export function syncOnboarding(state) { paint(document.getElementById("onboarding-panel"), state); }
+export function syncOnboarding(state) {
+  paint(document.getElementById("onboarding-panel"), state);
+  maybeShowFirstRun(state);
+}
