@@ -51,6 +51,59 @@ TA 概览迁为九项情绪谱，Console 不再返回已移除的 `emotion_curve
 中性0.5与旧公式相同。普通回复状态的bot附加control/control_style，见[掌控感](control-integration.md)。
 `emotion_model_analysis`筛选匹配只忽略route，其余Context字段继续严格核对。
 
+## 第三方插件极简事件
+
+AstrBot 事件总线上的消息 LE 本来就能观察；插件内部完成、不经过总线的动作
+（例如 BiliBot 看完视频后的评价）需要主动调用 `ingest_event` 上报。LM 的写入
+通知只作为兜底，不应成为其它插件上报信息的唯一通道。
+
+最简事件仍要满足 Event 提交信封：`event_id`、`producer`、`event_type`、
+`context`、`actor_role`、`occurred_at`、`source_id`。其中 `context` 由
+`resolve_producer_context` 生成，不接受插件自造实例或路由；来源、类型、
+情绪和摘要只看这几个字段：
+
+| 字段 | 含义 |
+| --- | --- |
+| `producer` | 来源插件，例如 `bilibot` |
+| `event_type` | 事件类型，例如 `video_evaluated` |
+| `signals` | 情绪倾向；用 LE 规则表里的信号名，例如 `joy`、`disappointment`、`interaction` |
+| `confidence` | 0–1 强度；来源按自己的评分或概率换算 |
+| `body` | 可选一句话摘要；不放完整视频内容、私聊正文或凭据 |
+
+`actor_role=bot` 时 `actor_id` 必须等于 `context.bot_id`，表示这是插件自己的动作，
+不是用户互动；这类事件不改关系分，也不改作息精力。用户互动仍用
+`actor_role=human` 且 `actor_id` 等于 `context.account_id`；BiliBot 现有的
+`human_interaction` 事件继续走 human 规则。LE 在
+`domain/emotion.py` 维护两段映射：`PRODUCER_EVENT_SIGNALS` 登记每种事件类型
+允许携带的信号，`RULES` 统一维护信号到四维情绪的增量。新来源只在
+`PRODUCER_EVENT_SIGNALS` 加一行，不复制情绪增量表。当前已登记
+`video_evaluated`（允许 `joy`、`disappointment`、`interaction`）；未登记的事件类型
+仍会归档，但不会改变情绪（`unsupported_event`）。
+
+示例（BiliBot 评分 8.6，倾向开心）：
+
+```json
+{
+  "producer": "bilibot",
+  "event_type": "video_evaluated",
+  "event_id": "2f1c0f6a9d3e4b7c8a5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+  "source_id": "video:BV1xx:1765000000",
+  "context": {"…": "resolve_producer_context 返回的 data"},
+  "actor_role": "bot",
+  "actor_id": "context.bot_id 的值",
+  "occurred_at": 1765000000.0,
+  "signals": ["joy"],
+  "confidence": 0.69,
+  "body": "看完B站视频《示例》，评分 8.6/10",
+  "reliable_source": true
+}
+```
+
+调用方只核对 `status`；失败只记自己的日志，不得影响评价、LM 写入或主流程。
+同一 `producer + context + account_id + source_id + event_type` 重复提交返回
+`duplicate`，无需自行补偿。`occurred_at` 是有限非负 UTC 秒；早于两小时或
+未来时间不会改变情绪。
+
 ## 生图绑定与回执
 
 LH 2.9.2在同一受信事件extra写入受控结构，再调用公开门面：

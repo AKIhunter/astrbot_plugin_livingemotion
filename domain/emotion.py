@@ -163,6 +163,12 @@ RULES = {
     "interaction": (0.0, 0.01, 0.0, -0.01),
     "reply_succeeded": (0.0, 0.0, 0.0, -0.02),
 }
+# 第三方插件自己完成、不经过 AstrBot 消息总线的事件（如 BiliBot 看完视频）。
+# 类型 -> 允许生产者选择的信号；真正的四维增量仍由 RULES 统一维护。
+# 新接入来源只在这里登记一行，不复制情绪增量表。
+PRODUCER_EVENT_SIGNALS = {
+    "video_evaluated": frozenset({"joy", "disappointment", "interaction"}),
+}
 # 主动消息点名用：只有这些信号代表“对方把 TA 的情绪带坏了”。
 # sadness/anxiety 是求助，interaction/reply_succeeded 是中性的，都不算。
 HOSTILE_SIGNALS = frozenset({
@@ -287,8 +293,12 @@ def resolve_mode(*, enabled: bool = True, mode: str = "active",
 def event_signals(event: Event) -> tuple[str, ...]:
     """Recognize only direct, complete first-person reports, not substrings."""
     if event.actor_role == ActorRole.BOT:
-        return (("reply_succeeded",) if event.event_type == "bot_action_succeeded"
-                else ())
+        if event.event_type == "bot_action_succeeded":
+            return ("reply_succeeded",)
+        allowed = PRODUCER_EVENT_SIGNALS.get(event.event_type)
+        if allowed:
+            return tuple(sorted(set(event.signals).intersection(allowed)))
+        return ()
     if event.actor_role != ActorRole.HUMAN or event.event_type in _NON_EVENTS:
         return ()
     signals = set(event.signals).intersection(RULES).difference({"reply_succeeded"})
