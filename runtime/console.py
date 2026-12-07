@@ -28,6 +28,7 @@ from ..storage.console_data import (
 )
 from ..services.experience import dream_ready, dream_view
 from .projector import account_affect, snapshot, stored_context_emotions
+from .onboarding import complete as complete_onboarding, snapshot as onboarding_snapshot
 from ..domain.context_emotion import collected_values, expression_items
 from ..domain.proactivity import MOTIVES
 from ..storage.context_emotions import person_dimension
@@ -775,6 +776,7 @@ class Console:
                                if context and hasattr(self, "model_preflight") else
                                {"available": False, "reason_code": "source_invalid"}),
             "selection": selection,
+            "onboarding": onboarding_snapshot(self),
             "state_mode": "persona" if getattr(self.config, "persona_shared_state", False) else "scene",
             "capabilities": ["config.write", "configuration.read", "config.receipt", "behavior.preview", "scopes.read", "relationships.read",
                              "relationship.write", "energy.read", "settings-options.read",
@@ -1402,6 +1404,7 @@ class Console:
                     "reason": row.get("last_error", ""),
                     "advance_count": int(row.get("advance_count") or 0),
                     "created_at": row["created_at"],
+                    "sent_at": row.get("sent_at"),
                     "due_at": row["due_at"],
                     "original_due_at": row["original_due_at"],
                     "context_id": target.account_key if target else "",
@@ -2093,6 +2096,8 @@ class Console:
             await self._replace_config(updated)
             await self.store.append_audit(action="config.update", actor_id=actor_id,
                                           reason=reason, value={"fields": sorted(patch)})
+            # 只有控制台保存成功才完成首次引导；关闭引导不写状态。
+            complete_onboarding(self, "config_saved")
             # 回执仍在锁内形成，只在原生持久化、运行时替换与审计完成后确认成功。
             if receipt == "config":
                 return {"api_version": 1, "config": self.config_dto()}

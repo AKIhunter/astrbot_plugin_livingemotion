@@ -427,7 +427,8 @@ try {
     const { context, page } = await open("native-dto");
     await section(page, "settings");
     // 关系阶段编辑器对同一个原生数组提供多个输入；按键覆盖核对，不能按控件个数计数。
-    const keys = await page.locator("#settings [data-key]").evaluateAll(fields => [...new Set(fields.map(field => field.dataset.key))].sort());
+    const keys = await page.locator("#settings [data-key]").evaluateAll(fields => [...new Set(fields.map(field => field.dataset.key))]
+      .filter(key => !/^(tone|relationship|night)_prompt_/.test(key)).sort());
     const genericFields = [...nativeDTO.config.fields, ...nativeDTO.config.readonly]
       .filter(field => field.section !== "prompt_injection" && field.key !== "night_schedule_enabled");
     assert.deepEqual(keys, genericFields.map(field => field.key).sort());
@@ -437,7 +438,11 @@ try {
     assert.equal(await page.locator("#config-character_preset").count(), 1);
     assert.equal(await page.locator("#config-character-text").count(), 1);
     assert.equal(await page.locator("#config-prompt_core_enabled").count(), 1);
-    assert.equal(await page.locator(".prompt-core summary").innerText(), "预置提示词");
+    // 提示词页只有两个折叠区：预制默认收起，通配默认展开。
+    assert.deepEqual(await page.locator("#settings .prompt-zone-title").allTextContents(), ["预制", "通配"]);
+    assert.deepEqual(await page.locator("#settings .prompt-zone-tag").allTextContents(), ["内置只读，不能改", "可自己改，打开才生效"]);
+    assert.deepEqual(await page.locator("#settings .prompt-zone").evaluateAll(zones => zones.map(zone => zone.open)), [false, true]);
+    assert.equal(await page.locator("#settings .prompt-zone .prompt-readonly").count(), 7);
     assert.equal(await page.locator("#config-energy_reply_cost").getAttribute("type"), "number");
     assert.equal(await page.locator("#config-energy_reply_cost").getAttribute("step"), "0.1");
     assert.equal(await page.locator("#config-energy_max").isDisabled(), true);

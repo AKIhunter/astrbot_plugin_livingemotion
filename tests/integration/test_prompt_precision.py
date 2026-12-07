@@ -270,7 +270,8 @@ async def test_automatic_request_rounds_output_and_preserves_material_budget_inp
             assert data["dream"]["emotions"] == ROUNDED_MOOD
             assert data["dream"]["dominant"] == "calm"
         assert "中文人格" in request.data and "\\u" not in request.data
-        assert counted[0]["mood"] == mood and counted[0]["dream"] == dream
+        # 预算按实际发送的 prompt 计数，不再按 canonical_json 的转义长度。
+        assert counted[0]["mood"] == data["mood"] and counted[0]["dream"] == data["dream"]
         assert canonical_json((mood, dream)) == before and binding.calls == []
     finally:
         await app.terminate()

@@ -1,16 +1,16 @@
 """Administrator private persona archives; no fabricated messaging event or route."""
 import json
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
 from ..adapters.weather import OpenMeteoWeather
 from ..adapters.memory.base import material_allowed
 from ..config import Config
 from ..contracts import Context, SceneKind, stable_key
-from ..services.experience import ExperienceService
+from ..services.experience_input import build_diary_input
 from ..services.manual_experience import ManualExperienceService, ManualSnapshot, accepted_day
 from ..storage.experiences import owner_key
 from ..domain.dreaming import six_emotions
-from ..contracts import BotAffect
-from ..domain.emotion import decay_affect
-from .projector import snapshot
 
 
 class ManualExperienceRuntime:
@@ -51,52 +51,62 @@ class ManualExperienceRuntime:
         context = self.private_archive_context(identifier, persona_revision)
         now = self.store.clock()
         day, timezone = accepted_day(now, self.config.timezone)
-        materials, sources = [], {context.scope_key: (context, await self.store.get_generation(context))}
-        # Only persisted, legal local sources of the configured persona. External
-        # memory requires its original authorization and is deliberately skipped
-        # when no live source exists; private storage remains usable.
-        reader = ExperienceService(self.store, self.runtime)
-        for source in await self.store.list_contexts():
-            if (source.instance_id != self.instance_id or source.persona_id != identifier
-                    or source.scene_kind == SceneKind.PUBLIC_COMMENT):
-                continue
-            generation = await self.store.get_generation(source)
-            own = await reader.local_materials(source)
-            selected = [m for m in own if accepted_day(m.evidence.occurred_at, timezone)[0] == day
-                        and m.evidence.context.persona_id == identifier
-                        and material_allowed(m, source, now)]
-            if selected:
-                sources[source.scope_key] = (source, generation)
-                materials.extend(selected)
-            if len(materials) >= 12:
-                break
-        await reader.close()
-        materials = tuple(materials[-12:])
-        selected_scopes = {m.evidence.context.scope_key for m in materials} | {context.scope_key}
-        generations = tuple(v for k, v in sources.items() if k in selected_scopes)
+        local = datetime.fromtimestamp(now, ZoneInfo(timezone)).date()
+        start = datetime.combine(local, time.min, ZoneInfo(timezone)).timestamp()
+        end = datetime.combine(local + timedelta(days=1), time.min, ZoneInfo(timezone)).timestamp()
+        real_contexts = tuple(
+            source for source in await self.store.list_contexts()
+            if source.instance_id == self.instance_id
+            and source.persona_id == identifier
+            and source.scene_kind != SceneKind.PUBLIC_COMMENT
+        )
+        memory_context = next(
+            (source for source in real_contexts
+             if source.scene_kind == SceneKind.PRIVATE), None,
+        ) or (real_contexts[0] if real_contexts else None)
+        # External LivingMemory only accepts a real host event; reuse the live
+        # source for the same memory context and otherwise fall back locally.
+        memory_event = None
+        bridge = getattr(self, "bridge", None)
+        if bridge is not None and memory_context is not None:
+            try:
+                source = await bridge.current(memory_context)
+                if source is not None:
+                    memory_event = source.event()
+            except Exception:
+                memory_event = None
+        diary_input = await build_diary_input(
+            self.store, context,
+            day_start=start, day_end=end, now=now, timezone=timezone,
+            memory=self.memory, memory_context=memory_context,
+            memory_event=memory_event,
+            mood_context=memory_context,
+            contexts=real_contexts,
+        )
+        materials = tuple(
+            item for item in diary_input.materials
+            if item.evidence.context.account_id
+            and material_allowed(item, item.evidence.context, now)
+        )
+        sources = {
+            source.scope_key: (source, await self.store.get_generation(source))
+            for source in diary_input.source_contexts
+        }
+        sources[context.scope_key] = (context, await self.store.get_generation(context))
+        generations = tuple(sources.values())
         fingerprint = stable_key(persona_revision, self.revision, binding.fingerprint)
-        from ..storage.console_data import selected_contexts
-        contexts = await selected_contexts(self.store, self.instance_id,
-            {"persona_id": identifier, "view_scope": "global", "context_id": "", "platform": ""})
-        mood = six_emotions(BotAffect())
-        current_emotions = mood
-        if contexts:
-            representative = contexts[0]
-            if representative.scope_key not in {c.scope_key for c, _ in generations}:
-                generations = (*generations, (representative, await self.store.get_generation(representative)))
-            record = await self.store.get_state(representative, "bot")
-            mood = six_emotions(decay_affect(snapshot(record, BotAffect), now=now))
-            current_emotions = dict(mood)
-            points = await self.store.emotion_history(representative, since=now - 86400, until=now)
-            own = [p["emotions"] for p in points if p["emotions"] is not None
-                   and accepted_day(p["at"], timezone)[0] == day]
-            if own:
-                mood = {k: sum(p[k] for p in own) / len(own) for k in mood}
-        return ManualSnapshot(request_id, context, kind, day, timezone, now, prompt,
-                              fingerprint, binding, generations, materials,
-                              min(2000, self.config.experience_body_chars), self.config.home_city,
-                              getattr(self.config, kind + "_retention_days"), mood,
-                              json.loads(self.config.dream_theme_pool), current_emotions)
+        mood = diary_input.mood
+        current_emotions = dict(mood.get("current_emotions") or {})
+        return ManualSnapshot(
+            request_id, context, kind, day, timezone, now, prompt,
+            fingerprint, binding, generations, materials,
+            min(2000, self.config.experience_body_chars), self.config.home_city,
+            getattr(self.config, kind + "_retention_days"), mood,
+            json.loads(self.config.dream_theme_pool), current_emotions,
+            relationships=diary_input.relationships,
+            source_summary=dict(diary_input.stats),
+            input_tokens=self.config.model_input_tokens,
+        )
 
     async def weather_emotions(self, affect):
         """六维情绪 = 五维的纯函数投影。

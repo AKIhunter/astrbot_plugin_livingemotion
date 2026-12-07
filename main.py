@@ -10,6 +10,7 @@ from astrbot.api.star import Context, Star, StarTools, register
 from .runtime.application import Application
 from .runtime.diagnostics import native_step
 from .runtime.reply_alert import ALERT_ID, ALERT_TEXT, ReplyBlockAlert
+from .cron_compat import is_cron_wakeup
 from .livinghello_coupling import allowed as coupling_allowed
 
 def _private_route(event) -> str | None:
@@ -22,7 +23,7 @@ def _private_route(event) -> str | None:
 
 
 @register("astrbot_plugin_livingemotion", "AKIhunter",
-          "Independent source-scoped bot state", "0.14.3")
+          "Independent source-scoped bot state", "0.14.6")
 class LivingEmotionPlugin(Star):
     api_version = 1
 
@@ -45,6 +46,13 @@ class LivingEmotionPlugin(Star):
 
     async def initialize(self) -> None:
         await self.application.initialize()
+        # 首次安装/首次启用时立刻定下引导状态；老用户直接记为完成，不打扰。
+        try:
+            from .runtime.onboarding import resolve as resolve_onboarding
+            onboarding = resolve_onboarding(self.application)
+            logger.info("[LivingEmotion] 新手引导状态：%s", onboarding["status"])
+        except Exception as exc:
+            logger.warning("[LivingEmotion] 新手引导状态判定失败: %r", exc)
         self.api = self.application.api
         # Handler ownership is separate; the final page package supplies its F1 guard.
         try:
@@ -61,6 +69,9 @@ class LivingEmotionPlugin(Star):
             event.set_extra("livingemotion:control_request", "admin")
         elif event.get_extra("livingemotion:control_request") == "admin":
             event.set_extra("livingemotion:control_request", None)
+        if is_cron_wakeup(event):
+            # 定时任务不进入普通消息采集；图片/承诺路径由各自入口直接处理。
+            return
         try:
             await self.application.on_message(event)
             if not coupling_allowed(self.context, "livingemotion"):
@@ -212,6 +223,16 @@ class LivingEmotionPlugin(Star):
             # 并入失败只放弃晚安本身，绝不能拖垮正常回复的投递。
             native_step(self.application, event, "merge_closing", "failed", exc=exc)
             logger.warning("[LE-closing] 睡前晚安并入失败", exc_info=True)
+
+    # 早于 LivingHello 的发送前复核（priority=-sys.maxsize）：先按原文提取
+    # promise 标记并从可见正文移除，避免其被 LH 标点清理改写。落库仍在 after-sent。
+    @getattr(filter, "on_decorating_result", lambda **kw: lambda fn: fn)(
+        priority=-sys.maxsize + 2)
+    async def capture_promise_marks(self, event: AstrMessageEvent):
+        try:
+            await self.application.capture_promise_marks(event)
+        except Exception as exc:
+            native_step(self.application, event, "capture_promise_marks", "failed", exc=exc)
 
     # Runs after LivingHello's last decoration. The time is a host submission
     # boundary; neither this hook nor after-sent proves platform delivery.

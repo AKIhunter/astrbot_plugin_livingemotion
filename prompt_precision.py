@@ -32,4 +32,15 @@ def prompt_mood(value):
         ):
             if name in result:
                 result[name] = prompt_numbers(result[name], fields)
+        timeline = result.get("timeline")
+        if isinstance(timeline, list):
+            for item in timeline:
+                if isinstance(item, dict):
+                    if "emotions" in item:
+                        item["emotions"] = prompt_numbers(item["emotions"], EMOTION_FIELDS)
+                    if "peaks" in item:
+                        item["peaks"] = prompt_numbers(item["peaks"], EMOTION_FIELDS)
+        peak = result.get("peak")
+        if isinstance(peak, dict) and type(peak.get("value")) is float:
+            peak["value"] = round(peak["value"], PROMPT_DECIMALS)
     return result

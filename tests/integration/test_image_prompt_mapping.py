@@ -332,6 +332,8 @@ async def test_prompt_text_stop_keeps_promise_and_sends_notice_without_le_model(
     from images.guard_image_text import PromptTextUnavailable
 
     s = mapping
+    s.image_values["prompt_guard_retry_limit"] = 1
+    s.app.config.promise_retry_limit = 1
     s.prompt_text.side_effect = ((["blue blouse"] if phase == "repair" else [])
                                  + [PromptTextUnavailable(reason)])
     pid = await add(s)

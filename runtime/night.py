@@ -648,7 +648,7 @@ class NightRuntime:
 
     async def queue_experience(
         self, context, kind: str, *, manual: bool = False, night: NightState | None = None,
-        day: str | None = None,
+        day: str | None = None, contexts=None,
     ) -> dict:
         """可信管理端/定时器共用入口。
 
@@ -698,9 +698,16 @@ class NightRuntime:
                                             context.persona_id, persisted_prompt))
                         service = (await self.experience_service(context, persistent=True)
                                    if persistent else await self.experience_service(context))
+                        memory_event = None
+                        if source is not None:
+                            try:
+                                memory_event = source.event()
+                            except Exception:
+                                memory_event = None
                         if kind == "diary":
                             result = await service.queue_diary(
                                 context, day=day, persona_text=persona_text, manual=manual,
+                                contexts=contexts, memory_event=memory_event,
                             )
                         else:
                             if night is None:
@@ -834,26 +841,75 @@ class NightRuntime:
             return
 
     async def queue_diary_candidates(self, contexts, day):
-        """按目标日回退同人格会话；预筛不创建模型服务，完整授权仍由生成入口负责。"""
+        """按人格聚合当天所有私聊/群聊；写入 context 优先私聊。
+
+        预筛只读本地库，不创建模型服务；完整授权仍由生成入口逐条复核。
+        不再“找到第一个有素材的会话就返回”，否则一篇日记只能写一个场景。
+        """
         zone = ZoneInfo(self.config.timezone or "Asia/Shanghai")
         target = datetime.fromisoformat(day).date()
         start = datetime.combine(target, time.min, zone).timestamp()
         end = datetime.combine(target + timedelta(days=1), time.min, zone).timestamp()
-        result = None
-        for context in reversed(contexts):
+        candidates = [
+            context for context in contexts
+            if context.scene_kind != SceneKind.PUBLIC_COMMENT
+        ]
+        # A revoked registration must not enter the multi-scope material set:
+        # the final guard would reject the whole day after the model call.
+        valid = []
+        for context in candidates:
+            stored = await self.store.registered_context(context)
+            if (
+                stored is None
+                or (
+                    stored.identity_revision == context.identity_revision
+                    and stored.persona_revision == context.persona_revision
+                )
+                or (
+                    getattr(self, "bridge", None) is not None
+                    and await self.bridge.current(context) is not None
+                )
+            ):
+                valid.append(context)
+        candidates = valid
+        if not candidates:
+            return {"status": "skipped", "reason_code": "no_qualified_material"}
+        material_contexts = []
+        for context in reversed(candidates):
             materials = await ExperienceService.local_materials_for(
                 self.store, context, now=self.store.clock())
-            if not any(start <= item.evidence.occurred_at < end for item in materials):
+            if any(start <= item.evidence.occurred_at < end for item in materials):
+                material_contexts.append(context)
+        # A private archive should not be glued to whichever group spoke last.
+        # Prefer scopes with a live source so a revoked registration cannot
+        # swallow the whole day's diary before another scope is tried.
+        live_material = []
+        bridge = getattr(self, "bridge", None)
+        for context in material_contexts:
+            try:
+                if bridge is not None and await bridge.current(context) is not None:
+                    live_material.append(context)
+            except Exception:
                 continue
-            result = await self.queue_experience(context, "diary", day=day)
-            # 只回退尚未派发的来源/素材失败；未知、额度、已有内容和排队均立即停止。
-            if result.get("reason_code") not in {
-                "no_qualified_material", "context_changed", "source_unavailable", "observe_only",
-            }:
+        writable = live_material or material_contexts
+        private = [
+            context for context in writable
+            if context.scene_kind == SceneKind.PRIVATE
+        ]
+        ordered = list(dict.fromkeys(
+            [*private, *material_contexts, *reversed(candidates)]
+        ))
+        fallback = {
+            "no_qualified_material", "context_changed", "source_unavailable",
+            "observe_only", "generation_disabled",
+        }
+        result = {"status": "skipped", "reason_code": "no_qualified_material"}
+        for write_context in ordered:
+            result = await self.queue_experience(
+                write_context, "diary", day=day, contexts=tuple(candidates))
+            if result.get("reason_code") not in fallback:
                 return result
-        # 保留“尚未到点/无素材”等真实状态，不因预筛为空而让控制台一直显示 idle。
-        return (result if result is not None
-                else await self.queue_experience(contexts[-1], "diary", day=day))
+        return result
 
     async def tick(self):
         if self.closed or not self.config.enabled:

@@ -430,11 +430,11 @@ async def test_shared_global_budget_with_other_model_purpose(h):
 
 async def test_input_output_budget_and_timeout(h):
     await h.event()
-    h.service = h.make_service(count_tokens=lambda *_: 99999)
+    h.service = h.make_service(count_tokens=lambda *_: 999999)
     # Even an empty request cannot fit, so shrinking materials cannot resolve this.
     assert (await h.diary())["reason_code"] == "input_budget_too_small"
     assert not h.model.calls
-    h.service = h.make_service(count_tokens=lambda system, _: 10 if system else 99999)
+    h.service = h.make_service(count_tokens=lambda system, _: 10 if system else 999999)
     ticket = await h.diary()
     assert h.service.outcome(ticket["job_id"])["status"] == "created"
     # 换到新一天测试超时，不能覆盖刚写好的当天日记。

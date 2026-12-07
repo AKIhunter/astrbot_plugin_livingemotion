@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Protocol
 
@@ -20,6 +20,12 @@ class MemoryMode(str, Enum):
 class Material:
     evidence: EvidenceRef
     text: str
+    # Local provenance label used to keep bot replies capped separately from
+    # confirmed bot actions.  External/legacy materials leave it empty.
+    channel: str = ""
+    # Prompt grouping only; provenance equality ignores it so exact local
+    # material re-reads still compare equal.
+    window: str = field(default="", compare=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str) or not self.text.strip() or len(self.text) > 16000:

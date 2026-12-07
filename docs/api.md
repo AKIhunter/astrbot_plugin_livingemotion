@@ -162,6 +162,6 @@ patch非空，仅接公开Config字段，合并当前值后做跨字段校验；
 experience request_id为16–64位ASCII字母/数字/下划线/连字符或UUID；
 同ID同人格/类型复用，身份/类型不同冲突，同日正在运行时返回已有ID。
 轮询返回ID，成功正文从records读取。手动生成无需自动开关，梦仍需dream_enabled。
-输入32768 UTF-8字节、输出请求8192 Token、90秒，模型费用与生成结果单独验收。
+输入上限200000 token（按实际素材使用，不凑满）、输出请求8192 Token、90秒，模型费用与生成结果单独验收。
 情绪0–1、原生pleasure -1–1、关系0–1000、energy_percent 0–100；
 旧night.energy为0–1，不能重复归一化。来源/清晰度/置顶规则见[体验](experience.md)。

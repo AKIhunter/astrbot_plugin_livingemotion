@@ -11,6 +11,7 @@ export function makeState(contextId = "fixture-a") {
     selection: { persona_id: "fixture-persona", view_scope: contextId === "fixture-b" ? "group" : "private", context_id: contextId },
     state_mode: "scene", capabilities: ["config.write", "behavior.preview", "relationship.write"],
     config,
+    onboarding: { pending: false, status: "completed" },
     persona: { name: "测试人格", id: "fixture-persona", source: "AstrBot 当前会话（合成）", revision: "persona-3", description: "仅用于前端测试。没有模型或真实账号。", profile: {} },
     bot_state: {
       label: "平静而关切", reason: "倾听让压力轻微上升，仍然愿意把注意力留给对方。",

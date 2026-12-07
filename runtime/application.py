@@ -21,6 +21,7 @@ from ..adapters.behavior_sender import AstrBotBehaviorSender
 from ..adapters.memory import MemoryGateway
 from ..adapters.weather import OpenMeteoWeather
 from ..config import Config
+from ..cron_compat import is_cron_wakeup
 from ..contracts import (
     Availability,
     ActorRole,
@@ -750,11 +751,15 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
     async def request_action_policy(self, context, *, event=None, kind=None):
         """统一请求闸门：硬门槛固定拒绝，其余按阶段婉拒率抽样一次。"""
         from ..domain.relationship import relationship_behavior
-        from ..domain.request_gate import classify_request
+        from ..domain.request_gate import RequestSignal, classify_request
         if event is None:
             return {"allowed": False, "reason": "request_source_missing",
                     "decision": "refuse", "kind": kind or "none", "strength": "hard"}
-        signal = classify_request(_event_body(event))
+        # Cron prompts contain scheduler instructions (tools, permissions), not
+        # the user's request. Use the caller-declared kind instead of running the
+        # inbound-text hard gates against the scheduler payload.
+        signal = (RequestSignal(kind or "none") if is_cron_wakeup(event)
+                  else classify_request(_event_body(event)))
         request_kind = kind or signal.kind
         if request_kind == "none":
             return {"allowed": True, "reason": "ordinary_chat", "decision": "allow",
@@ -775,7 +780,7 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 and marker.get("key") != key):
             return {"allowed": False, "reason": "relationship_unavailable",
                     "decision": "refuse", "kind": request_kind, "strength": "hard"}
-        check = (self.validate_delivery if event.get_extra("cron_job")
+        check = (self.validate_delivery if is_cron_wakeup(event)
                  else self.validate_context)
         if not await check(context, generation):
             return {"allowed": False, "reason": "relationship_unavailable",
@@ -787,6 +792,10 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             return dict(cached)
         revision = self.revision
         relationship = await self.current_relationship(context)
+        if relationship is None and is_cron_wakeup(event):
+            # 4.30 cron 唤醒没有实时事件；只对已登记会话读取关系快照，
+            # 并复核本地身份与当前人格，不能把任意 cron 当成放行依据。
+            relationship = await self.registered_relationship(context)
         if relationship is None:
             return {"allowed": False, "reason": "relationship_unavailable",
                     "decision": "refuse", "kind": request_kind, "strength": "hard"}
@@ -1018,6 +1027,30 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             stable_key("promise-compose", context.scope_key, description),
             max_output_tokens=220, delivery=True)
         return text, materials
+
+    async def capture_promise_marks(self, event):
+        """在发送前装饰的早段提取承诺指令，避免被后续标点清理改写。
+
+        只处理已经通过回复准入、带 lease 的 LLM 结果；提取结果仍由
+        after_message_sent 在确认发送后落库。
+        """
+        if self.closed or not self.config.enabled:
+            return
+        if not event.get_extra("livingemotion:reply_lease"):
+            return
+        if not event.get_extra("livingemotion:context"):
+            return
+        result = event.get_result() if callable(getattr(event, "get_result", None)) else None
+        chain = getattr(result, "chain", ()) or ()
+        if not chain:
+            return
+        is_llm_result = getattr(result, "is_llm_result", None)
+        if callable(is_llm_result) and not is_llm_result():
+            return
+        text = "".join(str(getattr(part, "text", "")) for part in chain)
+        if "promise" not in text:
+            return
+        self._strip_promise_marks(event, result, text)
 
     def _strip_promise_marks(self, event, result, text):
         """把回复正文里的承诺指令摘出来，改写气泡并把指令暂存在事件上。"""
@@ -1531,6 +1564,34 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         from ..storage.console_data import apply_relationship_override
         return await apply_relationship_override(self.store, context, relationship)
 
+    async def registered_relationship(self, context):
+        """Read a relationship snapshot for a registered background target.
+
+        Cron wakeups have no live event. Only a context already persisted in
+        ``source_contexts`` is eligible; local identity must still match the
+        snapshot and the current native persona must be unchanged. LM-backed
+        identities intentionally fail here because they require a real event.
+        """
+        try:
+            stored = await self.store.registered_context(context)
+            if stored is None or stored.scope_key != context.scope_key:
+                return None
+            identity = await self.bridge.identity.resolve(context, event=None)
+            if identity.context != context:
+                return None
+            persona = await self.bridge.persona.resolve(context)
+            if persona.context.persona_id != context.persona_id:
+                return None
+            relationship = await read_relationship_projection(
+                self.store, self.bridge.identity, identity, event=None,
+            )
+        except Exception:
+            return None
+        if relationship is None:
+            return None
+        from ..storage.console_data import apply_relationship_override
+        return await apply_relationship_override(self.store, context, relationship)
+
     def context_emotion_fingerprint(self, context):
         if type(context) is not Context:
             context = Context.from_dict(to_dict(context))
@@ -1551,6 +1612,9 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         await self.store.register_context(context)
 
     async def on_message(self, event):
+        # 定时任务不是用户消息：不采集情绪、事件、证据和记忆，也不写普通历史。
+        if is_cron_wakeup(event):
+            return
         started, phase, context = time.monotonic(), "refresh_config", None
         try:
             await self.refresh_config()

@@ -51,8 +51,8 @@ async def test_legacy_waiting_is_asked_once_across_restart(scenario):
 
 async def test_v2_handoff_is_immediate_and_deduped(scenario):
     s = scenario
-    base = failure(request_id="v2-one")
-    base.update(notified=False, image_fingerprint="img-abc")
+    base = failure(request_id="v2-one", kind="rate_limited")
+    base.update(notified=False, handoff_version=2, image_fingerprint="img-abc")
     first = await s.service.promises.accept_image_handoff(
         s.context, request_id="v2-one", source_event_id="source-v2", failure=base)
     assert first["status"] == "accepted" and first["task_status"] == "scheduled"
@@ -74,7 +74,7 @@ async def test_v2_handoff_is_immediate_and_deduped(scenario):
 
 async def test_exhausted_task_is_terminal_and_asks_adjust_or_cancel(scenario):
     s = scenario
-    pid = await handoff(s, kind="rate_limited", notified=False)
+    pid = await handoff(s, kind="rate_limited", notified=False, handoff_version=2)
     await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
     await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
     row = await s.service.promises.get(pid)
@@ -219,7 +219,7 @@ async def test_rejected_notice_is_bounded_but_task_stays_waiting(scenario):
     for _ in range(5):
         await s.service.run_due()
         s.clock[0] += 301
-    assert notice.await_count == 3
+    assert notice.await_count == 4
     row = await s.service.promises.get(pid)
     assert row["status"] == "waiting" and row["adjustment_notice_state"] == "rejected"
 
@@ -472,7 +472,7 @@ async def test_api_v2_handoff_forwards_fields_and_dedupes(tmp_path):
         await app.on_message(msg)
         scope = Context.from_dict(msg.get_extra("livingemotion:context"))
         data = {**failure(request_id="api-v2"), "notified": False,
-                "image_fingerprint": "api-fp"}
+                "handoff_version": 2, "image_fingerprint": "api-fp"}
         msg.set_extra("_livinghello_image_failure", data)
         receipt = await app.api.handoff_image_failure(scope, event=msg)
         pid = receipt["data"]["promise_id"]
@@ -585,3 +585,61 @@ async def test_multiple_tasks_need_explicit_user_selection(tmp_path, text, allow
         assert host.sends == 0
     finally:
         await app.terminate()
+
+
+async def test_v2_handoff_ignores_legacy_notified_true(scenario):
+    s = scenario
+    base = failure(kind="rate_limited", request_id="v2-notified-true")
+    base.update(notified=True, handoff_version=2)
+    result = await s.service.promises.accept_image_handoff(
+        s.context, request_id="v2-notified-true", source_event_id="v2-source", failure=base)
+    assert result["status"] == "accepted" and result["task_status"] == "scheduled"
+
+
+async def test_policy_rejected_is_terminal_and_asks_adjust_or_cancel(scenario):
+    s = scenario
+    data = {**failure(kind="content_rejected", request_id="policy-rejected"),
+            "notified": True, "handoff_version": 2,
+            "failure_class": "policy_rejected", "provider_status": 451,
+            "provider_code": "content_safety", "error_type": "invalid_request_error"}
+    result = await s.service.promises.accept_image_handoff(
+        s.context, request_id="policy-rejected", source_event_id="policy-source",
+        failure=data)
+    assert result["status"] == "accepted" and result["task_status"] == "failed"
+    row = await s.service.promises.get(result["promise_id"])
+    assert (row["status"], row["last_error"]) == ("failed", "retry_exhausted")
+    s.app.purpose_model = AsyncMock(return_value="你啊，想改改画面，还是这次就算了？")
+    notice = AsyncMock(return_value="sent")
+    s.app.send_promise_notice = notice
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    assert "改" in notice.call_args.args[1] and "算了" in notice.call_args.args[1]
+    assert s.peer.calls == 0
+
+
+async def test_expired_notification_lease_is_recovered_once(scenario):
+    s = scenario
+    notice = isolate_notice(s)
+    pid = await handoff(s)
+    claimed = await s.service.promises.claim_adjustment_notice(s.context, pid)
+    assert claimed
+    now = s.service.store.clock()
+    await s.service.store._run(lambda db: db.execute(
+        "UPDATE promises SET notification_lease_until=?,adjustment_notice_retry_at=? "
+        "WHERE promise_id=?", (now - 1, now - 1, pid)))
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    row = await s.service.promises.get(pid)
+    assert row["adjustment_notice_state"] == "sent"
+
+
+async def test_waiting_timeout_is_not_silent(scenario):
+    s = scenario
+    notice = isolate_notice(s)
+    pid = await handoff(s)
+    await s.service.store._run(lambda db: db.execute(
+        "UPDATE promises SET status='failed',last_error='waiting_timeout',"
+        "adjustment_notice_state='',adjustment_notice_retry_at=0 WHERE promise_id=?",
+        (pid,)))
+    await s.service.run_due()
+    notice.assert_awaited_once()

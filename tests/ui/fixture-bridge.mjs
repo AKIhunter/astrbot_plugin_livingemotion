@@ -4,6 +4,13 @@ const scenario = new URLSearchParams(location.search).get("scenario") || "normal
 const calls = [];
 let denyAccess = false;
 let data = scenario === "native-dto" || scenario.startsWith("save-") ? structuredClone(nativeDTO.state) : makeState();
+const firstRunScenario = scenario === "first-run";
+data.onboarding = { pending: firstRunScenario, status: firstRunScenario ? "pending" : "completed" };
+const onboardingKey = `livingemotion.synthetic.onboarding.${scenario}`;
+try {
+  const saved = sessionStorage.getItem(onboardingKey);
+  if (saved) data.onboarding = JSON.parse(saved);
+} catch (_) { /* 合成状态读不到时按场景默认值处理。 */ }
 let rejectedSave = false;
 let rejectedRelationship = false;
 const relationships = makeRelationships();
@@ -270,6 +277,8 @@ const bridge = {
       }
       if (payload.expected_revision !== data.config.revision) return fail("version_conflict", "配置版本冲突");
       Object.assign(data.config.values, payload.patch); data.config.revision += "-saved";
+      data.onboarding = { pending: false, status: "completed" };
+      try { sessionStorage.setItem(onboardingKey, JSON.stringify(data.onboarding)); } catch (_) {}
       data.state_mode = data.config.values.persona_shared_state ? "persona" : "scene";
       try { sessionStorage.setItem(configKey, JSON.stringify(data.config)); } catch (_) {}
       if (["save-timeout", "save-fast-timeout"].includes(scenario)) return fail("timeout", "合成配置写入后回执超时");

@@ -712,8 +712,8 @@
   },
   "window_per_scope": {
     "type": "int",
-    "default": 200,
-    "description": "每个真实会话正文素材1–200条。例：200。"
+    "default": 400,
+    "description": "每个真实会话正文素材1–600条。例：400。"
   },
   "window_global": {
     "type": "int",
@@ -752,8 +752,8 @@
   },
   "model_input_tokens": {
     "type": "int",
-    "default": 32768,
-    "description": "每任务输入 1–32768（按 UTF-8 字节估计的上界，不是 Token 数）。太小会装不下系统提示与人格，日记/梦境将无法生成。例：32768。"
+    "default": 200000,
+    "description": "每任务模型输入 token 安全上限 1–200000。20 万不是目标值，素材少时按实际使用；日记/梦境超过才降级。例：200000。"
   },
   "model_output_tokens": {
     "type": "int",
@@ -808,11 +808,12 @@
   "relationship_prompt_enabled": {
     "type": "bool",
     "default": false,
-    "description": "关系与行动边界：开启后在“设置 → 提示词注入”编辑并保存，普通主回复追加关系与行动表达协调要求；关闭保留文本，请求许可、请求婉拒率和承诺兑现仍执行。"
+    "description": "关系与行动边界",
+    "hint": "开启后生效；详情见插件页问号。"
   },
   "relationship_prompt_text": {
     "type": "string",
-    "description": "关系与行动边界 · 提示词；最多2000字，开启时不能为空。",
+    "description": "关系与行动边界 · 提示词",
     "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
   },
   "night_prompt_enabled": {

@@ -277,6 +277,7 @@ jobs:
           npm --prefix tests/ui run test:browser
           node tests/ui/sleep-master-browser.test.mjs
           node tests/ui/promise-cancel-browser.test.mjs
+          node tests/ui/promise-display-browser.test.mjs
       - name: Retain allowlisted synthetic evidence only
         if: always() && steps.browser.outcome != 'skipped' && steps.browser.outcome != ''
         uses: actions/upload-artifact@v4

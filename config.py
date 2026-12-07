@@ -116,15 +116,14 @@ class Config:
     # 情绪强度三档：gentle 保守 / normal 平常（推荐）/ intense 激进。
     # 只放大单次增量与同类累计闸门，不改半衰期与衰减速度。
     emotion_intensity: str = "normal"
-    # 计数是「UTF-8 字节上界」，不是 token 数：4096 连系统提示（约 2.3KB）
-    # 加人格都装不下，日记/梦境永远 input_token_limit。32768 字节约
-    # 11k 汉字，主流模型都吃得下。
-    model_input_tokens: int = 32768
+    # Provider token 预算。20 万是日记/梦境输入的硬安全上限，不是目标值；
+    # 素材少时按实际使用，不为了凑预算而补内容。
+    model_input_tokens: int = 200000
     # 兼容保留：仅用于 LE 内部额度估算，不再作为请求的 max_tokens。
     model_output_tokens: int = 1024
     model_timeout_seconds: int = 30
     window_days: int = 7
-    window_per_scope: int = 200
+    window_per_scope: int = 400
     window_global: int = 10000
     body_max_chars: int = 8000
     event_days: int = 30
@@ -234,6 +233,15 @@ class Config:
         # 旧版允许 8000；升级只收窄正文长度，保留其余原配置。
         if type(data.get("experience_body_chars")) is int:
             data["experience_body_chars"] = min(2000, data["experience_body_chars"])
+        # Older saved configs carried the old 200-per-scope default.  Diary now
+        # needs a full day of context; migrate only that legacy value, not
+        # deliberate smaller limits.
+        if data.get("window_per_scope") == 200:
+            data["window_per_scope"] = 400
+        # The old 32768 was a byte-proxy default.  The field now means provider
+        # tokens and 200k is the diary safety ceiling; migrate the legacy value.
+        if data.get("model_input_tokens") == 32768:
+            data["model_input_tokens"] = 200000
         # Missing new fields identify an old native configuration, not consent
         # to merge its scenes or enable new sleep blocking.
         data.setdefault("persona_shared_state", False)
@@ -419,9 +427,9 @@ class Config:
                 raise ValueError("deep sleep must be between fatigue start and base wake")
         for name, maximum in (
             ("model_concurrency", 8), ("queue_size", 1000),
-            ("window_days", 7), ("window_per_scope", 200),
+            ("window_days", 7), ("window_per_scope", 600),
             ("window_global", 10000), ("body_max_chars", 8000),
-            ("model_input_tokens", 32768), ("model_output_tokens", 8192),
+            ("model_input_tokens", 200000), ("model_output_tokens", 8192),
             ("model_timeout_seconds", 120), ("scheduler_seconds", 3600),
             ("diary_retries", 2), ("dream_per_night", 2),
             ("diary_retention_days", 365), ("dream_retention_days", 30),

@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 from .config import Config
+from .cron_compat import is_cron_wakeup
 from .domain.relationship import initial_relationship
 from .contracts import (
     API_VERSION,
@@ -340,7 +341,8 @@ class LivingEmotionAPI:
         app = self._application
         if not self._active or not self._config.enabled or app is None or app.closed:
             raise ValueError("plugin_unavailable")
-        timed = bool(event.get_extra("cron_job") or event.get_extra("livingemotion:promise_id"))
+        timed = bool(is_cron_wakeup(event)
+                     or event.get_extra("livingemotion:promise_id"))
         handoff = bool(event.get_extra("_livinghello_image_failure"))
         if context is None and (timed or handoff):
             # 宿主 cron 没有入站消息钩子：只从已登记的真实会话重建来源。
@@ -413,6 +415,21 @@ class LivingEmotionAPI:
                     or not isinstance(failure.get("reason"), str)
                     or not 1 <= len(failure["reason"]) <= 300
                     or type(failure.get("use_reference")) is not bool
+                    or ("handoff_version" in failure and (
+                        type(failure["handoff_version"]) is not int
+                        or failure["handoff_version"] not in (1, 2)))
+                    or ("failure_class" in failure and (
+                        not isinstance(failure["failure_class"], str)
+                        or len(failure["failure_class"]) > 80))
+                    or ("provider_code" in failure and (
+                        not isinstance(failure["provider_code"], str)
+                        or len(failure["provider_code"]) > 80))
+                    or ("error_type" in failure and (
+                        not isinstance(failure["error_type"], str)
+                        or len(failure["error_type"]) > 80))
+                    or ("provider_status" in failure and (
+                        type(failure["provider_status"]) is not int
+                        or not 0 <= failure["provider_status"] <= 599))
                     or ("image_fingerprint" in failure and (
                         not isinstance(failure["image_fingerprint"], str)
                         or not 1 <= len(failure["image_fingerprint"]) <= 256))):
@@ -424,7 +441,12 @@ class LivingEmotionAPI:
             from .runtime.promise_actions import ImagePromiseAction
             policy = ImagePromiseAction.mapping_policy(peer) if peer else {}
             metadata = {"adjustment_asked": failure.get("adjustment_asked") is True,
-                        "notified": failure.get("notified", False)}
+                        "notified": failure.get("notified", False),
+                        "handoff_version": failure.get("handoff_version", 1),
+                        "failure_class": failure.get("failure_class", ""),
+                        "provider_status": failure.get("provider_status", 0),
+                        "provider_code": failure.get("provider_code", ""),
+                        "error_type": failure.get("error_type", "")}
             if isinstance(failure.get("image_fingerprint"), str):
                 metadata["image_fingerprint"] = failure["image_fingerprint"]
             for key in ("original_prompt", "attempted_prompt", "notice"):
@@ -434,7 +456,8 @@ class LivingEmotionAPI:
             count = failure.get("prompt_retry_count", 0)
             metadata["prompt_retry_count"] = count if type(count) is int and 0 <= count <= 10 else 10
             metadata["auto_prompt_retry"] = bool(
-                policy.get("enabled") and min(policy.get("retry_limit", 0),
+                metadata["failure_class"] != "policy_rejected"
+                and policy.get("enabled") and min(policy.get("retry_limit", 0),
                                               app._promises().retry_limit) > metadata["prompt_retry_count"]
                 and failure["kind"] in {"content_rejected", "prompt_too_long"}
                 and not failure["use_reference"])
@@ -473,7 +496,7 @@ class LivingEmotionAPI:
             from .storage.promise_store import is_adjustment
             getter = getattr(event, "get_message_str", None)
             user_text = getter() if callable(getter) else getattr(event, "message_str", "")
-            if (event.get_extra("cron_job") or event.get_extra("livingemotion:promise_id")
+            if (is_cron_wakeup(event) or event.get_extra("livingemotion:promise_id")
                     or not is_adjustment(user_text)):
                 return self._result("rejected", "user_adjustment_required")
             rows = list(await app._promises().active(scope))
@@ -513,7 +536,7 @@ class LivingEmotionAPI:
             app = self._application
             binding = event.get_extra("_livinghello_image_binding")
             if (not app.config.promise_enabled or not app.promise_actions_active()
-                    or event.get_extra("cron_job")
+                    or is_cron_wakeup(event)
                     or not isinstance(binding, dict)
                     or binding.get("use_reference") is not False
                     or any(not isinstance(binding.get(k), str) or not 1 <= len(binding[k]) <= n

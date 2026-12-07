@@ -102,9 +102,11 @@ try {
     await page.locator('[data-settings-jump="prompt_injection"]').click();
     const character = page.locator('[data-prompt-stem="character"]');
     const core = page.locator('[data-prompt-stem="core"]');
-    assert((await character.boundingBox()).y < (await core.boundingBox()).y);
-    assert.equal(await core.innerText(), "通用说明 · 预置");
-    assert.equal(await page.locator(".prompt-core summary").innerText(), "预置提示词");
+    assert((await core.boundingBox()).y < (await character.boundingBox()).y);
+    assert.equal((await core.textContent()).trim(), "通用说明（只读）");
+    const readonlySummary = page.locator(".prompt-zone-summary").first();
+    assert((await readonlySummary.textContent()).includes("预制"));
+    assert((await readonlySummary.textContent()).includes("内置只读，不能改"));
     await page.locator('[data-settings-jump="night"]').click();
     assert.equal(await page.locator("#config-night_schedule_enabled").count(), 0);
     const toggle = page.locator("#config-allow_sleep");

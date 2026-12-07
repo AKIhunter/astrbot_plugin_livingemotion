@@ -12,6 +12,7 @@ import pytest
 
 from astrbot_plugin_livingemotion.contracts import ContentKind, Experience
 from astrbot_plugin_livingemotion.runtime.application import Application
+from astrbot_plugin_livingemotion.services.experience import SYSTEM_PROMPT_DIARY
 from astrbot_plugin_livingemotion.services.manual_experience import accepted_day
 from astrbot_plugin_livingemotion.storage.experiences import owner_key
 from astrbot_plugin_livingemotion.tests.integration.test_application import Host, NativeConfig, TestBridge
@@ -26,6 +27,7 @@ class Binding:
         self.release.set()
         self.error = None
         self.payloads = []
+        self.systems = []
         self.response = None
 
     def count(self, system, data):
@@ -36,6 +38,7 @@ class Binding:
 
     async def generate(self, system, data, output, timeout):
         self.calls += 1
+        self.systems.append(system)
         self.payloads.append(json.loads(data))
         assert output == 8192 and timeout == 90
         self.started.set()
@@ -74,6 +77,25 @@ async def submit(app, kind="diary", request_id=None, persona="native"):
 
 async def finish(app):
     await asyncio.wait_for(app.manual_experience.queue.join(), 3)
+
+
+@pytest.mark.asyncio
+async def test_manual_diary_uses_shared_prompt_and_payload_contract(tmp_path):
+    app, model, host, _ = await make_app(tmp_path)
+    try:
+        task = await submit(app)
+        await finish(app)
+        assert (await app.console_experience_task(task["request_id"]))["status"] == "succeeded"
+        assert model.systems == [SYSTEM_PROMPT_DIARY]
+        payload = model.payloads[0]
+        assert payload["purpose"] == "diary"
+        assert payload["narrator"] == "bot_first_person"
+        assert "materials" in payload and "relationships" in payload
+        assert "mood" in payload and "source_summary" in payload
+        assert payload["grounding"]
+        assert model.calls == 1 and host.sends == 0
+    finally:
+        await app.terminate()
 
 
 @pytest.mark.asyncio

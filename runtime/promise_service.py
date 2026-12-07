@@ -538,9 +538,18 @@ class PromiseService:
                 if not isinstance(artifact, dict):
                     artifact = {}
                 reason = str(outcome.get("reason") or "")
-                v2 = artifact.get("notified") is False
+                v2 = artifact.get("handoff_version") == 2
+                failure_class = str(artifact.get("failure_class") or "")
                 retryable = reason in {
-                    "content_rejected", "prompt_too_long", "prompt_adjustment_required"}
+                    "content_rejected", "prompt_too_long", "prompt_adjustment_required",
+                    "rate_limited", "provider_transient"} or failure_class in {
+                    "rate_limited", "provider_transient"}
+                if failure_class == "policy_rejected":
+                    # 451/内容安全不自动重画；直接进入“调整还是算了”终态。
+                    await self.promises.fail_retry_exhausted(promise_id)
+                    current = await self.promises.get(promise_id) or {}
+                    await self._ask_adjustment(current)
+                    return False
                 if v2 and retryable:
                     if self.retry_limit > int(current.get("retry_count") or 0):
                         moved = await self.promises.move(
@@ -563,7 +572,7 @@ class PromiseService:
                     artifact = {}
             except (ValueError, TypeError):
                 artifact = {}
-            max_retry = (self.retry_limit if artifact.get("notified") is False else
+            max_retry = (self.retry_limit if artifact.get("handoff_version") == 2 else
                          max(0, self.retry_limit - int(artifact.get("prompt_retry_count") or 0)))
             result = await self.promises.defer(
                 promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,
@@ -681,15 +690,18 @@ class PromiseService:
             current = await self.promises.get(pid) or {}
             return ((current.get("status") in ("waiting", "unknown")
                      or (current.get("status") == "failed"
-                         and current.get("last_error") == "retry_exhausted"))
+                         and current.get("last_error") in ("retry_exhausted", "waiting_timeout")))
                     and current.get("adjustment_notice_state") == "sending"
                     and current.get("adjustment_notice_attempt") == attempt
                     and current.get("action_result_json") == payload)
 
         # 额度用尽：不说「晚点给 / 先保留」，让模型按人设和上下文问改画面还是算了。
         # 尚未耗尽：保留原有的等待/核对说明，避免把未知结果伪装成改画面。
-        exhausted = claimed.get("last_error") == "retry_exhausted"
+        exhausted = (claimed.get("last_error") == "retry_exhausted"
+                     or artifact.get("failure_class") == "policy_rejected")
         kind = artifact.get("kind") or claimed.get("last_error")
+        if claimed.get("last_error") == "waiting_timeout":
+            kind = kind if kind in {"result_unknown", "delivery_unknown"} else "result_unknown"
         prompt_text_stopped = str(artifact.get("reason_code") or "").startswith("prompt_text_")
         persona = await self.app.persona_style(
             context.persona_id, getattr(self.app.config, "persona_prompt", ""))
@@ -703,6 +715,9 @@ class PromiseService:
         text = None
         try:
             from ..contracts import prompt_json
+            if attempt >= 4:
+                # 最后一次固定兜底，不再依赖模型或上游。
+                raise ValueError("final_fallback")
             if not exhausted and (prompt_text_stopped
                                   or kind in {"result_unknown", "delivery_unknown"}):
                 raise ValueError("non_retry_notice")

@@ -89,7 +89,7 @@ scheduler_seconds|Background evaluation interval, 1–3600 seconds. Not every ti
 model_concurrency|Concurrent background model tasks, 1–8, separate from normal AstrBot chat concurrency.|バックグラウンドモデル同時実行は 1～8 件です。通常の AstrBot 会話とは別設定です。
 queue_size|Bounded background waiting queue, 1–1000 tasks, not a daily quota.|バックグラウンド待ち行列は 1～1000 件です。日次枠ではありません。
 model_daily_limit|Daily background model reservation budget shared across emotions, diaries, dreams and behavior. Failed reserved attempts count.|感情・日記・夢・行動で共有する日次モデル予約予算です。予約済み失敗も消費します。
-model_input_tokens|Input budget per task, 1–32768 UTF-8 bytes. This is neither a token count nor a character count, and not a daily total.|タスクごとの入力予算は 1～32768 の UTF-8 バイトです。トークン数でも文字数でもなく、日次合計でもありません。
+model_input_tokens|Input token safety cap per task, 1–200000. 200k is not a target; use actual material and degrade only when exceeded.|タスクごとの入力トークン安全上限は 1～200000 です。20万は目標値ではなく、実際の素材に応じて使い、超えた時だけ縮小します。
 model_output_tokens|Output token cap per task, 1–8192. Proactive messages may use a smaller internal limit.|タスクごとの出力は 1～8192 トークンです。自発メッセージは内部でさらに短くする場合があります。
 model_timeout_seconds|Request timeout, 1–120 seconds. Timeout does not prove non-execution; unknown sends are not repeated.|要求タイムアウトは 1～120 秒です。未実行を保証しないため、結果不明の送信は繰り返しません。
 relationship_special_description|Custom behavior for the administrator-set unique relationship at 99.1–100. Per-account notes take priority.|管理者が設定する99.1～100点の特別な関係の説明です。相手別メモを優先します。
@@ -180,7 +180,7 @@ scheduler_seconds|60 evaluates about once a minute without guaranteeing model ca
 model_concurrency|1 suits lightweight use; 2 permits two background tasks at once.|1 は軽量運用向き、2 はバックグラウンド処理を 2 件並列にします。
 queue_size|100 allows at most one hundred waiting tasks.|100 は最大 100 件の待機タスクを許可します。
 model_daily_limit|48 allows at most forty-eight background reservations per day.|48 はバックグラウンド予約を 1 日最大 48 回にします。
-model_input_tokens|4096 suits short tasks; longer diaries may need a higher cap.|4096 は短い処理向きで、長い日記には増量を検討できます。
+model_input_tokens|Leave room for system prompt and persona; diary uses only the material that exists.|システムプロンプトと人格の分を残してください。日記は存在する素材だけを使います。
 model_output_tokens|1024 can suit diaries; proactive messages may remain shorter.|1024 は日記に使えますが、自発メッセージはさらに短い場合があります。
 model_timeout_seconds|30 suits faster models; 60 can suit slower models.|速いモデルには 30 秒、遅いモデルには 60 秒を使えます。
 relationship_stage_names|["","","Friendly","","Owner"] customizes the friendly and unique stages.|["","","友好","","主人"] は友好と特別の名称を変更します。`.split("\n").map(row => { const [key, en, ja] = row.split("|"); return [key, [en, ja]]; }));

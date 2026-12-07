@@ -1,7 +1,7 @@
 // Generated from real Console; synthetic host, no model or sends.
 export const nativeDTO = {
   "config": {
-    "revision": "92328c66a4ebbbfe1671d766ef52c33c40801594c309a699f0564716222c9242",
+    "revision": "a10b263b64335d076c8cb007480726196806a39e892d7a035d4d740f396092bd",
     "source": "AstrBot native plugin configuration",
     "values": {
       "enabled": true,
@@ -60,11 +60,11 @@ export const nativeDTO = {
       "emotion_quiet_start_hour": 3,
       "emotion_quiet_end_hour": 8,
       "emotion_intensity": "normal",
-      "model_input_tokens": 32768,
+      "model_input_tokens": 200000,
       "model_output_tokens": 1024,
       "model_timeout_seconds": 30,
       "window_days": 7,
-      "window_per_scope": 200,
+      "window_per_scope": 400,
       "window_global": 10000,
       "body_max_chars": 8000,
       "event_days": 30,
@@ -1036,12 +1036,12 @@ export const nativeDTO = {
         "key": "model_input_tokens",
         "label": "模型输入上限",
         "section": "emotion",
-        "value": 32768,
+        "value": 200000,
         "type": "integer",
         "advanced": true,
-        "help": "每次后台模型任务的输入预算。",
-        "details": "历史字段名保留；实际按完整请求UTF-8字节上界估计，范围1–32768，不是账单Token。",
-        "example": "中文通常占多个字节，不能把此值当作可输入字符数。",
+        "help": "每次后台模型任务的输入 token 安全上限。",
+        "details": "范围1–200000；20万不是目标值，素材少时按实际使用，只有超过才降级。",
+        "example": "日记/梦境按实际素材使用，不会为了接近上限而补内容。",
         "parent": "emotion_model_enabled",
         "level": 1,
         "step": 1,
@@ -1096,12 +1096,12 @@ export const nativeDTO = {
         "key": "window_per_scope",
         "label": "每个会话素材上限",
         "section": "memory",
-        "value": 200,
+        "value": 400,
         "type": "integer",
         "advanced": true,
         "help": "一个真实会话最多保留的素材条数。",
-        "details": "范围1–200；与全局条数、保留天数共同限制，不跨群私合并正文。",
-        "example": "200表示每个范围最多保留最近200条素材。",
+        "details": "范围1–600；与全局条数、保留天数共同限制，不跨群私合并正文。",
+        "example": "400表示每个范围最多保留最近400条素材。",
         "parent": "livingmemory_enabled",
         "level": 1,
         "step": 1,
@@ -2759,17 +2759,20 @@ export const nativeDTO = {
         {
           "stem": "tone_prompt",
           "title": "情绪与毒舌",
-          "default": "保留人设的尖刻和粗口风格，根据当前情绪、关系和对方语气调整强度，不机械套用骂句。兴奋、抱怨处境和攻击对方要分清。普通分歧、拒绝建议和指出错误不等于挑衅；明确挑衅时可以尖刻反击。亲近关系允许自然调侃，温柔和撒娇不必强行带刺。人设玩笑被点破时可以认下并反问；实际事实错误应纠正"
+          "default": "保留人设的尖刻和粗口风格，根据当前情绪、关系和对方语气调整强度，不机械套用骂句。兴奋、抱怨处境和攻击对方要分清。普通分歧、拒绝建议和指出错误不等于挑衅；明确挑衅时可以尖刻反击。亲近关系允许自然调侃，温柔和撒娇不必强行带刺。人设玩笑被点破时可以认下并反问；实际事实错误应纠正",
+          "help": ""
         },
         {
           "stem": "relationship_prompt",
           "title": "关系与行动边界",
-          "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
+          "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成",
+          "help": "这是写给 TA 看的「相处规矩」：说话能有多亲近、哪些请求可以答应、答应后怎么交代，都看这段文字。打开右边的开关后，TA 每次正常回话都会先按它想一想，所以会更有分寸：熟人可以自然亲近，不熟的人保持距离；做不到就直说，不硬答应；答应了就按真实进度讲，不反复保证，也不假装做完。它只影响正常聊天的说法；请求能不能做、会不会被拒绝、答应的事到时间会不会真的去做，仍由插件另外判断。拿不准就先用预置，改完记得保存。"
         },
         {
           "stem": "night_prompt",
           "title": "作息与收尾",
-          "default": "作息状态以插件提供的当前状态为准，不自行编造睡醒和离线经历。疲倦时表达更短、更少，不反复演困。醒后阅读的是历史消息，不假装仍在当时现场。对方忙、道别或要求停止时，不继续追问和催促。主动联系遵循当前授权、作息和冷却规则，不因未获回复演被冷落"
+          "default": "作息状态以插件提供的当前状态为准，不自行编造睡醒和离线经历。疲倦时表达更短、更少，不反复演困。醒后阅读的是历史消息，不假装仍在当时现场。对方忙、道别或要求停止时，不继续追问和催促。主动联系遵循当前授权、作息和冷却规则，不因未获回复演被冷落",
+          "help": ""
         }
       ]
     },
@@ -3085,7 +3088,7 @@ export const nativeDTO = {
     },
     "revision": "config-1",
     "config": {
-      "revision": "92328c66a4ebbbfe1671d766ef52c33c40801594c309a699f0564716222c9242",
+      "revision": "a10b263b64335d076c8cb007480726196806a39e892d7a035d4d740f396092bd",
       "source": "AstrBot native plugin configuration",
       "values": {
         "enabled": true,
@@ -3144,11 +3147,11 @@ export const nativeDTO = {
         "emotion_quiet_start_hour": 3,
         "emotion_quiet_end_hour": 8,
         "emotion_intensity": "normal",
-        "model_input_tokens": 32768,
+        "model_input_tokens": 200000,
         "model_output_tokens": 1024,
         "model_timeout_seconds": 30,
         "window_days": 7,
-        "window_per_scope": 200,
+        "window_per_scope": 400,
         "window_global": 10000,
         "body_max_chars": 8000,
         "event_days": 30,
@@ -4120,12 +4123,12 @@ export const nativeDTO = {
           "key": "model_input_tokens",
           "label": "模型输入上限",
           "section": "emotion",
-          "value": 32768,
+          "value": 200000,
           "type": "integer",
           "advanced": true,
-          "help": "每次后台模型任务的输入预算。",
-          "details": "历史字段名保留；实际按完整请求UTF-8字节上界估计，范围1–32768，不是账单Token。",
-          "example": "中文通常占多个字节，不能把此值当作可输入字符数。",
+          "help": "每次后台模型任务的输入 token 安全上限。",
+          "details": "范围1–200000；20万不是目标值，素材少时按实际使用，只有超过才降级。",
+          "example": "日记/梦境按实际素材使用，不会为了接近上限而补内容。",
           "parent": "emotion_model_enabled",
           "level": 1,
           "step": 1,
@@ -4180,12 +4183,12 @@ export const nativeDTO = {
           "key": "window_per_scope",
           "label": "每个会话素材上限",
           "section": "memory",
-          "value": 200,
+          "value": 400,
           "type": "integer",
           "advanced": true,
           "help": "一个真实会话最多保留的素材条数。",
-          "details": "范围1–200；与全局条数、保留天数共同限制，不跨群私合并正文。",
-          "example": "200表示每个范围最多保留最近200条素材。",
+          "details": "范围1–600；与全局条数、保留天数共同限制，不跨群私合并正文。",
+          "example": "400表示每个范围最多保留最近400条素材。",
           "parent": "livingmemory_enabled",
           "level": 1,
           "step": 1,
@@ -5843,17 +5846,20 @@ export const nativeDTO = {
           {
             "stem": "tone_prompt",
             "title": "情绪与毒舌",
-            "default": "保留人设的尖刻和粗口风格，根据当前情绪、关系和对方语气调整强度，不机械套用骂句。兴奋、抱怨处境和攻击对方要分清。普通分歧、拒绝建议和指出错误不等于挑衅；明确挑衅时可以尖刻反击。亲近关系允许自然调侃，温柔和撒娇不必强行带刺。人设玩笑被点破时可以认下并反问；实际事实错误应纠正"
+            "default": "保留人设的尖刻和粗口风格，根据当前情绪、关系和对方语气调整强度，不机械套用骂句。兴奋、抱怨处境和攻击对方要分清。普通分歧、拒绝建议和指出错误不等于挑衅；明确挑衅时可以尖刻反击。亲近关系允许自然调侃，温柔和撒娇不必强行带刺。人设玩笑被点破时可以认下并反问；实际事实错误应纠正",
+            "help": ""
           },
           {
             "stem": "relationship_prompt",
             "title": "关系与行动边界",
-            "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成"
+            "default": "当前关系决定亲疏、投入程度和请求边界，当前情绪调整措辞。本轮请求以运行环境的判定为准，婉拒后不登记同一请求的待办，也不转定时任务绕过。明确接受且能力支持的后续事项按现有待办机制处理，登记成功后再确认。已经接受的任务按实际进度继续履行，不反复承诺，不虚报完成",
+            "help": "这是写给 TA 看的「相处规矩」：说话能有多亲近、哪些请求可以答应、答应后怎么交代，都看这段文字。打开右边的开关后，TA 每次正常回话都会先按它想一想，所以会更有分寸：熟人可以自然亲近，不熟的人保持距离；做不到就直说，不硬答应；答应了就按真实进度讲，不反复保证，也不假装做完。它只影响正常聊天的说法；请求能不能做、会不会被拒绝、答应的事到时间会不会真的去做，仍由插件另外判断。拿不准就先用预置，改完记得保存。"
           },
           {
             "stem": "night_prompt",
             "title": "作息与收尾",
-            "default": "作息状态以插件提供的当前状态为准，不自行编造睡醒和离线经历。疲倦时表达更短、更少，不反复演困。醒后阅读的是历史消息，不假装仍在当时现场。对方忙、道别或要求停止时，不继续追问和催促。主动联系遵循当前授权、作息和冷却规则，不因未获回复演被冷落"
+            "default": "作息状态以插件提供的当前状态为准，不自行编造睡醒和离线经历。疲倦时表达更短、更少，不反复演困。醒后阅读的是历史消息，不假装仍在当时现场。对方忙、道别或要求停止时，不继续追问和催促。主动联系遵循当前授权、作息和冷却规则，不因未获回复演被冷落",
+            "help": ""
           }
         ]
       },
@@ -5891,6 +5897,10 @@ export const nativeDTO = {
       "view_scope": "global",
       "context_id": "",
       "platform": ""
+    },
+    "onboarding": {
+      "pending": false,
+      "status": "completed"
     },
     "state_mode": "persona",
     "capabilities": [
@@ -8704,16 +8714,16 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-02T10:34:14.155224+00:00",
+  "captured_at": "2026-12-06T17:11:57.662550+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
-    "config.py": "21548b8c127a805b63ebc5cc17670d899b6e1c096175527b1fdeae702b0b1d14",
+    "config.py": "dac65d9cba9f9aa0a77b479b32c1f1363714dc416c5967cbf2c2d14357ff2f88",
     "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
-    "runtime/console.py": "f722b322966160f0f5c3c4e70a0ae98bc8e23234cc4fb8b44ac71a1a98d4f885",
-    "runtime/config_help.py": "b646f9fefd490607894267de6924efa0430c821e863b04edb740ecc104015642",
+    "runtime/console.py": "65466a0646dbdc8de82eac0bad5650e1ca4bb261b6d3d1f57d935abd0373f5df",
+    "runtime/config_help.py": "25c67e3de04b47eb33c0940f93849a2b06a844fd18772e3aa964bf560a922599",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
-    "storage/sqlite.py": "c7d93c19fbf057d42afcd147f7218419c159114227f990b33158a90bcb1fb87d",
+    "storage/sqlite.py": "f09cdb80989fcf9f890f3df28c28d45db49406f877fe6ae80d035c507dbfe319",
     "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
     "storage/console_data.py": "e2c33324ce67e788d79a35b030062592466a70e43085f468912c546a72321856",
     "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",
