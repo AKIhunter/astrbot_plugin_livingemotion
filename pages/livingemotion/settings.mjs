@@ -1,8 +1,8 @@
-import { t, locale, controlled, resource } from "./i18n.mjs?v=0.14.6-20261206-r1";
-import { object, list, text, fieldValue, stageNames, DEFAULT_STAGE_NAMES } from "./model.mjs?v=0.14.6-20261206-r1";
+import { t, locale, controlled, resource } from "./i18n.mjs?v=0.14.7-20261208-r1";
+import { object, list, text, fieldValue, stageNames, DEFAULT_STAGE_NAMES } from "./model.mjs?v=0.14.7-20261208-r1";
 import { fieldHelp, localizedFieldLabel } from "./config-resources.mjs?v=ta-omissions-20261205-r1";
 import { node, button } from "./dom.mjs?v=eff0d6f932b0";
-import { renderPromptInjection, syncPromptInjection } from "./prompt-injection.mjs?v=0.14.6-20261206-r1";
+import { renderPromptInjection, syncPromptInjection } from "./prompt-injection.mjs?v=0.14.7-20261208-r1";
 const labels = resource({
   context_emotions_enabled: t("委屈、受伤与害羞"),
   context_emotions_dimension: t("对象情绪维度"),

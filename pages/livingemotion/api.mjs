@@ -1,5 +1,5 @@
-import { t, locale, controlled } from "./i18n.mjs?v=0.14.6-20261206-r1";
-import { scopeParams } from "./model.mjs?v=0.14.6-20261206-r1";
+import { t, locale, controlled } from "./i18n.mjs?v=0.14.7-20261208-r1";
+import { scopeParams } from "./model.mjs?v=0.14.7-20261208-r1";
 export class PageError extends Error {
   constructor(code, message) { super(message); this.code = String(code || "unavailable"); }
 }

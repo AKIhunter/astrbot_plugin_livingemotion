@@ -2,6 +2,19 @@
 
 本项目遵循语义化版本规范：热修与小补丁只升第三位，兼容新增升第二位，破坏性变更升第一位。
 
+## 0.14.7 - 2026-12-08
+
+### ✨ 新增
+
+- **第三方插件极简事件**：`ingest_event` 支持 bot 自产事件；`domain/emotion.py` 新增 `PRODUCER_EVENT_SIGNALS`，按事件类型登记允许的情绪信号，四维增量仍由 `RULES` 统一维护。
+- **`video_evaluated` 映射**：BiliBot 看完视频后可按评分上报 `joy`/`disappointment`/`interaction` 与强度；插件内部动作无需经过 AstrBot 事件总线。新来源只增加一行事件类型映射，不复制情绪增量表。
+- 文档补充最简字段、调用示例、幂等与 LM 写入兜底边界；新增 6 项接收侧测试。
+
+### ✅ 验证
+
+- `scripts/check_docs.py` PASS；定向测试通过；UI unit 29 项通过；全量 3026 passed、201 subtests passed，0 failed/0 errors（与干净基线一致）。
+- 与 BiliBot 桩联调：高分事件映射 `rule_joy`，低分事件映射 `rule_disappointment`，均与消息情绪在同一 `apply_emotion` 状态机累计并落库。
+
 ## 0.14.6 - 2026-12-06
 
 ### 🩹 修复

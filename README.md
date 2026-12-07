@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.6-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.7-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,8 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.6`（2026-12-06）
+当前版本：`v0.14.7`（2026-12-08）
 
+- 新增第三方插件极简事件接口：插件内部动作（如 BiliBot 看完视频）可直接上报 `video_evaluated`，由 LE 按评分换算情绪信号；新来源只加事件类型映射。
 - 日记/梦境输入预算改为 provider token 安全上限 20 万，按实际素材使用；旧 32768 自动迁移，旧 `window_per_scope=200` 自动迁 400，显式更小值保持不变。
 - 日记、梦境与分享统一使用多会话有界素材：最多 5 个活跃会话、深夜/上午/下午/傍晚四时段、情绪时间线、关系名册与可选记忆回退；三份提示词各自独立。
 - 新增首次启用新手引导；设置页集中展示预算、开关与提示词编辑，并保留编辑草稿。
