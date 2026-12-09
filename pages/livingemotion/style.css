@@ -67,18 +67,20 @@
 .promise-desc { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .promise-reason { margin: 8px 0 0; color: var(--warning); font-size: 12px; }
 .promise-card .hint { margin: 0; font-size: 12px; }
-/* 六列发送日志在 PC 保留表格。 */
+/* 七列发送日志在 PC 保留表格。 */
 #behavior-log-query { width: 100%; margin-bottom: 12px; }
 .behavior-log-table { width: 100%; table-layout: fixed; }
-.behavior-log-table th:nth-child(1) { width: 16%; }
-.behavior-log-table th:nth-child(2) { width: 18%; }
-.behavior-log-table th:nth-child(3) { width: 12%; }
-.behavior-log-table th:nth-child(4) { width: 15%; }
-.behavior-log-table th:nth-child(6) { width: 10%; }
+.behavior-log-table th:nth-child(1) { width: 14%; }
+.behavior-log-table th:nth-child(2) { width: 16%; }
+.behavior-log-table th:nth-child(3) { width: 10%; }
+.behavior-log-table th:nth-child(4) { width: 10%; }
+.behavior-log-table th:nth-child(5) { width: 14%; }
+.behavior-log-table th:nth-child(7) { width: 8%; }
 .behavior-log-table td { vertical-align: top; overflow-wrap: anywhere; }
 .behavior-log-table time { font: 12px/1.7 var(--mono); }
 .behavior-log-table code { font-size: 11px; user-select: all; white-space: normal; }
 .behavior-log-table .body { margin: 0; white-space: pre-wrap; }
+.behavior-log-table .hint { display: block; white-space: normal; overflow-wrap: anywhere; }
 .behavior-simulation-dialog { width: min(340px, calc(100% - 32px)); border: 1px solid var(--line); padding: 24px; background: var(--surface); color: var(--text); }
 .behavior-simulation-dialog::backdrop { background: rgb(0 0 0 / .45); }
 .behavior-simulation-dialog select { display: block; width: 100%; margin: 8px 0 20px; }

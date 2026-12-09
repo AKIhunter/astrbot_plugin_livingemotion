@@ -275,6 +275,8 @@ jobs:
         id: browser
         run: |
           npm --prefix tests/ui run test:browser
+          node tests/ui/behavior-console-browser.test.mjs
+          node tests/ui/send-status-browser.test.mjs
           node tests/ui/sleep-master-browser.test.mjs
           node tests/ui/promise-cancel-browser.test.mjs
           node tests/ui/promise-display-browser.test.mjs

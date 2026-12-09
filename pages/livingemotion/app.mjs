@@ -1,19 +1,19 @@
-import { t, locale, controlled, setLocale, staticUI } from "./i18n.mjs?v=0.14.7-20261208-r1";
-import { createApi, pageError, PageError } from "./api.mjs?v=0.14.7-20261208-r1";
+import { t, locale, controlled, setLocale, staticUI } from "./i18n.mjs?v=0.14.8-20261209";
+import { createApi, pageError, PageError } from "./api.mjs?v=0.14.8-20261209";
 import {
   PAGE_SIZE, SECTIONS, DIMENSIONS, ACTIONS, object, list, text, unit, percent, yesno,
   reasons, hasRevision, date, expired, normalizeState, normalizeRecords, baselineDimensions, scopeParams, NIGHT_STATES,
   behaviorFields, behaviorReason, emotionAnalysis, emotionOwnership, BOT_DIMENSIONS, ANALYSIS_DIMENSIONS, affectLabel, analysisBasis,
   experienceStatus, reasonExplanation, resultLabel, AFFECT_LABELS, modelDiagnosticText,
-  strongestObjectEmotion,
-} from "./model.mjs?v=0.14.7-20261208-r1";
+  strongestObjectEmotion, purposeLabel, behaviorLogReason, behaviorBodyFallback,
+} from "./model.mjs?v=0.14.8-20261209";
 import { radar3d } from "./charts/radar3d.mjs?v=eff0d6f932b0";
 import { mountRelationships, emotionExplainer } from "./charts/relationships.mjs?v=0.14.7-20261208-r1";
 import { contextEmotionPicker } from "./scope-picker.mjs?v=ta-person-20261126-r1";
 import { mountEnergy } from "./charts/energy.mjs?v=eff0d6f932b0";
-import { emotionSpectrum } from "./charts/emotion-spectrum.mjs?v=0.14.7-20261208-r1";
-import { renderSettings as settingsView, jumpToSettingsGroup, syncSettingsValues } from "./settings.mjs?v=0.14.7-20261208-r1";
-import { mountOnboarding, syncOnboarding } from "./onboarding.mjs?v=0.14.7-20261208-r1";
+import { emotionSpectrum } from "./charts/emotion-spectrum.mjs?v=0.14.8-20261209";
+import { renderSettings as settingsView, jumpToSettingsGroup, syncSettingsValues } from "./settings.mjs?v=0.14.8-20261209";
+import { mountOnboarding, syncOnboarding } from "./onboarding.mjs?v=0.14.8-20261209";
 import { EXPERIENCE_TABS, experienceTabs, selectExperienceTab, turnPage, cancelPageTurn } from "./experience.mjs?v=eff0d6f932b0";
 import { reconcileDraft } from "./draft.mjs?v=eff0d6f932b0";
 import { bindDiagnosticExport } from "./diagnostics.mjs?v=20261125";
@@ -881,33 +881,43 @@ async function loadBehaviorOutcome(root) {
     renderPromisePanel(response.promises || state.data.behavior?.promises);
     const table = node("table", undefined, "behavior-log-table");
     const head = node("thead"), titles = node("tr");
-    const labels = [t("时间"), t("发送 ID"), t("当时情绪"), t("目标 ID（QQ号）"), t("发送内容"), t("是否回应")];
+    const labels = [t("创建时间"), t("发送 ID"), t("行为类型"), t("当时情绪"), t("目标 ID（QQ号）"), t("发送内容"), t("是否回应")];
     for (const label of labels) { const th = node("th", label); th.scope = "col"; titles.append(th); }
     head.append(titles); table.append(head);
     const body = node("tbody");
     for (const item of response.items) {
       const row = node("tr"); row.dataset.sendId = text(item.send_id ?? item.id, "");
+      const itemState = item.status ?? item.result;
       const time = node("td");
-      const timestamp = node("time", date(item.timestamp ?? item.created_at,
-        state.data.config.values.timezone, { year: "numeric", second: "2-digit" }));
-      time.append(timestamp);
+      const formatTime = value => date(value, state.data.config.values.timezone,
+        { year: "numeric", second: "2-digit" });
+      time.append(node("time", formatTime(item.created_at ?? item.timestamp)));
+      if (!item.simulated) time.append(node("small", t("尝试：{0}", [
+        Number.isFinite(item.attempted_at) ? formatTime(item.attempted_at) :
+          item.attempted_at === null ? t("未尝试") : t("未记录"),
+      ]), "hint"));
       const id = node("td"); id.append(node("code", row.dataset.sendId));
       if (!item.simulated) id.append(node("small", ({
         succeeded: t("平台已确认"), unknown: t("结果未知"), cancelled: t("已取消"),
         failed: t("失败"), sending: t("发送中"), generating: t("生成中"),
         reserved: t("已预留"), pending: t("待处理"),
-      })[item.status ?? item.result] || resultLabel(item.status ?? item.result), "hint"));
+      })[itemState] || resultLabel(itemState), "hint"));
+      const purpose = node("td", item.simulated ? t("测试发送") : purposeLabel(item.purpose));
+      if (text(item.purpose, "")) purpose.title = text(item.purpose, "");
       // 旧记录不能用当前情绪补填，「当前情绪」也不是历史快照。
       const emotion = node("td", item.emotion_snapshot ? affectLabel(item.emotion_snapshot) :
         item.emotion_label && item.emotion_label !== "当前情绪" ? controlled(item.emotion_label) : t("未记录"));
       const target = node("td", item.simulated ? t("模拟") :
         `${text(item.target_label, "")} ${text(item.target_id, "")}`.trim());
       const content = node("td");
-      const fallback = item.simulated && item.status === "running" ? t("生成中…") :
-        item.simulated && item.status === "failed" ? t("生成失败") : t("内容未留存");
-      content.append(node("p", text(item.content, "") || fallback, "body"));
+      content.append(node("p", text(item.content, "") || behaviorBodyFallback(item), "body"));
+      if (item.reason && ["cancelled", "failed", "rejected", "unknown"].includes(itemState)) {
+        const reason = node("small", t("原因：{0}", [behaviorLogReason(item.reason)]), "hint");
+        reason.title = item.reason;
+        content.append(reason);
+      }
       const replied = node("td", String(item.replied === true));
-      [time, id, emotion, target, content, replied].forEach((cell, index) => { cell.dataset.label = labels[index]; row.append(cell); });
+      [time, id, purpose, emotion, target, content, replied].forEach((cell, index) => { cell.dataset.label = labels[index]; row.append(cell); });
       body.append(row);
     }
     table.append(body);

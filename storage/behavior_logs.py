@@ -31,7 +31,7 @@ async def query_behavior_logs(store, instance_id, selection, *, page=1, page_siz
         scopes = {c.scope_key: c for c in _selected(_contexts(db, instance_id), selection)}
         # Recover old bodies only by the exact confirmed receipt in the same scope.
         real = """SELECT i.intent_id id,i.created_at,COALESCE(i.attempted_at,i.created_at) timestamp,
-            i.status,i.reason_code,i.value_json,
+            i.attempted_at,i.status,i.reason_code,i.value_json,
             i.scope_key,COALESCE(json_extract(i.value_json,'$.content'),(
                 SELECT b.body FROM events e JOIN body_window b ON e.seq=b.seq
                 WHERE e.scope_key=i.scope_key AND e.generation=i.generation
@@ -48,6 +48,7 @@ async def query_behavior_logs(store, instance_id, selection, *, page=1, page_siz
         sim = """SELECT json_extract(value,'$.request_id') id,
             json_extract(value,'$.created_at') created_at,
             json_extract(value,'$.created_at') timestamp,
+            NULL attempted_at,
             CASE WHEN json_extract(value,'$.status')='running'
                 AND json_extract(value,'$.created_at')<? THEN 'failed'
                 ELSE json_extract(value,'$.status') END status,

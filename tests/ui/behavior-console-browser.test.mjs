@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import { startServer } from "./server.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const folder = process.env.LIVINGEMOTION_BEHAVIOR_OUTPUT || "/tmp/livingemotion-behavior-console-20261110";
+await fs.mkdir(folder, { recursive: true });
 const { server, url } = await startServer();
 const browser = await chromium.launch({ headless: true });
 const report = { success: false, cases: [], errors: [] };
@@ -53,9 +54,21 @@ try {
       window.__behavior = { gets: [], posts: [], rows: [
         { id: "manual:unique-recoverable-id", send_id: "manual:unique-recoverable-id", target_label: "QQ号",
           target_id: "12345678", content: "真实发送的正文", replied: true, simulated: false, created_at: 1794315600,
-          timestamp: 1794315603, emotion_snapshot: "happy,excited" },
+          timestamp: 1794315603, attempted_at: 1794315603, emotion_snapshot: "happy,excited",
+          purpose: "proactive" },
         { id: "legacy-id", send_id: "legacy-id", target_label: "QQ号", target_id: "12345678",
           content: "旧日志的正文", replied: false, created_at: 1794315500 },
+        { id: "proactive:cancelled-id", send_id: "proactive:cancelled-id", target_label: "QQ号",
+          target_id: "12345678", content: "", replied: false, simulated: false, created_at: 1794315400,
+          timestamp: 1794315400, status: "cancelled", reason: "no_qualified_materials",
+          purpose: "proactive:care_checkin", attempted_at: null },
+        { id: "real-attempt-missing-body", send_id: "real-attempt-missing-body", target_label: "QQ号",
+          target_id: "12345678", content: "", replied: false, simulated: false, created_at: 1794315300,
+          timestamp: 1794315303, attempted_at: 1794315303, status: "unknown",
+          reason: "send_unconfirmed", purpose: "proactive:light_chat" },
+        { id: "proactive:ambiguous-cancel", status: "cancelled", created_at: 1794315200,
+          target_id: "12345678", reason: "new_human_message",
+          purpose: "proactive:memory_followup", attempted_at: null },
       ] };
       bridge.apiGet = async (path, params) => {
         if (path !== "console/records" || params.kind !== "behavior") return get(path, params);
@@ -76,22 +89,42 @@ try {
     });
     await page.locator("[data-section=behavior]").click();
     await page.getByText("真实发送的正文", { exact: true }).waitFor();
-    assert.equal(await page.locator("#behavior-panel .block").count(), 3);
+    // 真实发送、测试发送、当前承诺、发送日志各占一块。
+    assert.equal(await page.locator("#behavior-panel .block").count(), 4);
     // 真实发送必须常驻在主动行为页最上方；是否可点由当前范围决定。
     assert.equal(await page.locator("#behavior-real-send").isVisible(), true);
     const realSend = page.locator("#behavior-real-send [data-operation='behavior.send']");
     assert.equal(await realSend.isVisible(), true);
     assert.equal(await page.locator("#records").isVisible(), false);
     assert.deepEqual(await page.locator(".behavior-log-table th").allTextContents(),
-      ["时间", "发送 ID", "当时情绪", "目标 ID（QQ号）", "发送内容", "是否回应"]);
+      ["创建时间", "发送 ID", "行为类型", "当时情绪", "目标 ID（QQ号）", "发送内容", "是否回应"]);
     const real = page.locator('[data-send-id="manual:unique-recoverable-id"]');
-    assert.equal(await real.locator("time").textContent(), new Intl.DateTimeFormat("zh-CN", {
+    const format = new Intl.DateTimeFormat("zh-CN", {
       year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit",
       minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Shanghai",
-    }).format(new Date(1794315603000)));
-    assert.equal(await real.locator("td").nth(2).textContent(), "开心、兴奋");
-    assert.equal(await real.locator("td").nth(3).textContent(), "QQ号 12345678");
-    assert.equal(await page.locator('[data-send-id="legacy-id"] td').nth(2).textContent(), "未记录");
+    });
+    assert.equal(await real.locator("time").textContent(), format.format(new Date(1794315600000)));
+    assert.equal(await real.locator("td").nth(0).locator("small").textContent(),
+      `尝试：${format.format(new Date(1794315603000))}`);
+    assert.equal(await real.locator("td").nth(2).textContent(), "主动发送");
+    assert.equal(await real.locator("td").nth(3).textContent(), "开心、兴奋");
+    assert.equal(await real.locator("td").nth(4).textContent(), "QQ号 12345678");
+    assert.equal(await page.locator('[data-send-id="legacy-id"] td').nth(3).textContent(), "未记录");
+    const cancelled = page.locator('[data-send-id="proactive:cancelled-id"]');
+    assert.equal(await cancelled.locator("td").nth(2).textContent(), "关心近况");
+    assert.equal(await cancelled.locator("td").nth(2).getAttribute("title"), "proactive:care_checkin");
+    assert.match(await cancelled.locator("td").nth(0).textContent(), /尝试：未尝试/);
+    assert.equal(await cancelled.locator("td").nth(3).textContent(), "未记录");
+    assert.equal(await cancelled.locator("td").nth(5).locator("p.body").textContent(), "未生成（未发送）");
+    assert.match(await cancelled.locator("td").nth(5).textContent(), /没有可用素材/);
+    const attempted = page.locator('[data-send-id="real-attempt-missing-body"]');
+    assert.equal(await attempted.locator("td").nth(2).textContent(), "轻松闲聊");
+    assert.equal(await attempted.locator("td").nth(5).locator("p.body").textContent(), "已生成但未留存");
+    assert.match(await attempted.locator("td").nth(5).textContent(), /发送结果未确认/);
+    const ambiguous = page.locator('[data-send-id="proactive:ambiguous-cancel"]');
+    assert.equal(await ambiguous.locator("td").nth(2).textContent(), "记忆回访");
+    assert.equal(await ambiguous.locator("td").nth(5).locator("p.body").textContent(), "未发送，生成情况未记录");
+    assert.equal(await ambiguous.locator("td").nth(5).locator("small").getAttribute("title"), "new_human_message");
     assert.equal(await page.locator("#behavior-outcome").getByText("true", { exact: true }).count(), 1);
     assert.equal(await page.getByRole("button", { name: "刷新最近执行", exact: true }).count(), 0);
     // Query starts automatically and remains in the exact same input across refresh.
@@ -116,8 +149,8 @@ try {
     await page.locator("#behavior-simulation-dialog").getByRole("button", { name: "生成", exact: true }).click();
     await page.getByText("这是愤怒时说的话。", { exact: true }).waitFor();
     const simulated = page.locator(".behavior-log-table tr").filter({ hasText: "这是愤怒时说的话。" });
-    assert.equal(await simulated.locator("td").nth(2).textContent(), "愤怒");
-    assert.equal(await simulated.locator("td").nth(3).textContent(), "模拟");
+    assert.equal(await simulated.locator("td").nth(3).textContent(), "愤怒");
+    assert.equal(await simulated.locator("td").nth(4).textContent(), "模拟");
     assert.equal(await page.evaluate(() => window.__behavior.posts.length), 2);
     assert.equal(await page.evaluate(() => window.__behavior.posts.every(p => p.path === "console/behavior-simulate")), true);
     assert.equal(await page.evaluate(() => new Set(window.__behavior.posts.map(p => p.payload.request_id)).size), 2);
@@ -126,13 +159,14 @@ try {
       target_label: "QQ群号", target_id: "87654321", content: "自动出现的新日志", replied: false, created_at: 1794315800 }));
     await page.clock.runFor(5001);
     await page.getByText("自动出现的新日志", { exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    // 既有控制台 body 最小宽度 700px；窄屏只断言新增内容没有把页面撑得更宽。
+    assert.equal(await page.evaluate(min => document.documentElement.scrollWidth <= Math.max(innerWidth, min) + 1, 700), true);
     await page.locator("body").screenshot({ path: `${folder}/fixture-${width}.png` });
     const reads = await page.evaluate(() => window.__behavior.gets.length);
     await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, value: true }));
     await page.clock.runFor(60001);
     assert.equal(await page.evaluate(() => window.__behavior.gets.length), reads);
-    report.cases.push({ width, six_columns: true, timestamp_seconds_timezone: true, historical_emotion: true,
+    report.cases.push({ width, seven_columns: true, timestamp_seconds_timezone: true, historical_emotion: true,
       missing_emotion_not_fabricated: true, target_qq: true, simulation_has_no_target: true,
       automatic_query: true, retained_query_focus: true,
       automatic_new_logs: true, selectable_emotion: true, zero_real_sends: true, no_overflow: true });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { normalizeState, normalizeRecords, percent, unit, fieldValue, safeKey, expired, scopeParams, baselineDimensions, energyValue, strongestObjectEmotion, OBJECT_EMOTION_THRESHOLD } from "../../pages/livingemotion/model.mjs";
+import { normalizeState, normalizeRecords, percent, unit, fieldValue, safeKey, expired, scopeParams, baselineDimensions, energyValue, strongestObjectEmotion, OBJECT_EMOTION_THRESHOLD, behaviorBodyFallback, behaviorLogReason } from "../../pages/livingemotion/model.mjs";
 import { createApi, unwrap, pageError } from "../../pages/livingemotion/api.mjs";
 import { makeState, nativeDTO, makeRelationships } from "./fixtures.mjs";
 import { graphData, NODE_CAP, spreadPeople, separatePeople, projectPoint, CENTER_CLEARANCE, PERSON_SPACING } from "../../pages/livingemotion/charts/relationships.mjs";
@@ -15,6 +15,13 @@ test("Bot 状态不会从对方观察补值", () => {
   const data = normalizeState(raw);
   assert.deepEqual(data.bot_state, {});
   assert.equal(data.observation.label, "低落，需要被倾听");
+});
+test("尝试时间不能替代生成证据；旧响应不假定未尝试", () => {
+  assert.equal(behaviorBodyFallback({ status: "generating", attempted_at: null }), "生成中…");
+  assert.equal(behaviorBodyFallback({ status: "cancelled", reason: "new_human_message", attempted_at: null }),
+    "未发送，生成情况未记录");
+  assert.equal(behaviorBodyFallback({ status: "cancelled" }), "内容未留存");
+  assert.equal(behaviorLogReason("unmapped_reason"), "unmapped_reason");
 });
 test("拒绝版本、越权范围和不合契约的分页", () => {
   assert.throws(() => normalizeState({ api_version: 2 }));

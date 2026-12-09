@@ -1,5 +1,5 @@
-import { t } from "./i18n.mjs?v=0.14.7-20261208-r1";
-import { list, text } from "./model.mjs?v=0.14.7-20261208-r1";
+import { t } from "./i18n.mjs?v=0.14.8-20261209";
+import { list, text } from "./model.mjs?v=0.14.8-20261209";
 import { node, button } from "./dom.mjs?v=0.14.7-20261208-r1";
 
 const filled = value => text(value, "").trim() !== "";

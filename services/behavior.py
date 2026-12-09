@@ -586,7 +586,9 @@ class BehaviorService:
         return BehaviorPreview(result.eligible, result.reason_codes, score=result.score)
 
     async def _local_materials(self, request: MemoryRequest) -> RecallResult:
-        rows = await self.store.read_window(request.context)
+        read = (self.store.read_latest_window if request.purpose.startswith("proactive:")
+                else self.store.read_window)
+        rows = await read(request.context)
         result = []
         for row in reversed(rows):
             event = Event.from_dict({**row["metadata_json"], "body": row["body"]})

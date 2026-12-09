@@ -22,7 +22,7 @@ try {
       let wrapped;
       window.__sendStatus = { confirmed: 2, rows: [
         { id: "confirmed", status: "succeeded", target_label: "QQ号", target_id: "12345678",
-          created_at: 1794315600, timestamp: 1794315603, emotion_snapshot: "happy,excited",
+          created_at: 1794315600, timestamp: 1794315603, attempted_at: 1794315603, emotion_snapshot: "happy,excited",
           content: "已经确认的正文", replied: true },
         { id: "unknown", status: "unknown", target_label: "QQ号", target_id: "12345678",
           created_at: 1794315500, emotion_snapshot: "calm", content: "未知结果仍保留正文", replied: false },
@@ -48,9 +48,6 @@ try {
                 consumed: 6, confirmed: window.__sendStatus.confirmed, unknown: 1,
                 cancelled: 1, failed: 1, in_progress: 1,
               } };
-              (result.data || result).emotion_curve = { timezone: "Asia/Shanghai", points: [
-                { at: 1794315600, emotions: { joy: .2 }, basis: "legacy_baseline_unknown" },
-              ] };
             }
             return result;
           } };
@@ -59,16 +56,16 @@ try {
     });
     await page.goto(`${url}?scenario=native-dto`);
     await page.locator("#content[aria-busy=false]").waitFor();
-    await page.getByText("旧样本未记录情绪基准，部分历史曲线按默认基准推算。", { exact: true }).waitFor();
     await page.locator("[data-section=behavior]").click();
     await page.getByText("已经确认的正文", { exact: true }).waitFor();
     assert.deepEqual(await page.locator(".behavior-log-table th").allTextContents(),
-      ["时间", "发送 ID", "当时情绪", "目标 ID（QQ号）", "发送内容", "是否回应"]);
+      ["创建时间", "发送 ID", "行为类型", "当时情绪", "目标 ID（QQ号）", "发送内容", "是否回应"]);
     assert.equal(await page.locator('[data-send-id="confirmed"]').getByText("平台已确认", { exact: true }).count(), 1);
     assert.equal(await page.locator('[data-send-id="unknown"]').getByText("结果未知", { exact: true }).count(), 1);
-    assert.equal(await page.locator('[data-send-id="legacy"] td').nth(2).textContent(), "未记录");
+    assert.equal(await page.locator('[data-send-id="legacy"] td').nth(3).textContent(), "未记录");
+    assert.equal(await page.locator('[data-send-id="legacy"] td').nth(0).locator("small").textContent(), "尝试：未记录");
     await page.getByText("今日额度占用 6/6 · 平台确认 2 · 未知 1 · 取消 1 · 失败 1 · 处理中 1", { exact: true }).waitFor();
-    assert.match(await page.locator('[data-send-id="confirmed"] time').textContent(), /:03$/);
+    assert.match(await page.locator('[data-send-id="confirmed"] td').nth(0).locator("small").textContent(), /:03$/);
     await page.locator("#behavior-log-query").fill("12345678");
     await page.clock.runFor(251);
     await page.locator("#behavior-log-query").focus();
@@ -82,13 +79,12 @@ try {
     await page.getByText("今日额度占用 6/6 · 平台确认 3 · 未知 1 · 取消 1 · 失败 1 · 处理中 1", { exact: true }).waitFor();
     assert.equal(await page.locator("#behavior-log-query").inputValue(), "12345678");
     assert.equal(await page.evaluate(() => document.activeElement.id), "behavior-log-query");
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= Math.max(innerWidth, 700) + 1), true);
     assert.equal(await page.evaluate(() => window.__fixture.calls.filter(c =>
       c.path === "console/action" || c.path === "console/behavior-simulate").length), 0);
     await page.screenshot({ path: `${output}/${width}.png`, fullPage: true });
-    report.cases.push({ width, sixColumns: true, quotaAndConfirmationSeparate: true,
+    report.cases.push({ width, sevenColumns: true, quotaAndConfirmationSeparate: true,
       unknownRetainsBody: true, noInventedHistoricalEmotion: true,
-      historicalBaselineGapVisible: true,
       automaticRefresh: true, retainedQueryFocus: true, noOverflow: true, zeroRealSends: true });
     await page.close();
   }

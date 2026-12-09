@@ -8714,16 +8714,16 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-06T17:11:57.662550+00:00",
+  "captured_at": "2026-12-09T14:29:20.487067+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
     "config.py": "dac65d9cba9f9aa0a77b479b32c1f1363714dc416c5967cbf2c2d14357ff2f88",
     "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
-    "runtime/console.py": "65466a0646dbdc8de82eac0bad5650e1ca4bb261b6d3d1f57d935abd0373f5df",
+    "runtime/console.py": "0443dfa805c452427393ae59b6f9f1a4967cc05d0b8dbdb2992e4e71f31a8ff1",
     "runtime/config_help.py": "25c67e3de04b47eb33c0940f93849a2b06a844fd18772e3aa964bf560a922599",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
-    "storage/sqlite.py": "f09cdb80989fcf9f890f3df28c28d45db49406f877fe6ae80d035c507dbfe319",
+    "storage/sqlite.py": "94329e921ad047c1f310d86a4e9ba679ce25884629dc9323a199e51935728670",
     "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
     "storage/console_data.py": "e2c33324ce67e788d79a35b030062592466a70e43085f468912c546a72321856",
     "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",

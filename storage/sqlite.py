@@ -914,23 +914,29 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
             )
 
     async def read_window(self, context: Context, *, after_seq: int = 0,
-                          limit: int = 200) -> list[dict[str, Any]]:
+                          limit: int = 200, latest: bool = False) -> list[dict[str, Any]]:
+        """Select the oldest page by default; return either page in ascending sequence."""
         if type(limit) is not int or limit < 1 or limit > 600:
             raise ValueError("invalid window limit")
         limit = min(limit, self.config.window_per_scope)
         cutoff = self._now() - self.config.window_days * 86400
+        order = "DESC" if latest else "ASC"
 
         def read(db: sqlite3.Connection) -> list[dict[str, Any]]:
             rows = db.execute(
-                """SELECT e.seq,e.event_key,e.event_id,e.actor_role,e.account_id,
+                f"""SELECT e.seq,e.event_key,e.event_id,e.actor_role,e.account_id,
                    e.occurred_at,e.metadata_json,w.body FROM body_window w
                    JOIN events e ON e.seq=w.seq WHERE w.scope_key=? AND w.seq>?
-                   AND w.occurred_at>? ORDER BY w.seq LIMIT ?""",
+                   AND w.occurred_at>? ORDER BY w.seq {order} LIMIT ?""",
                 (context.scope_key, after_seq, cutoff, limit),
             ).fetchall()
             return [{**dict(row), "metadata_json": json.loads(row["metadata_json"])}
-                    for row in rows]
+                    for row in (reversed(rows) if latest else rows)]
         return await self._run(read)
+
+    async def read_latest_window(self, context: Context) -> list[dict[str, Any]]:
+        """Read the effective per-scope window, including the legacy 200 → 400 migration."""
+        return await self.read_window(context, limit=self.config.window_per_scope, latest=True)
 
     async def recent_human_bodies(self, context: Context, *, limit: int = 20) -> list[str]:
         """该会话最近的若干条人类发言，按时间升序返回。画像整理用。

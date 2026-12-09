@@ -197,6 +197,7 @@ async def test_page_query_id_number_content_persona_isolation_and_real_capture(t
         assert logs["total"] == 1 and logs["items"][0]["target_id"] == "12345678"
         assert not logs["items"][0]["replied"]
         assert logs["items"][0]["timestamp"] == now + 3
+        assert logs["items"][0]["attempted_at"] == now + 3
         assert logs["items"][0]["created_at"] == now
         assert logs["items"][0]["emotion_snapshot"] == "happy,excited"
         app.store.clock = lambda: now + 5

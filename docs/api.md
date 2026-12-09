@@ -179,6 +179,10 @@ global汇总真实来源，不创建全局发送路由。state/configuration可�
 | GET experience-task | request_id | 同人格任务状态，查询不再次派发模型 |
 | GET diagnostics/export | 无；拒绝所有查询参数 | 管理员下载近72小时脱敏 ZIP；非 JSON DTO；单插件只允许一个任务 |
 
+行为记录包含 `purpose`（行为类型）、`reason`（结果原因码）和 `attempted_at`（进入发送阶段的 Unix 秒；未进入时为 `null`）。
+`created_at` 是意图创建时间。兼容字段 `timestamp` 优先取 `attempted_at`，否则取 `created_at`。
+未进入发送阶段的记录可能已生成过正文；仅凭 `attempted_at` 为空无法判断。
+
 action白名单是night.sleep/night.wake/diary.generate/dream.generate/behavior.send/experience.pin/promise.cancel。
 睡眠动作仍需allow_sleep及当前可用动作；唤醒不加精力。
 behavior.send跳过时机/冷却等软条件，保留硬闸门；它会真实发送。

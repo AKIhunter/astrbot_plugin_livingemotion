@@ -140,6 +140,28 @@ async def test_body_window_has_per_scope_and_global_caps(tmp_path, le_event_fact
         await store.close()
 
 
+async def test_latest_window_returns_newest_rows_and_effective_retention(
+        tmp_path, le_event_factory, le_context):
+    # Raw 200 is the legacy default; Config migrates it to the effective 400.
+    config = Config.from_mapping({"window_per_scope": 200, "window_global": 10000,
+                                  "body_max_chars": 100})
+    assert config.window_per_scope == 400
+    store = SQLiteStore(tmp_path / "latest-window.db", config=config,
+                        clock=lambda: 1_800_000_001)
+    await store.open()
+    try:
+        for index in range(405):
+            await store.commit_event(le_event_factory(index, body=f"body-{index}"), 0)
+        oldest = await store.read_window(le_context)
+        assert [row["body"] for row in oldest] == [f"body-{index}" for index in range(5, 205)]
+        latest = await store.read_latest_window(le_context)
+        assert [row["body"] for row in latest] == [f"body-{index}" for index in range(5, 405)]
+        tail = await store.read_window(le_context, limit=2, latest=True)
+        assert [row["body"] for row in tail] == ["body-403", "body-404"]
+    finally:
+        await store.close()
+
+
 async def test_ttl_drops_body_not_ledger_and_retains_dedupe(le_store, le_event):
     contribution = RelationshipContribution("source-1", "human-1", le_event.occurred_at,
                                              1, "care", "2027-01-15")

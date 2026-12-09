@@ -1483,6 +1483,7 @@ class Console:
                             receipt_id=value.get("transport_receipt", {}).get("receipt_id"))
                 item.update(send_id=row["id"], content=row.get("content", ""),
                             timestamp=row.get("timestamp", row["created_at"]),
+                            attempted_at=row.get("attempted_at"),
                             emotion_snapshot=value.get("emotion_snapshot", ""),
                             replied=row.get("replied", False), simulated=row.get("simulated", False),
                             emotion=value.get("emotion", ""), emotion_label=value.get("emotion_label", ""),

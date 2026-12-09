@@ -1,6 +1,6 @@
 import { node, button, svgNode } from "../dom.mjs?v=eff0d6f932b0";
 import { t } from "../i18n.mjs?v=eff0d6f932b0";
-import { emotionAnalysis, affectLabel, object, unit, strongestObjectEmotion } from "../model.mjs?v=0.14.7-20261208-r1";
+import { emotionAnalysis, affectLabel, object, unit, strongestObjectEmotion } from "../model.mjs?v=0.14.8-20261209";
 
 const emotions = [
   ["joy", "喜悦"], ["anger", "愤怒"], ["sadness", "悲伤"],

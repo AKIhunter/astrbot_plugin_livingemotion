@@ -1129,6 +1129,36 @@ LivingEmotion 风格摘要|LivingEmotion style summary|LivingEmotion スタイ�
 发送中|Sending|送信中
 待处理|Pending|処理待ち
 今日额度占用 {0}/{1} · 平台确认 {2} · 未知 {3} · 取消 {4} · 失败 {5} · 处理中 {6}|Today's quota used {0}/{1} · Confirmed {2} · Unknown {3} · Cancelled {4} · Failed {5} · In progress {6}|本日の使用枠 {0}/{1} · 確認済み {2} · 不明 {3} · 取消 {4} · 失敗 {5} · 処理中 {6}
+行为类型|Behavior type|行動タイプ
+创建时间|Created at|作成日時
+尝试：{0}|Attempt: {0}|試行：{0}
+未尝试|Not attempted|未試行
+未生成（未发送）|Not generated (not sent)|未生成（未送信）
+已生成但未留存|Generated but not retained|生成済みだが未保存
+未发送，生成情况未记录|Not sent; generation status not recorded|未送信。生成状況の記録なし
+内容未留存|Content not retained|本文の保存なし
+生成中…|Generating…|生成中…
+醒后分享梦境|Dream sharing after waking|起床後に夢を共有
+主动发送|Proactive send|自発送信
+关心近况|Check-in|近況の気遣い
+记忆回访|Memory follow-up|記憶の振り返り
+轻松闲聊|Light chat|軽い雑談
+分享心情|Mood share|気分の共有
+久别问候|Reconnect|久しぶりの挨拶
+唤醒补看|Wake catch-up|起床後の追い読み
+补看|Catch-up|追い読み
+收尾|Closing|締めくくり
+承诺执行|Promise delivery|約束の実行
+测试发送|Test send|テスト送信
+没有可用素材，本次未生成。|No usable material; nothing was generated.|利用できる素材がないため、今回は生成していません。
+素材校验失败，本次未生成。|Material validation failed; nothing was generated.|素材の検証に失敗したため、今回は生成していません。
+素材超出模型输入上限，本次未生成。|Materials exceeded the model input limit; nothing was generated.|素材がモデル入力上限を超えたため、今回は生成していません。
+模型返回内容不可用，本次未发送。|The model output was unusable; nothing was sent.|モデル出力が利用できないため、今回は送信していません。
+模型内容未通过安全校验，本次未发送。|The model output failed the safety check; nothing was sent.|モデル内容が安全確認を通過しなかったため、今回は送信していません。
+平台拒绝了发送。|The platform rejected the send.|プラットフォームが送信を拒否しました。
+发送结果未确认。|The send result is unconfirmed.|送信結果は未確認です。
+只送达了一部分。|Only part of the message was delivered.|一部のみ配信されました。
+发送前来了新消息，本次已取消。|A new message arrived before sending; this attempt was cancelled.|送信前に新しいメッセージが届いたため、今回は取り消しました。
 旧样本未记录情绪基准，部分历史曲线按默认基准推算。|Older samples lack an emotion baseline; parts of this history use the default baseline.|古いサンプルには感情基準がなく、一部の履歴は既定の基準で推算しています。
 切换对象情绪维度|Switch object emotion dimension|対象感情の単位を切り替え
 将合并 {0} 条会话情绪记录，涉及 {1} 个账号。合并后同一 QQ 在各群和私聊共用一条记录。|Merge {0} conversation emotion records across {1} accounts. After merging, one QQ shares one record across groups and private chats.|会話ごとの感情記録 {0} 件を {1} アカウント分統合します。統合後は同じ QQ がグループと個人チャットで 1 件の記録を共有します。

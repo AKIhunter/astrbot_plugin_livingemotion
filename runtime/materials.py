@@ -11,7 +11,10 @@ from ..storage.proactivity import read_schedule
 class Materials:
     async def local_behavior_materials(self, request):
         result = []
-        for row in await self.store.read_window(request.context):
+        # 随机主动取最新窗口，随后仍校验人格修订和素材权限。
+        read = (self.store.read_latest_window if request.purpose.startswith("proactive:")
+                else self.store.read_window)
+        for row in await read(request.context):
             event = Event.from_dict({**row["metadata_json"], "body": row["body"]})
             if not event.reliable_source or not event.body.strip():
                 continue

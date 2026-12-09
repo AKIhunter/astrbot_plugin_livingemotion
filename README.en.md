@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.7-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.8-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.7` (2026-12-08)
+Current version: `v0.14.8` (2026-12-09)
 
+- Random proactive conversations now look for material in the newest retained messages, with persona revision and access checks intact. The send log shows the behavior type, send attempt time, and cancellation reason.
 - Adds the minimal third-party plugin event interface: internal actions such as BiliBot video evaluation can report `video_evaluated`, and LE maps the score to emotion signals; new sources only add an event-type mapping.
 - Diary and dream input budgets now use provider tokens with a 200,000 safety cap and actual-material usage; legacy 32768 migrates automatically, legacy `window_per_scope=200` migrates to 400, and explicit smaller values stay unchanged.
 - Diary, dream and share use one bounded multi-session material builder: up to 5 active sessions, four local-day windows, an emotion timeline, a relationship roster and optional memory fallback; each task keeps its own prompt.

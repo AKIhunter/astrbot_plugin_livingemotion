@@ -1,4 +1,4 @@
-import { t, locale, controlled, resource } from "./i18n.mjs?v=0.14.7-20261208-r1";
+import { t, locale, controlled, resource } from "./i18n.mjs?v=0.14.8-20261209";
 export const PAGE_SIZE = 10;
 export const SECTIONS = resource({
   overview: ["01", "PERSONAL TELEMETRY", "TA"],
@@ -29,6 +29,19 @@ export const ACTIONS = resource({
 });
 export const object = value => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 export const list = value => Array.isArray(value) ? value : [];
+// 行为类型来自 intent.purpose；未知或旧记录不补造类型。
+const PURPOSE_LABELS = resource({
+  proactive: t("主动发送"), behavior: t("主动行为"),
+  "proactive:care_checkin": t("关心近况"), "proactive:memory_followup": t("记忆回访"),
+  "proactive:light_chat": t("轻松闲聊"), "proactive:emotional_share": t("分享心情"),
+  "proactive:reconnect": t("久别问候"),
+  wake_catchup: t("唤醒补看"), catchup: t("补看"), closing: t("收尾"),
+  dream_wake: t("醒后分享梦境"), promise_control: t("承诺执行"),
+});
+export function purposeLabel(value) {
+  const raw = text(value, "");
+  return Object.hasOwn(PURPOSE_LABELS, raw) ? PURPOSE_LABELS[raw] : raw || t("未记录");
+}
 export const text = (value, fallback = t("未提供")) =>
   typeof value === "string" || typeof value === "number" && Number.isFinite(value) ? String(value) : fallback;
 export const unit = value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
@@ -203,6 +216,13 @@ export const REASON_CODES = resource({
   experience_attempt_limit: "已达到日记或本周期梦境的尝试上限。",
   experience_exists: "记录已存在，不重复生成。", experience_saved: "内容已保存。",
   no_qualified_material: "没有符合来源权限和有效期要求的素材。",
+  no_qualified_materials: "没有可用素材，本次未生成。",
+  materials_invalid: "素材校验失败，本次未生成。",
+  model_input_too_large: "素材超出模型输入上限，本次未生成。",
+  model_output_invalid: "模型返回内容不可用，本次未发送。",
+  model_output_unsafe: "模型内容未通过安全校验，本次未发送。",
+  send_rejected: "平台拒绝了发送。", send_unconfirmed: "发送结果未确认。",
+  partial_send: "只送达了一部分。",
   model_or_tokenizer_unavailable: "生成模型或 Token 计数能力不可用。",
   diary_not_due: "尚未到计划日记时间。", diary_backfill_out_of_range: "补写日期超出允许范围。",
   diary_date_invalid: "日记日期无效。", diary_manual_invalid: "手动生成参数无效。",
@@ -235,6 +255,30 @@ export function reasonExplanation(code) {
   const http = /^model_preflight_http_error:(\d{3})$/.exec(code);
   if (http) return `${REASON_CODES.model_preflight_http_error} HTTP ${http[1]}`;
   return REASON_CODES[code] || t("后端返回了此原因码，详细含义请核对宿主说明；页面不会绕过限制。");
+}
+// 发送日志里的取消原因按行为语义展示；new_human_message 在日记里有专门文案。
+export function behaviorLogReason(code) {
+  if (code === "new_human_message") return t("发送前来了新消息，本次已取消。");
+  if (Object.hasOwn(BEHAVIOR_REASONS, code)) return BEHAVIOR_REASONS[code];
+  return Object.hasOwn(REASON_CODES, code) ? REASON_CODES[code] : code;
+}
+export function behaviorBodyFallback(item) {
+  const status = item.status ?? item.result;
+  if (item.simulated) {
+    if (status === "running") return t("生成中…");
+    if (status === "failed") return t("生成失败");
+    return status === "completed" ? t("已生成但未留存") : t("内容未留存");
+  }
+  if (status === "generating") return t("生成中…");
+  if (Number.isFinite(item.attempted_at) || ["sending", "succeeded"].includes(status)) {
+    return t("已生成但未留存");
+  }
+  // Some cancellation reasons can occur both before and after generation.
+  if (["pending", "reserved"].includes(status) ||
+      ["no_qualified_materials", "materials_invalid", "model_input_too_large"].includes(item.reason)) {
+    return t("未生成（未发送）");
+  }
+  return item.attempted_at === null ? t("未发送，生成情况未记录") : t("内容未留存");
 }
 export function normalizeState(raw) {
   const data = object(raw);
