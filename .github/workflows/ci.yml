@@ -197,6 +197,14 @@ jobs:
           from scripts.run_offline_tests import install_framework_stubs
           install_framework_stubs()
           from image_result_handoff import ImageResultHandoffTests
+          from astrbot_plugin_livingemotion.contracts import Relationship
+
+          class StableImageResultHandoffTests(ImageResultHandoffTests):
+              async def asyncSetUp(self):
+                  await super().asyncSetUp()
+                  # This suite sets the close tier's refusal rate to 0. Its
+                  # old score (500) now lands in the unfamiliar tier (80%).
+                  self.app.current_relationship.return_value = Relationship(score=800)
 
           # Older LH's deferred execution fixtures expect LE to still write prompts.
           cases = (
@@ -208,7 +216,7 @@ jobs:
               "test_content_failure_with_mapping_off_records_question_on_original",
               "test_lost_binding_receipt_never_charges",
           )
-          suite = unittest.TestSuite(ImageResultHandoffTests(case) for case in cases)
+          suite = unittest.TestSuite(StableImageResultHandoffTests(case) for case in cases)
           sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())
           PY
       - name: Committed whitespace check
