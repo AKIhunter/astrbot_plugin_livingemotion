@@ -715,7 +715,7 @@ class Console:
             await self._selection(persona_id, view_scope, context_id, platform)
         else:
             self._context(context_id, optional=True)
-        return {"api_version": 1, "config": self.config_dto()}
+        return {"api_version": 1, "config": self.config_dto(await self.console_settings_options())}
 
     async def console_state(self, context_id="", persona_id="", view_scope="", platform=""):
         from .night import NIGHT_DISPLAY_ONLY
@@ -2134,7 +2134,8 @@ class Console:
             complete_onboarding(self, "config_saved")
             # 回执仍在锁内形成，只在原生持久化、运行时替换与审计完成后确认成功。
             if receipt == "config":
-                return {"api_version": 1, "config": self.config_dto()}
+                options = await self.console_settings_options()
+                return {"api_version": 1, "config": self.config_dto(options)}
         return await self.console_state(context_id)
 
     async def console_preview(self, context_id):

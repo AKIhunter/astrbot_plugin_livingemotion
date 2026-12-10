@@ -472,4 +472,6 @@ async def test_settings_options_use_native_lists_and_never_secrets(le_store, le_
     assert fields_by_key["provider_id"]["options"][1]["value"] == alias.identifier
     for key in ("diary_provider_id", "dream_provider_id", "embedding_provider_id"):
         assert alias.identifier not in [item["value"] for item in fields_by_key[key]["options"]]
+    latest = await app.console_configuration()
+    assert latest["config"]["fields"] == list(fields_by_key.values())
     assert "NEVER_RETURN" not in str(result)

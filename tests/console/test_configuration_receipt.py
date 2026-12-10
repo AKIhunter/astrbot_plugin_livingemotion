@@ -2,6 +2,7 @@
 import asyncio
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from urllib.parse import parse_qs
@@ -79,6 +80,35 @@ async def test_configuration_read_has_no_full_state_and_validates_scope(le_store
         await app.console_configuration(context_id="unknown-context")
     with pytest.raises(ApplicationError):
         await app.console_configuration(persona_id=le_context.persona_id, view_scope="invalid")
+
+
+async def test_compact_save_keeps_router_selection_and_available_models(le_store, le_context):
+    app = SaveConsole(le_store, le_context)
+    selected = "multi_api_router:api_upstream_20"
+    alternative = "multi_api_router:group_1"
+
+    class MultiApiRouterProvider:
+        def __init__(self, identifier):
+            self.identifier = identifier
+
+        def meta(self):
+            return SimpleNamespace(id=self.identifier)
+
+        def get_model(self):
+            return "synthetic-model"
+
+    app.host = SimpleNamespace(get_all_providers=lambda: [
+        MultiApiRouterProvider(selected), MultiApiRouterProvider(alternative),
+    ])
+    result = await app.update_config(
+        {"provider_id": selected}, expected_revision=app.config_revision,
+        reason="", actor_id="synthetic-admin", receipt="config",
+    )
+    assert app.native_config.saved["provider_id"] == selected
+    field = next(item for item in result["config"]["fields"] if item["key"] == "provider_id")
+    assert field["value"] == selected
+    assert [option["value"] for option in field["options"]] == ["", selected, alternative]
+    assert app.full_states == 0
 
 
 async def test_editing_schedule_never_grants_sleep_permission(le_store, le_context):
