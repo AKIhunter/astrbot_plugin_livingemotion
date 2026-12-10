@@ -25,6 +25,18 @@ from astrbot_plugin_livingemotion.storage import SQLiteStore
 from astrbot_plugin_livingemotion.storage.console_data import remember_qq_nickname
 
 
+class MultiApiRouterProvider:
+    def __init__(self, identifier, label, model):
+        self.identifier, self.model = identifier, model
+        self.provider_config = {"display_name": label}
+
+    def meta(self):
+        return SimpleNamespace(id=self.identifier)
+
+    def get_model(self):
+        return self.model
+
+
 class FixtureConsole(Console):
     def __init__(self, store, contexts):
         self.store, self.instance_id = store, "local"
@@ -36,6 +48,10 @@ class FixtureConsole(Console):
         self.memory = SimpleNamespace(capabilities=lambda: SimpleNamespace(
             recall=False, append_experience=False, reason_codes=("embedding_not_configured",)))
         self.bridge = SimpleNamespace(conflicts=lambda _: False, source=lambda _: None)
+        self.host = SimpleNamespace(get_all_providers=lambda: [
+            MultiApiRouterProvider("multi_api_router:group_1", "合成路由组", "automatic"),
+            MultiApiRouterProvider("multi_api_router:api_upstream_20", "合成独立 API", "model-20"),
+        ])
         self.behavior = SimpleNamespace(preview_behavior=self.preview)
         self.emotion_policy = EmotionPolicy()
 
@@ -97,7 +113,7 @@ async def main():
             selection = {"persona_id": context.persona_id, "view_scope": "global"}
             options = await app.console_settings_options()
             options["personas"] = [{"value": context.persona_id, "label": "真实 DTO · 合成人格"}]
-            options["chat_providers"] = [{"value": "fixture-chat", "label": "合成聊天模型"}]
+            options["chat_providers"].insert(0, {"value": "fixture-chat", "label": "合成聊天模型"})
             options["embedding_providers"] = [{"value": "fixture-embedding", "label": "合成向量模型"}]
             state = await app.console_state(**selection)
             state["config"] = app.config_dto(options)
@@ -107,7 +123,8 @@ async def main():
                 "relationships": await app.console_relationships(**selection),
                 "energy": await app.console_energy(**selection),
             }
-            sources = ("config.py", "contracts.py", "runtime/console.py", "runtime/config_help.py", "storage/schema.py",
+            sources = ("config.py", "contracts.py", "runtime/console.py", "runtime/config_help.py",
+                       "runtime/router_provider.py", "storage/schema.py",
                        "storage/sqlite.py", "storage/state_scope.py", "storage/console_data.py",
                        "domain/relationship_inference.py", "domain/proactivity.py",
                        "storage/proactivity.py")

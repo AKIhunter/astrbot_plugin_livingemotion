@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.9-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.10-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.9` (2026-12-10)
+Current version: `v0.14.10` (2026-12-10)
 
+- Supports Multi API Router 2.0 groups and standalone pool APIs. Existing pinned upstream selections keep their original IDs.
 - Neutral chat earns 0.1 affinity points and clear expressions of emotion earn 0.2. The existing rules for gratitude, care and deductions remain in place. Ordinary relationships can change again; special relationships stay fixed. Past scores are not recalculated.
 - Random proactive conversations now look for material in the newest retained messages, with persona revision and access checks intact. The send log shows the behavior type, send attempt time, and cancellation reason.
 - Adds the minimal third-party plugin event interface: internal actions such as BiliBot video evaluation can report `video_evaluated`, and LE maps the score to emotion signals; new sources only add an event-type mapping.

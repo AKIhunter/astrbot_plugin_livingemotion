@@ -59,6 +59,69 @@ async def test_pinned_preflight_uses_selected_slot_only():
     assert (await RouterBinding(provider).preflight())["http_status"] == 200
     assert selected.calls == 1 and other.calls == 0 and provider.calls == []
 
+
+def router_node(id_, status=200):
+    wire = Transport(status)
+    return SimpleNamespace(api_id=id_, client=SimpleNamespace(client=wire)), wire
+
+
+async def test_standalone_preflight_does_not_probe_other_nodes_or_retry():
+    provider = router("multi_api_router:api_upstream_20")
+    target, target_wire = router_node("api_upstream_20", 401)
+    unrelated, unrelated_wire = router_node("api_upstream_21")
+    provider.upstreams = [unrelated, target]
+    with pytest.raises(ModelPreflightFailed) as failure:
+        await RouterBinding(provider).preflight()
+    assert failure.value.http_status == 401
+    assert target_wire.calls == 1 and unrelated_wire.calls == 0 and provider.calls == []
+
+
+async def test_standard_group_preflight_skips_unhealthy_and_respects_node_limit():
+    provider = router("multi_api_router:group_1", "automatic")
+    first, skipped = router_node("api_upstream_1")
+    second, failed = router_node("api_upstream_2", 503)
+    third, reachable = router_node("api_upstream_3")
+    provider.group_type = "standard"
+    provider._health_skip_reason = lambda item: "unhealthy" if item is first else ""
+    provider.upstreams = [first, second, third]
+    provider.group_max_attempts = 4
+    provider.group_max_nodes = 1
+    with pytest.raises(ModelPreflightFailed) as failure:
+        await RouterBinding(provider).preflight()
+    assert failure.value.http_status == 503
+    assert (skipped.calls, failed.calls, reachable.calls) == (0, 1, 0)
+    provider.group_max_nodes = 2
+    assert (await RouterBinding(provider).preflight())["http_status"] == 200
+    assert (skipped.calls, failed.calls, reachable.calls) == (0, 2, 1)
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize(("active", "selected_calls"), [(True, 1), (False, 0)])
+async def test_time_slot_group_preflight_checks_current_slot_and_default(active, selected_calls):
+    provider = router("multi_api_router:group_1", "automatic")
+    selected, selected_wire = router_node("api_upstream_20", 401)
+    default, default_wire = router_node("api_upstream_21")
+    other_slot, other_wire = router_node("api_upstream_22")
+    provider.group_type = "time_slot"
+    provider.time_slot_default_upstream = default
+    provider.time_slot_upstreams = {node.api_id: node for node in (selected, default, other_slot)}
+    now = object()
+    provider._time_slot_now = lambda: now
+
+    def active_slot(at):
+        assert at is now
+        return {"api_id": selected.api_id} if active else None
+
+    provider._active_time_slot = active_slot
+    assert (await RouterBinding(provider).preflight())["http_status"] == 200
+    assert (selected_wire.calls, default_wire.calls, other_wire.calls) == (selected_calls, 1, 0)
+    provider.time_slot_default_upstream = None
+    with pytest.raises(ModelPreflightFailed, match="model_preflight_unavailable"):
+        await RouterBinding(provider).preflight()
+    assert (selected_wire.calls, default_wire.calls, other_wire.calls) == (selected_calls, 1, 0)
+    assert provider.calls == []
+
+
 async def test_preflight_timeout_and_transport_error_never_leak_exception():
     for error, reason in [(TimeoutError("synthetic private endpoint"), "model_preflight_timeout"),
                           (RuntimeError("synthetic private endpoint"), "model_preflight_unavailable")]:

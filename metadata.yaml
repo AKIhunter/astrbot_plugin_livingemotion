@@ -12,7 +12,7 @@ help: >-
   普通关系随与 TA 的对话变化，最高 99.0 分；管理员设置的 99.1–100 分为固定关系。
   安装、保存生效见 docs/user-guide.md，常见问题见 docs/troubleshooting.md；le_wake 仅管理员手动叫醒。
   开发者：GitHub AKIhunter；配置、流程图和迁移入口见 README。
-version: 0.14.9
+version: 0.14.10
 author: AKIhunter
 # Public repository; commits and CI are recorded in GitHub.
 repo: https://github.com/AKIhunter/astrbot_plugin_livingemotion

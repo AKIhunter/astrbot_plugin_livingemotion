@@ -453,14 +453,14 @@ try {
     assert.equal(await page.locator("#save").isDisabled(), true);
     await page.locator("#config-energy_reply_cost").fill("4.1");
     await revealField(page, "provider_id");
-    await page.locator("#config-provider_id").selectOption("fixture-chat");
+    await page.locator("#config-provider_id").selectOption("multi_api_router:group_1");
     await page.locator("#save").click();
     await page.getByText("已保存到原生配置。", { exact: true }).waitFor();
     await page.reload(); await page.locator("#content[aria-busy=false]").waitFor();
     await revealField(page, "energy_reply_cost");
     assert.equal(await page.locator("#config-energy_reply_cost").inputValue(), "4.1");
     await revealField(page, "provider_id");
-    assert.equal(await page.locator("#config-provider_id").inputValue(), "fixture-chat");
+    assert.equal(await page.locator("#config-provider_id").inputValue(), "multi_api_router:group_1");
     const names = await page.locator("#settings label").allTextContents();
     assert.ok(names.every(name => /[\u4e00-\u9fff]/.test(name)), "全部设置标签应为中文");
     await context.close();
@@ -482,7 +482,7 @@ try {
     await page.locator("#config-behavior_random_min_minutes").fill("120");
     await page.locator("#config-behavior_random_max_minutes").fill("300");
     await revealField(page, "behavior_provider_id");
-    await page.locator("#config-behavior_provider_id").selectOption("fixture-chat");
+    await page.locator("#config-behavior_provider_id").selectOption("multi_api_router:api_upstream_20");
     await page.locator("#save").click();
     await page.getByText("已保存到原生配置。", { exact: true }).waitFor();
     const calls = await page.evaluate(() => window.__fixture.calls.filter(call => call.method === "POST"));
@@ -495,7 +495,7 @@ try {
     await revealField(page, "behavior_style");
     assert.equal(await page.locator("#config-behavior_style").inputValue(), "gentle");
     await revealField(page, "behavior_provider_id");
-    assert.equal(await page.locator("#config-behavior_provider_id").inputValue(), "fixture-chat");
+    assert.equal(await page.locator("#config-behavior_provider_id").inputValue(), "multi_api_router:api_upstream_20");
     await context.close();
   });
   await caseRun("配置简述、问号示例、ESC焦点、缩进和模块切换保留草稿", async () => {

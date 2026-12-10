@@ -29,6 +29,7 @@ from ..storage.console_data import (
 from ..services.experience import dream_ready, dream_view
 from .projector import account_affect, snapshot, stored_context_emotions
 from .onboarding import complete as complete_onboarding, snapshot as onboarding_snapshot
+from .router_provider import ROUTER_PROVIDER, router_id_kind, router_provider_kind
 from ..domain.context_emotion import collected_values, expression_items
 from ..domain.proactivity import MOTIVES
 from ..storage.context_emotions import person_dimension
@@ -627,9 +628,16 @@ class Console:
                 item.update(min=0, max=7200, step=1, unit="秒")
             if f.name.endswith("provider_id"):
                 kind = "embedding" if f.name == "embedding_provider_id" else "chat"
+                providers = options.get(kind + "_providers", [])
+                # Compatibility aliases are addressable, but Router no longer
+                # advertises them. Keep a saved alias only in its own field.
+                saved = options.get("saved_router_providers", {}).get(values[f.name])
+                if kind == "chat" and saved and not any(
+                        option["value"] == saved["value"] for option in providers):
+                    providers = [saved, *providers]
                 item.update(type="enum", provider_kind=kind, options=[
                     {"value": "", "label": "未配置" if kind == "embedding" else "跟随当前聊天模型"},
-                    *options.get(kind + "_providers", [])])
+                    *providers])
             if f.name == "persona_id":
                 item["type"] = "enum"
                 item["options"] = options.get("personas", [])
@@ -1926,36 +1934,61 @@ class Console:
         async def providers(method, supported):
             options, seen = [], set()
             for provider in await listing(host, method):
-                # 类型名 -> 允许的 ID 前缀；空串表示该类型不限制前缀。
-                prefix = supported.get(type(provider).__name__)
-                if prefix is None:
+                provider_type = type(provider).__name__
+                if provider_type not in supported:
                     continue
                 try:
-                    meta = provider.meta()
-                    identifier = meta.id
+                    identifier = provider.meta().id
                     model = provider.get_model()
                     # 宿主会按持久化配置实例化一遍，路由插件启动时又注册同一批
                     # 指定上游，provider 列表里因此出现两份相同 ID；按 ID 去重，
                     # 保留首次出现的顺序与标签。
-                    if (isinstance(identifier, str) and identifier and isinstance(model, str)
-                            and identifier.startswith(prefix) and identifier not in seen):
+                    if (isinstance(identifier, str) and identifier
+                            and isinstance(model, str) and model.strip()
+                            and identifier not in seen and (
+                                provider_type != ROUTER_PROVIDER
+                                or router_provider_kind(provider, identifier) is not None)):
                         seen.add(identifier)
-                        # ID 只用于绑定与保存；标签取宿主提供的名称，不显示 upstream_N。
                         options.append({"value": identifier,
                                         "label": provider_option_label(provider, model)})
                 except Exception:
                     continue
             return options
 
+        chat_providers = await providers("get_all_providers", {
+            "ProviderOpenAIOfficial", ROUTER_PROVIDER,
+        })
+        advertised = {item["value"] for item in chat_providers}
+        saved_router_providers = {}
+        find = getattr(getattr(host, "provider_manager", None), "get_provider_by_id", None)
+        if callable(find):
+            saved_ids = {
+                getattr(self.config, field.name) for field in fields(Config)
+                if field.name.endswith("provider_id") and field.name != "embedding_provider_id"
+            }
+            # Do not enumerate hidden aliases or revive an ID that no longer resolves.
+            for identifier in sorted(pid for pid in saved_ids - advertised
+                                     if router_id_kind(pid) == "legacy"):
+                try:
+                    provider = find(identifier)
+                    if inspect.isawaitable(provider):
+                        provider = await provider
+                    if (router_provider_kind(provider, identifier) != "legacy"
+                            or provider.meta().id != identifier):
+                        continue
+                    model = provider.get_model()
+                    if isinstance(model, str) and model.strip():
+                        saved_router_providers[identifier] = {
+                            "value": identifier, "label": provider_option_label(provider, model),
+                        }
+                except Exception:
+                    continue
         return {
             "api_version": 1, "personas": personas,
-            "chat_providers": await providers("get_all_providers", {
-                "ProviderOpenAIOfficial": "",
-                # 只放行「指定上游」实例，整体 router 仍留在列表外。
-                "MultiApiRouterProvider": "multi_api_router:upstream_",
-            }),
+            "chat_providers": chat_providers,
+            "saved_router_providers": saved_router_providers,
             "embedding_providers": await providers("get_all_embedding_providers", {
-                "OpenAIEmbeddingProvider": "", "DashScopeEmbeddingProvider": "",
+                "OpenAIEmbeddingProvider", "DashScopeEmbeddingProvider",
             }),
             "groups": self._settings_groups(), "reasons": reasons,
         }

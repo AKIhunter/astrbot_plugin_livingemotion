@@ -33,12 +33,18 @@ def router(identifier="multi_api_router:upstream_12", model="deepseek-v4-pro-202
     return MultiApiRouterProvider()
 
 
-async def test_router_binding_forwards_budget_without_openai_contract():
-    provider = router()
+@pytest.mark.parametrize("identifier", [
+    "multi_api_router:upstream_12",
+    "multi_api_router:api_upstream_20",
+    "multi_api_router:group_1",
+])
+async def test_router_binding_forwards_budget_without_openai_contract(identifier):
+    provider = router(identifier)
     binding = RouterBinding(provider)
     assert binding.count("sys", "data") == len(b"data") + len(b"sys") + 256
     assert await binding.generate("sys", "data", 64, 1) == "ok"
     call = provider.calls[0]
+    assert len(provider.calls) == 1
     assert call["prompt"] == "data" and call["system_prompt"] == "sys"
     assert call["contexts"] == [] and call["func_tool"] is None
     assert "max_tokens" not in call and call["request_max_retries"] == 1
@@ -51,10 +57,17 @@ async def test_router_binding_does_not_truncate_by_output_budget():
     assert "max_tokens" not in provider.calls[0]
 
 
-async def test_router_binding_only_accepts_pinned_upstreams():
+@pytest.mark.parametrize("identifier", [
+    "multi_api_router", "multi_api_router:upstream_20:1",
+    "multi_api_router:api_", "multi_api_router:group_0", "other_router:group_1",
+])
+def test_router_binding_rejects_invalid_ids(identifier):
     with pytest.raises(ModelUnavailable) as unpinned:
-        RouterBinding(router(identifier="multi_api_router"))
+        RouterBinding(router(identifier=identifier))
     assert str(unpinned.value) == "provider_budget_contract_unsupported"
+
+
+def test_router_binding_rejects_missing_model():
     with pytest.raises(ModelUnavailable) as empty:
         RouterBinding(router(model=""))
     assert str(empty.value) == "model_unavailable"
@@ -114,17 +127,30 @@ async def test_fallback_binding_charges_extra_provider_attempts():
     assert calls == ["primary"]
 
 
-async def test_select_model_binding_dispatches_router_provider():
-    provider = router()
+@pytest.mark.parametrize("identifier", [
+    "multi_api_router:upstream_12",
+    "multi_api_router:api_upstream_20",
+    "multi_api_router:group_1",
+])
+async def test_select_model_binding_dispatches_router_provider(identifier):
+    provider = router(identifier)
     generation = Generation()
     generation.config = SimpleNamespace(
         provider_id="", fallback_provider_id="",
-        diary_provider_id="multi_api_router:upstream_12",
+        diary_provider_id=identifier,
     )
+    get_provider_by_id = AsyncMock(side_effect={identifier: provider}.get)
     generation.host = SimpleNamespace(
-        provider_manager=SimpleNamespace(get_provider_by_id=lambda _pid: provider))
+        provider_manager=SimpleNamespace(get_provider_by_id=get_provider_by_id))
     binding = await generation._select_model_binding("diary")
-    assert isinstance(binding, RouterBinding)
+    assert isinstance(binding, RouterBinding) and binding.provider is provider
+    get_provider_by_id.assert_awaited_once_with(identifier)
+
+
+def test_replaced_router_group_invalidates_in_flight_model_selection():
+    a, b = [router("multi_api_router:group_1", "automatic") for _ in range(2)]
+    assert RouterBinding(a).fingerprint == RouterBinding(a).fingerprint
+    assert RouterBinding(a).fingerprint != RouterBinding(b).fingerprint
 
 
 async def test_select_model_binding_rejects_unpinned_router():

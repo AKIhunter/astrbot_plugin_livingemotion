@@ -402,6 +402,9 @@ async def test_energy_shared_owner_is_read_once_not_scope_duplicated(
 
 async def test_settings_options_use_native_lists_and_never_secrets(le_store, le_context):
     app = ConsoleDouble(le_store, le_context)
+    app.config = replace(app.config, provider_id="multi_api_router:upstream_20",
+                         diary_provider_id="multi_api_router:upstream_40",
+                         dream_provider_id="multi_api_router:api_upstream_20")
     class ProviderOpenAIOfficial:
         provider_config = {"api_key": "NEVER_RETURN"}
 
@@ -413,25 +416,36 @@ async def test_settings_options_use_native_lists_and_never_secrets(le_store, le_
     class DashScopeEmbeddingProvider(ProviderOpenAIOfficial):
         pass
     class MultiApiRouterProvider:
-        def __init__(self, identifier, model="router-model"):
+        def __init__(self, identifier, model="router-model", name="合成上游"):
             self.identifier, self.model = identifier, model
-            self.provider_config = {"display_name": "合成上游", "api_key": "NEVER_RETURN"}
+            self.provider_config = {"display_name": name, "api_key": "NEVER_RETURN"}
 
         def meta(self):
             return SimpleNamespace(id=self.identifier)
 
         def get_model(self):
             return self.model
+    alias = MultiApiRouterProvider("multi_api_router:upstream_20")
+    requested = []
+
+    async def find(identifier):
+        requested.append(identifier)
+        return alias if identifier == alias.identifier else None
+
     app.host = SimpleNamespace(
         persona_manager=SimpleNamespace(get_all_personas=lambda: [
             SimpleNamespace(persona_id="native-persona", prompt="NEVER_RETURN")]),
+        provider_manager=SimpleNamespace(get_provider_by_id=find),
         get_all_providers=lambda: [
             ProviderOpenAIOfficial(),
             MultiApiRouterProvider("multi_api_router:upstream_12"),
             # 宿主按持久化配置实例化一次，路由插件启动时又注册一次：同一 ID 会出现两份。
             MultiApiRouterProvider("multi_api_router:upstream_12"),
             ProviderOpenAIOfficial(),
-            # 整体 router 没有 pinned 上游语义，必须继续被过滤。
+            MultiApiRouterProvider("multi_api_router:api_upstream_20"),
+            MultiApiRouterProvider("multi_api_router:group_51", "automatic", "合成路由组"),
+            MultiApiRouterProvider("multi_api_router:upstream_12-invalid"),
+            MultiApiRouterProvider("multi_api_router:group_"),
             MultiApiRouterProvider("multi_api_router", "automatic"),
         ],
         get_all_embedding_providers=lambda: [DashScopeEmbeddingProvider()],
@@ -442,7 +456,20 @@ async def test_settings_options_use_native_lists_and_never_secrets(le_store, le_
         {"value": "native-provider", "label": "native-model"},
         {"value": "multi_api_router:upstream_12",
          "label": "合成上游 · router-model"},
+        {"value": "multi_api_router:api_upstream_20",
+         "label": "合成上游 · router-model"},
+        {"value": "multi_api_router:group_51",
+         "label": "合成路由组 · automatic"},
     ]
     assert result["embedding_providers"] == [
         {"value": "native-provider", "label": "native-model"}]
+    assert requested == ["multi_api_router:upstream_20", "multi_api_router:upstream_40"]
+    assert result["saved_router_providers"] == {
+        alias.identifier: {"value": alias.identifier, "label": "合成上游 · router-model"},
+    }
+    fields_by_key = {field["key"]: field for field in app.config_dto(result)["fields"]}
+    assert fields_by_key["provider_id"]["value"] == alias.identifier
+    assert fields_by_key["provider_id"]["options"][1]["value"] == alias.identifier
+    for key in ("diary_provider_id", "dream_provider_id", "embedding_provider_id"):
+        assert alias.identifier not in [item["value"] for item in fields_by_key[key]["options"]]
     assert "NEVER_RETURN" not in str(result)

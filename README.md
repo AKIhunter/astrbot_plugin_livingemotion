@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.9-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.10-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,8 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.9`（2026-12-10）
+当前版本：`v0.14.10`（2026-12-10）
 
+- 支持多 API 模型路由 2.0 的路由组与公共池独立 API。原有旧节点绑定不自动改写，详见[模型选择](docs/user-guide.md#新手引导)。
 - 平淡对话加 0.1 分，明确的情绪表达加 0.2 分，原有感谢、关心和扣分规则保留。普通关系不再冻结，特殊关系保持固定；不重算历史分数。
 - 随机主动聊天从最近的会话记录找素材，仍按当前人格版本和权限筛选。发送日志显示行为类型、发送尝试时间和取消原因。
 - 新增第三方插件极简事件接口：插件内部动作（如 BiliBot 看完视频）可直接上报 `video_evaluated`，由 LE 按评分换算情绪信号；新来源只加事件类型映射。

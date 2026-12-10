@@ -470,6 +470,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -494,6 +502,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -816,6 +832,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -1767,6 +1791,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -1791,6 +1823,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -1817,6 +1857,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -1843,6 +1891,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -1867,6 +1923,14 @@ export const nativeDTO = {
           {
             "value": "fixture-chat",
             "label": "合成聊天模型"
+          },
+          {
+            "value": "multi_api_router:group_1",
+            "label": "合成路由组 · automatic"
+          },
+          {
+            "value": "multi_api_router:api_upstream_20",
+            "label": "合成独立 API · model-20"
           }
         ]
       },
@@ -3557,6 +3621,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -3581,6 +3653,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -3903,6 +3983,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -4854,6 +4942,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -4878,6 +4974,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -4904,6 +5008,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -4930,6 +5042,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -4954,6 +5074,14 @@ export const nativeDTO = {
             {
               "value": "fixture-chat",
               "label": "合成聊天模型"
+            },
+            {
+              "value": "multi_api_router:group_1",
+              "label": "合成路由组 · automatic"
+            },
+            {
+              "value": "multi_api_router:api_upstream_20",
+              "label": "合成独立 API · model-20"
             }
           ]
         },
@@ -6316,8 +6444,17 @@ export const nativeDTO = {
       {
         "value": "fixture-chat",
         "label": "合成聊天模型"
+      },
+      {
+        "value": "multi_api_router:group_1",
+        "label": "合成路由组 · automatic"
+      },
+      {
+        "value": "multi_api_router:api_upstream_20",
+        "label": "合成独立 API · model-20"
       }
     ],
+    "saved_router_providers": {},
     "embedding_providers": [
       {
         "value": "fixture-embedding",
@@ -6538,7 +6675,6 @@ export const nativeDTO = {
     ],
     "reasons": [
       "get_all_personas_unavailable",
-      "get_all_providers_unavailable",
       "get_all_embedding_providers_unavailable"
     ]
   },
@@ -8714,14 +8850,15 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-10T06:06:48.148336+00:00",
+  "captured_at": "2026-12-10T13:12:04.091859+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
     "config.py": "dac65d9cba9f9aa0a77b479b32c1f1363714dc416c5967cbf2c2d14357ff2f88",
     "contracts.py": "8467e5dfa39b46e176544e453564ed323ce1f64af10fde934a538ea5a3ea6df6",
-    "runtime/console.py": "0443dfa805c452427393ae59b6f9f1a4967cc05d0b8dbdb2992e4e71f31a8ff1",
+    "runtime/console.py": "c5e3b8344ea37feedc08f9f27ca35102db25eb9fcce4cb76864b774f1c231e7c",
     "runtime/config_help.py": "7ae800e39e9fe8ea6e024c4e19ab3c272a81d2cd960f0d7ea6c723650fc65ca6",
+    "runtime/router_provider.py": "a8c3067363cfb07dd1c2aa571035fcd611e86c11ccde4477858db54596baf6c0",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
     "storage/sqlite.py": "94329e921ad047c1f310d86a4e9ba679ce25884629dc9323a199e51935728670",
     "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",

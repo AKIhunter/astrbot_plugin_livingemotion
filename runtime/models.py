@@ -21,6 +21,7 @@ from ..domain.dreaming import six_emotions
 from ..prompt_precision import AFFECT_FIELDS, EMOTION_FIELDS, RELATIONSHIP_FIELDS, prompt_numbers
 from ..storage.proactivity import record_topic_use
 from .background import ModelResultUnknown
+from .router_provider import ROUTER_PROVIDER, router_provider_kind
 
 _generation_sources = ContextVar("livingemotion_generation_sources", default=())
 _pin_actor = ContextVar("livingemotion_pin_actor", default=None)
@@ -158,37 +159,74 @@ class OpenAIBinding:
 
 
 class RouterBinding:
-    """Budgeted binding for multi_api_router pinned upstreams.
-
-    The router owns its upstream transport, keys and retries; only the
-    per-request output budget and timeout are imposed here. Never touches the
-    OpenAI source contract (provider.client / api_keys / custom_extra_body).
-    """
+    """Use Router's own transport, without changing its policy or clients."""
 
     def __init__(self, provider):
-        if type(provider).__name__ != "MultiApiRouterProvider":
+        if type(provider).__name__ != ROUTER_PROVIDER:
             raise ModelUnavailable("provider_budget_contract_unsupported")
-        meta = provider.meta()
-        identifier = getattr(meta, "id", "")
-        if (not isinstance(identifier, str)
-                or not identifier.startswith("multi_api_router:upstream_")):
+        identifier = getattr(provider.meta(), "id", "")
+        self.kind = router_provider_kind(provider, identifier)
+        if self.kind is None:
             raise ModelUnavailable("provider_budget_contract_unsupported")
         model = provider.get_model()
         if not isinstance(model, str) or not model.strip():
             raise ModelUnavailable("model_unavailable")
         self.provider = provider
-        self.fingerprint = stable_key(identifier, model)
+        self.identifier = identifier
+        # Router replaces v2 instances when a node or group changes. A group's
+        # ID and "automatic" model label alone can't detect that replacement.
+        self.fingerprint = (stable_key(identifier, model) if self.kind == "legacy"
+                            else stable_key(identifier, model, id(provider)))
 
     def count(self, system, data):
         return _text_upper_bound(system, data)
 
+    def _preflight_upstreams(self):
+        provider = self.provider
+        if self.kind == "legacy":
+            slot = int(self.identifier.rsplit("_", 1)[1])
+            return (item for item in provider.upstreams if item.slot == slot)
+        if self.kind == "standalone":
+            node_id = self.identifier.split(":", 1)[1]
+            return (item for item in provider.upstreams if item.api_id == node_id)
+        if provider.group_type == "time_slot":
+            # Ask Router to resolve its timezone/day rules. An unavailable
+            # default makes a time group unusable even when a slot matches.
+            default = provider.time_slot_default_upstream
+            if default is None:
+                return ()
+            active = provider._active_time_slot(provider._time_slot_now())
+            selected = provider.time_slot_upstreams.get(active["api_id"]) if active else None
+            if selected is not None and selected is not default:
+                return (selected, default)
+            return (default,)
+        eligible = [item for item in provider.upstreams if not provider._health_skip_reason(item)]
+        return eligible[:min(provider.group_max_nodes, provider.group_max_attempts)]
+
     async def preflight(self):
-        # 检查 pinned 实例实际使用的子上游，不能拿 router 总入口代替。
-        slot = int(self.provider.meta().id.rsplit("_", 1)[-1])
-        upstream = next((u for u in self.provider.upstreams if u.slot == slot), None)
-        if upstream is None:
-            raise ModelPreflightFailed("model_preflight_unavailable")
-        return await check_provider_api(upstream.client)
+        # GET /models only. A group shares one timeout and stops at its first
+        # reachable member; sent generation still follows Router's own policy.
+        failure = ModelPreflightFailed("model_preflight_unavailable")
+        try:
+            candidates = iter(self._preflight_upstreams())
+            if self.kind != "group":
+                upstream = next(candidates, None)
+                if upstream is not None:
+                    return await check_provider_api(upstream.client)
+            else:
+                async with asyncio.timeout(5):
+                    for upstream in candidates:
+                        try:
+                            return await check_provider_api(upstream.client)
+                        except ModelPreflightFailed as exc:
+                            failure = exc
+        except ModelPreflightFailed:
+            raise
+        except TimeoutError:
+            raise ModelPreflightFailed("model_preflight_timeout") from None
+        except Exception:
+            raise ModelPreflightFailed("model_preflight_unavailable") from None
+        raise failure
 
     async def generate(self, system, data, output_tokens, timeout):
         if type(output_tokens) is not int or not 1 <= output_tokens <= 8192:
@@ -202,7 +240,7 @@ class RouterBinding:
 
 
 def _provider_binding(provider):
-    if type(provider).__name__ == "MultiApiRouterProvider":
+    if type(provider).__name__ == ROUTER_PROVIDER:
         return RouterBinding(provider)
     return OpenAIBinding(provider)
 
