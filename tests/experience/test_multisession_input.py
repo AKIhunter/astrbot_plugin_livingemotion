@@ -175,7 +175,7 @@ async def test_mood_timeline_peak_and_relationship_roster(tmp_path, monkeypatch)
         assert mood["peak"]["emotion"] and mood["peak"]["at"] <= clock[0]
         materials = await read_scope_materials(app.store, old, now=clock[0])
         roster = await relationship_roster(app.store, materials)
-        assert roster and roster[0]["score"] == 76.0
+        assert roster and roster[0]["score"] == 76.1
         assert roster[0]["label"] == "私聊对象"
     finally:
         await app.terminate()

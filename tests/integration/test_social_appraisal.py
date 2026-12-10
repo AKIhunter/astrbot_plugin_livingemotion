@@ -122,6 +122,7 @@ async def test_joint_refinement_authorized_memory_and_single_ledger(tmp_path, re
     started, release = asyncio.Event(), asyncio.Event()
     calls, valid = [], [True]
     try:
+        baseline = await app.store.get_state(context, "relationship", context.account_id)
         native.update(emotion_model_enabled=True, memory_read=True)
         await app.refresh_config()
         material = Material(EvidenceRef(
@@ -167,14 +168,14 @@ async def test_joint_refinement_authorized_memory_and_single_ledger(tmp_path, re
             assert after == local and bot == bot_before
             assert app.emotion_model_analysis([context])["status"] == "discarded"
         else:
-            assert after.value["score"] == local.value["score"] == 265
+            assert after.value["score"] == local.value["score"] == baseline.value["score"] + 5
             assert after.version == local.version + 1 and bot.version == bot_before.version + 1
             assert after.value["_account_affect"]["state"]["pleasure"] == local.value[
                 "_account_affect"]["state"]["pleasure"] == 0
             ledger = await app.store.relationship_ledger(context)
             scores = [r for r in ledger if r["dimension"] == "score"]
-            assert len(scores) == 1 and scores[-1]["delta"] == 5
-            assert sum(after.value["_runtime"]["days"].values()) == 5
+            assert [r["delta"] for r in scores] == [1, 5]
+            assert sum(after.value["_runtime"]["days"].values()) == 6
             await app.on_message(message)
             assert (await app.store.get_state(context, "relationship", context.account_id)) == after
         assert len(calls) == 1 and host.sends == 0
@@ -203,6 +204,11 @@ async def test_manual_start_keeps_changing_special_persists_and_restart(tmp_path
         await app.on_message(Message("after-restart", "你真棒"))
         context = next(iter(app.bridge.sources.values())).context
         assert (await app.current_relationship(context)).score == 1000
+        await write_relationship_override(app.store, context, expected_version=2,
+            actor_id="test-admin", reason="return to ordinary", score=95, frozen=True)
+        await app.on_message(Message("ordinary-again", "明天几点开始"))
+        relation = await app.current_relationship(context)
+        assert relation.score == 951 and not relation.frozen
         assert host.sends == 0
     finally:
         await app.terminate()

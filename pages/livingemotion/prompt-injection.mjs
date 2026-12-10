@@ -1,5 +1,5 @@
 import { node, button } from "./dom.mjs";
-import { t } from "./i18n.mjs?v=0.14.8-20261209";
+import { t } from "./i18n.mjs?v=relationship-dialogue-20261210";
 
 const invalidText = value => Array.from(value).some(c => c.length === 1 &&
   c.charCodeAt(0) >= 0xD800 && c.charCodeAt(0) <= 0xDFFF);

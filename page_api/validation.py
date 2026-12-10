@@ -315,7 +315,7 @@ async def body_parameters(operation: str, request) -> dict:
             invalid()
         score, frozen = values.get("score"), values.get("frozen")
         note = values.get("note")
-        if score is None and frozen is None and note is None:
+        if score is None and note is None:
             invalid()
         if note is not None and (not isinstance(note, str) or len(note) > 1000
                 or any((ord(c) < 32 and c not in "\n\r\t") or 127 <= ord(c) < 160 for c in note)):

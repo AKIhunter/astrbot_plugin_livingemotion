@@ -1,4 +1,4 @@
-import { t, locale, controlled, resource } from "./i18n.mjs?v=0.14.8-20261209";
+import { t, locale, controlled, resource } from "./i18n.mjs?v=relationship-dialogue-20261210";
 export const PAGE_SIZE = 10;
 export const SECTIONS = resource({
   overview: ["01", "PERSONAL TELEMETRY", "TA"],

@@ -52,7 +52,7 @@ async def test_management_correction_ledger_audit_and_stale_generation(le_store,
     )
     assert result.accepted
     state = await le_store.get_state(le_context, "relationship", le_context.account_id)
-    assert state.value["score"] == 300 and state.value["frozen"]
+    assert state.value["score"] == 300 and not state.value["frozen"]
     assert sum(row["delta"] for row in await le_store.relationship_ledger(le_context)) == 300
     assert len(await le_store.audit_records(le_context)) == 1
     rejected = await le_store.correct_relationship(

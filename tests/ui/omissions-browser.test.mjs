@@ -103,14 +103,12 @@ try {
   await page.locator(".relationship-table tbody tr").first().getByRole("button", { name: "编辑", exact: true }).click();
   await page.locator("#relationship-affinity").fill("64.5");
   await page.locator("#relationship-note").fill("保留未保存的关系备注");
-  await page.locator("#relationship-frozen").check();
   await rememberInput(page, "#relationship-note");
   await poll(page);
   await page.locator("#relationship-body[aria-busy=false]").waitFor();
   await preserved(page, "#relationship-note", "保留未保存的关系备注");
-  check("relationship_score_and_freeze_preserved",
-    await page.locator("#relationship-affinity").inputValue() === "64.5" &&
-    await page.locator("#relationship-frozen").isChecked());
+  check("relationship_score_preserved",
+    await page.locator("#relationship-affinity").inputValue() === "64.5");
   await page.getByRole("button", { name: "保存基础信息", exact: true }).click();
   await page.getByText("关系版本已变化。草稿保留，请读取最新关系并人工复核；未自动重试。", { exact: true }).waitFor();
   check("relationship_original_cas", await page.evaluate(() =>

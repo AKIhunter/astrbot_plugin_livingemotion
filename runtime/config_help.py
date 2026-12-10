@@ -224,7 +224,7 @@ CONFIG_HELP["wake_greeting_texts"] = (
 )
 CONFIG_HELP["relationship_edit_enabled"] = (
     "是否在关系页显示好感编辑。",
-    "默认关闭，关系页只读；打开后才会出现好感分数与冻结开关的编辑表单，保存写入真实关系记录并留审计。",
+    "默认关闭，关系页只读；打开后可编辑好感分数和备注，保存会写入真实关系记录并留审计。",
     "日常只观察关系变化：保持关闭；需要人工校正某个账号的好感时才打开。",
 )
 CONFIG_HELP["relationship_special_description"] = (

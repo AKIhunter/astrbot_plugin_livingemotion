@@ -144,7 +144,7 @@ RULES = {
     "insult": (-0.14, 0.12, 0.14, 0.04),
     "praise": (0.12, 0.05, -0.04, -0.02),
     "constructive_criticism": (0.0, 0.03, -0.02, -0.01),
-    # 能力被削弱的失望不是辱骂，不改变好感度。
+    # 能力被削弱的失望不是辱骂，不作为好感扣分依据。
     "disappointment": (-0.03, 0.02, 0.02, 0.0),
     "teaching": (0.06, 0.04, -0.03, -0.01),
     "surprise": (0.02, 0.12, 0.02, 0.01),
@@ -395,10 +395,10 @@ def _prepare_guard(runtime: Mapping[str, Any] | None, *, scope_key: str,
     return result, None
 
 
-def _stimulus_key(event: Event) -> str:
+def _stimulus_key(event: Event, family: str | None = None) -> str:
     # Use appraisal families, not caller-controlled message text or source IDs.
     return stable_key(event.context.account_key, event.actor_role,
-                      event_signals(event))
+                      (family,) if family else event_signals(event))
 
 
 def _body_key(event: Event) -> str | None:
@@ -408,19 +408,20 @@ def _body_key(event: Event) -> str | None:
 
 
 def _stimulus_allowance(runtime: Mapping[str, Any], event: Event, *,
-                        limit: int, budget: float) -> float:
-    family, body = _stimulus_key(event), _body_key(event)
+                        limit: int, budget: float, family: str | None = None) -> float:
+    key, body = _stimulus_key(event, family), _body_key(event)
     rows = [r for r in runtime["stimuli"]
-            if r["key"] == family or (body is not None and r.get("body_key") == body)]
+            if r["key"] == key or (body is not None and r.get("body_key") == body)]
     if len(rows) >= limit:
         return 0.0
     return max(0.0, budget - sum(r["amount"] for r in rows))
 
 
-def _record_guard(runtime: dict[str, Any], event: Event, amount: float) -> None:
+def _record_guard(runtime: dict[str, Any], event: Event, amount: float, *,
+                  family: str | None = None) -> None:
     runtime["last_event_at"] = event.occurred_at
     runtime["seen"].append({"key": event.idempotency_key, "at": event.occurred_at})
-    runtime["stimuli"].append({"key": _stimulus_key(event),
+    runtime["stimuli"].append({"key": _stimulus_key(event, family),
                                "at": event.occurred_at, "amount": amount,
                                "body_key": _body_key(event)})
 

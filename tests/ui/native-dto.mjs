@@ -2277,7 +2277,7 @@ export const nativeDTO = {
         "type": "boolean",
         "advanced": false,
         "help": "是否在关系页显示好感编辑。",
-        "details": "默认关闭，关系页只读；打开后才会出现好感分数与冻结开关的编辑表单，保存写入真实关系记录并留审计。",
+        "details": "默认关闭，关系页只读；打开后可编辑好感分数和备注，保存会写入真实关系记录并留审计。",
         "example": "日常只观察关系变化：保持关闭；需要人工校正某个账号的好感时才打开。",
         "parent": "emotion_model_enabled",
         "level": 1
@@ -5364,7 +5364,7 @@ export const nativeDTO = {
           "type": "boolean",
           "advanced": false,
           "help": "是否在关系页显示好感编辑。",
-          "details": "默认关闭，关系页只读；打开后才会出现好感分数与冻结开关的编辑表单，保存写入真实关系记录并留审计。",
+          "details": "默认关闭，关系页只读；打开后可编辑好感分数和备注，保存会写入真实关系记录并留审计。",
           "example": "日常只观察关系变化：保持关闭；需要人工校正某个账号的好感时才打开。",
           "parent": "emotion_model_enabled",
           "level": 1
@@ -8714,18 +8714,18 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-09T14:29:20.487067+00:00",
+  "captured_at": "2026-12-10T06:06:48.148336+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
     "config.py": "dac65d9cba9f9aa0a77b479b32c1f1363714dc416c5967cbf2c2d14357ff2f88",
-    "contracts.py": "40307c7c6e4a242493328f2eca7fc23bb6699b9a6dca1e393e7e499de6af0cad",
+    "contracts.py": "8467e5dfa39b46e176544e453564ed323ce1f64af10fde934a538ea5a3ea6df6",
     "runtime/console.py": "0443dfa805c452427393ae59b6f9f1a4967cc05d0b8dbdb2992e4e71f31a8ff1",
-    "runtime/config_help.py": "25c67e3de04b47eb33c0940f93849a2b06a844fd18772e3aa964bf560a922599",
+    "runtime/config_help.py": "7ae800e39e9fe8ea6e024c4e19ab3c272a81d2cd960f0d7ea6c723650fc65ca6",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
     "storage/sqlite.py": "94329e921ad047c1f310d86a4e9ba679ce25884629dc9323a199e51935728670",
     "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
-    "storage/console_data.py": "e2c33324ce67e788d79a35b030062592466a70e43085f468912c546a72321856",
+    "storage/console_data.py": "bd92a665384ab4ae8919ba5329c0e99cc98c4bf18639ab8a21de0efa4df893ca",
     "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",
     "domain/proactivity.py": "45d2eb3dabf289f55e95d98674a72a57c851b0414f1851e02422a458a15a0617",
     "storage/proactivity.py": "003859c71234f93c8a004363de459ccc0471e0b81e10023c4e6530d91ec13e54"

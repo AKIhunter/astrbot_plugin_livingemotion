@@ -480,7 +480,7 @@ async def test_application_bound_relationship_read_reprojects_retained_ledger(
             contexts.append(Context.from_dict(message.extra["livingemotion:context"]))
         values = [(await app.store.get_state(c, "relationship", c.account_id)).value["score"]
                   for c in contexts]
-        assert values == [260, 260]
+        assert values == [261, 261]
         original = [await app.store.relationship_ledger(c) for c in contexts]
         now = app.store.clock() + 31 * 86400
         app.store.clock = lambda: now
@@ -494,7 +494,7 @@ async def test_application_bound_relationship_read_reprojects_retained_ledger(
         unbound = (await app.api.get_relationship(current))["data"]["score"]
         assert [await app.store.relationship_ledger(c) for c in contexts] == original
         # Default baseline belongs to the relationship once, not to every linked source.
-        assert (bound, unbound) == (260, values[0]), {
+        assert (bound, unbound) == (262, values[0]), {
             "local_scores": values, "bound_api_score": bound, "unbound_api_score": unbound,
         }
         assert host.sends == 0
@@ -610,7 +610,7 @@ async def test_live_mode_switch_keeps_core_states_and_sleep(tmp_path, mode):
         context = Context.from_dict(newer.extra["livingemotion:context"])
         after = await app.store.get_state(context, "relationship", context.account_id)
         assert after.version > before.version
-        assert after.value["score"] == before.value["score"]
+        assert after.value["score"] == before.value["score"] + 1
         await app.advance_scope(context, action="night.sleep")
         assert (await app.api.get_availability(context))["available"] is False
         # The v2 switch selects external or the local vector interface. Legacy

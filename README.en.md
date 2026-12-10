@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.8-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.9-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -55,7 +55,7 @@ Developer: [AKIhunter](https://github.com/AKIhunter). Feedback QQ group: 9913506
 
 - **Mood**: four rule-based dimensions produce six base emotions without a model. Settings → Emotions adds the wronged, hurt and shyness object emotions and optional model refinement. TA shows nine emotion components. Control is written by the model and shapes the intensity of negative emotions and the speaking style.
 - **Object emotion dimension**: Settings → Quick start → Object emotion dimension chooses conversation (default: each group and private chat stays separate) or person (one QQ shares the feeling across chats). Relationships, journals and memory stay isolated per conversation. Replies wait at most one second; a slower analysis finishes in the background.
-- **Relationships**: objects are listed by real source. The daily list updates at local 00:00, while the live 3D graph and editing always read current values.
+- **Relationships**: neutral conversations with TA earn a little affinity, and clear emotional expressions earn more. Automatic gains stop at 99.0; administrator-set scores of 99.1–100 are fixed. The daily list updates at local midnight; the 3D graph and details show current values. See the [scoring rules](docs/user-guide.md#看情绪与关系).
 - **Sleep and energy**: enable sleep under Settings and configure an IANA timezone. Disabling sleep keeps the persona awake at 100% energy.
 - **Proactive chat**: fill in the existing real QQ account list under Settings and enable permission. Each random chance is evaluated before sending, and unanswered attempts back off.
 - **Promises**: promises for later become tasks and execute when due, without another message from the user.
@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.8` (2026-12-09)
+Current version: `v0.14.9` (2026-12-10)
 
+- Neutral chat earns 0.1 affinity points and clear expressions of emotion earn 0.2. The existing rules for gratitude, care and deductions remain in place. Ordinary relationships can change again; special relationships stay fixed. Past scores are not recalculated.
 - Random proactive conversations now look for material in the newest retained messages, with persona revision and access checks intact. The send log shows the behavior type, send attempt time, and cancellation reason.
 - Adds the minimal third-party plugin event interface: internal actions such as BiliBot video evaluation can report `video_evaluated`, and LE maps the score to emotion signals; new sources only add an event-type mapping.
 - Diary and dream input budgets now use provider tokens with a 200,000 safety cap and actual-material usage; legacy 32768 migrates automatically, legacy `window_per_scope=200` migrates to 400, and explicit smaller values stay unchanged.

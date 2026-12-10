@@ -314,7 +314,7 @@ const bridge = {
         rejectedRelationship = true; item.version++; item.score = 47.8; return fail("version_conflict", "关系已在别处修改");
       }
       if (payload.expected_version !== item.version) return fail("version_conflict", "关系版本变化");
-      item.score = payload.score; item.raw = payload.score * 10; item.frozen = payload.frozen; item.note = payload.note; item.version++;
+      item.score = payload.score; item.raw = payload.score * 10; item.frozen = item.score >= 99.1; item.note = payload.note; item.version++;
       return { status: "ok", data: { api_version: 1, node: clone(item), version: item.version } };
     }
     if (path === "console/style-summary-save") {

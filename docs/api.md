@@ -161,7 +161,7 @@ global汇总真实来源，不创建全局发送路由。state/configuration可�
 | POST preview | context_id | 行为资格预览，0模型/0发送 |
 | POST action | context_id/action/expected_revision/confirmed=true；可选reason、置顶字段、promise_id或mention_qq | 下述动作；最终复核业务守卫 |
 | GET relationships | S、分页/query、limit、graph_scope=matched/all | items为日列表；nodes与live_items实时；list_snapshot提供日期/时区/计算时间 |
-| POST relationship | persona_id/platform/account_id或context_id、expected_version、score/frozen/note、reason | CAS编辑好感；需编辑许可 |
+| POST relationship | persona_id/platform/account_id或context_id、expected_version、score或note、reason | CAS编辑好感；需编辑许可。99.1–100 分固定，旧客户端传入的 `frozen` 不再决定是否冻结。 |
 | POST profile | persona_id、platform/account_id或context_id、interests/tags/note | 读写单个对象的兴趣、标签与备注；空数组清除 |
 | POST self-profile | persona_id、interests/tags/note | 读写人格自画像；只影响当前人格 |
 | GET energy | S、分页、event_type | 精力事件与曲线 |

@@ -1,7 +1,7 @@
-import { t, locale } from "../i18n.mjs?v=eff0d6f932b0";
+import { t, locale } from "../i18n.mjs?v=relationship-dialogue-20261210";
 import { node, button, svgNode, labelled } from "../dom.mjs?v=eff0d6f932b0";
-import { object, list, text, percent, date, scopeParams, relationshipStage } from "../model.mjs?v=eff0d6f932b0";
-import { pageError } from "../api.mjs?v=draft-errors-20261126";
+import { object, list, text, percent, date, scopeParams, relationshipStage } from "../model.mjs?v=relationship-dialogue-20261210";
+import { pageError } from "../api.mjs?v=relationship-dialogue-20261210";
 import { seedPeople, constrain3D, separate3D, createForce3D } from "./force3d.mjs?v=eff0d6f932b0";
 export const NODE_CAP = 200;
 export const PERSON_RADIUS = 4.5, CENTER_CLEARANCE = 68, PERSON_SPACING = 20;
@@ -465,7 +465,7 @@ export function mountRelationships(root, {
       [t("熟悉度（累计互动）"), item.familiarity === null ? t("暂无计分互动") : percent(item.familiarity)],
     ];
     if (note.trim()) rows.push([t("关系备注"), note]);
-    rows.push([t("自动好感变化"), item.frozen ? t("已冻结") : t("未冻结")]);
+    rows.push([t("自动好感变化"), item.frozen ? t("特殊关系，分数固定") : t("随互动变化")]);
     for (const [label, value] of rows) dl.append(node("dt", label), node("dd", value));
     card.append(dl);
     // 基础信息之后紧跟画像：打开编辑时直接给输入框，否则只在有内容时展示。
@@ -506,8 +506,7 @@ export function mountRelationships(root, {
   function openRowEditor(item, preserve = false) {
     if (writing) return;
     const retained = preserve ? { affinity: editor.querySelector("#relationship-affinity")?.value,
-      note: editor.querySelector("#relationship-note")?.value,
-      frozen: editor.querySelector("#relationship-frozen")?.checked } : null;
+      note: editor.querySelector("#relationship-note")?.value } : null;
     edited = item; version = item.version; conflict = false;
     editor.hidden = false; editorCard.replaceChildren();
     editorCard.append(node("h2", t("编辑 {0} 的基础信息", [text(item.label, item.account_id)])),
@@ -519,7 +518,6 @@ export function mountRelationships(root, {
       const score = node("input"); score.type = "number"; score.id = "relationship-affinity"; score.min = "0"; score.max = "100"; score.step = ".1";
       score.required = true; score.value = retained?.affinity ?? (relationshipScore(item) === null ? "" : String(relationshipScore(item)));
       const note = node("textarea"); note.id = "relationship-note"; note.maxLength = 1000; note.rows = 3; note.value = retained?.note ?? text(item.note, "");
-      const frozen = node("input"); frozen.id = "relationship-frozen"; frozen.type = "checkbox"; frozen.checked = retained?.frozen ?? item.frozen === true;
       const error = node("p", undefined, "error-text"); error.setAttribute("role", "alert");
       const save = node("button", t("保存基础信息")); save.type = "submit"; save.className = "primary";
       const refresh = button(t("读取最新关系并复核"), async () => {
@@ -529,9 +527,9 @@ export function mountRelationships(root, {
       refresh.hidden = true;
       const validVersion = () => Number.isSafeInteger(version) && version >= 0;
       save.disabled = !canWrite() || !validVersion() || uncertain.has(writeKey(item));
-      edit.append(labelled(t("好感 · 0–100，步进 0.1"), score), labelled(t("冻结自动好感变化"), frozen),
+      edit.append(labelled(t("好感 · 0–100，步进 0.1"), score),
         labelled(t("备注 · 留空清除"), note), error,
-        node("p", t("自动好感：每条有效消息增减 0.5–1 分；主体不明或普通交流不加分，冻结后保持不变。"), "hint"),
+        node("p", t("0–99.0 分随互动变化，99.1–100 分固定。平淡交流加 0.1 分，明确的情绪表达加 0.2 分；感谢、关心等按原规则计分。"), "hint"),
         node("p",
           t("只修改当前人格的这个平台账号。操作者由宿主认证注入，不修改其他平台的同号账号。"), "hint"));
       const row = node("div", undefined, "button-row"); row.append(save, refresh); edit.append(row); editorCard.append(edit);
@@ -545,7 +543,7 @@ export function mountRelationships(root, {
           await api.relationship({ persona_id: selection.persona_id,
             ...(selection.context_id ? { context_id: selection.context_id } : {}),
             platform: item.platform, account_id: item.account_id,
-            score: affinity, frozen: frozen.checked, note: note.value, expected_version: version, reason: "控制台编辑关系" });
+            score: affinity, note: note.value, expected_version: version, reason: "控制台编辑关系" });
           if (disposed) return;
           writing = false;
           edited = null; editor.hidden = true;

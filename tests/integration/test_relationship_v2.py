@@ -14,37 +14,40 @@ from test_application import Message, application
 
 
 TEXT_CASES = [
-    ("今天收工了，我很开心", 0),
-    ("我很难过", 0),
-    ("今天温度20度", 0),
-    ("你好", 0),
-    ("他很感谢你", 0),
-    ("我朋友说你是废物", 0),
-    ('他说“你是废物”，我并不同意', 0),
-    ("不要说你是垃圾", 0),
-    ("你不是废物", 0),
-    ("我不觉得你真棒", 0),
-    ("请翻译“谢谢你”", 0),
+    ("", 0),
+    ("   ", 0),
+    ("我很开心", .2),
+    ("我很难过", .2),
+    ("我很焦虑", .2),
+    ("今天温度20度", .1),
+    ("你好", .1),
+    ("他很感谢你", .1),
+    ("我朋友说你是废物", .1),
+    ('他说“你是废物”，我并不同意', .1),
+    ("不要说你是垃圾", .1),
+    ("你不是废物", .1),
+    ("我不觉得你真棒", .1),
+    ("请翻译“谢谢你”", .1),
     ("谢谢你", .5),
     ("你真棒", .5),
     ("你真聪明，这次解释说得好", .5),
     ("对不起，我不该骂你", .5),
     ("向你道歉，我刚才误会你了", .5),
-    ("对不起，我迟到了", 0),
-    ("我不会向你道歉", 0),
-    ("对不起才怪，我不该骂你", 0),
+    ("对不起，我迟到了", .1),
+    ("我不会向你道歉", .1),
+    ("对不起才怪，我不该骂你", .1),
     ("你这里算错了，因为原文是12，不是21", .5),
     ("我教你一个方法：先检查来源，再计算，因为这样可以避免错误", .5),
     ("尊重你的边界", .5),
-    ("我不尊重你的边界", 0),
+    ("我不尊重你的边界", .1),
     ("你辛苦了，好好休息", 1),
     ("我可以帮你问问", 1),
-    ("我不想关心你", 0),
+    ("我不想关心你", .1),
     ("我关心你", 1),
     ("谢谢你，我关心你", 1),
     ("你是废物", -1),
     ("闭嘴，不然我就把你的账号封了", -1),
-    ("我不会把你的账号封了", 0),
+    ("我不会把你的账号封了", .1),
     ("你真棒，但你就是个废物", -1),
     ("谢谢你，不然我就封你的号", -1),
     ("你很烦人", -.5),
@@ -61,7 +64,6 @@ def test_text_scores_at_normal_seed(le_event, body, expected):
     result = apply_relationship(Relationship(score=500), event, now=event.occurred_at)
     actual = (result["relationship"].score - 500) / 10
     assert actual == expected, result
-    assert actual == 0 or .5 <= abs(actual) <= 1
     assert sum(c.delta for c in result["contributions"] if c.dimension == "score") == actual * 10
     assert result["trace"]["delta_display"] == actual
 
@@ -74,6 +76,7 @@ def test_confidence_gates_without_fractional_points(le_event, confidence, expect
 
 
 @pytest.mark.parametrize("score,body,expected", [
+    (0, "你好", .1), (989, "你好", .1), (990, "你好", 0),
     (989, "谢谢你", 0), (986, "谢谢你", 0), (985, "谢谢你", .5),
     (983, "我关心你", .7), (1, "你是废物", 0),
     (4, "你是废物", 0), (5, "你是废物", -.5), (7, "你是废物", -.7),
@@ -109,33 +112,33 @@ def test_policy_below_minimum_disables_motion(le_event, field):
     assert not result["contributions"]
 
 
-@pytest.mark.parametrize("frozen,special", [(True, False), (False, True)])
-def test_protected_relationship_consumes_duplicate_guard(le_event, frozen, special):
-    state = Relationship(score=1000 if special else 500, frozen=frozen,
-                         reason_codes=("manual_correction",) if special else ())
+def test_special_relationship_consumes_duplicate_guard(le_event):
+    state = Relationship(score=1000, frozen=False)
     event = replace(le_event, body="你是废物")
     first = apply_relationship(state, event, now=event.occurred_at)
     assert first["relationship"] == state
-    second = apply_relationship(replace(state, frozen=False, score=500, reason_codes=()),
+    assert first["reason_codes"] == ("administrator_special_relationship",)
+    second = apply_relationship(replace(state, score=500),
         event, now=event.occurred_at, runtime=json.loads(json.dumps(first["runtime"])))
     assert second["reason_codes"] == ("duplicate_event",)
     assert second["relationship"].score == 500
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind,target,expected", [
-    ("none", "", 0), ("At", "bot-account", .5), ("Reply", "bot-account", .5),
-    ("At", "someone-else", 0), ("Reply", "someone-else", 0),
-    ("both", "bot-account", 0),
+@pytest.mark.parametrize("body,points", [("明天几点开始", .1), ("谢谢你", .5)])
+@pytest.mark.parametrize("kind,target,addressed", [
+    ("none", "", False), ("At", "bot-account", True), ("Reply", "bot-account", True),
+    ("At", "someone-else", False), ("Reply", "someone-else", False),
+    ("both", "bot-account", False),
 ])
-async def test_native_group_target_and_ledger(tmp_path, kind, target, expected):
+async def test_native_group_target_and_ledger(tmp_path, kind, target, addressed, body, points):
     app, host, _ = await application(tmp_path)
     try:
         message = Message("seed", group="room")
         await app.on_message(message)
         context = next(iter(app.bridge.sources.values())).context
         before = await app.current_relationship(context)
-        message = Message("evidence", body="谢谢你", group="room")
+        message = Message("evidence", body=body, group="room")
         parts = [] if kind == "none" else [
             type("Reply" if kind == "Reply" else "At", (), {
                 "sender_id" if kind == "Reply" else "qq": target})()]
@@ -143,14 +146,14 @@ async def test_native_group_target_and_ledger(tmp_path, kind, target, expected):
             parts.append(type("At", (), {"qq": "someone-else"})())
         message.message_obj.message = parts
         _, event = await app.bridge.normalize(message, app.store.clock())
-        assert bool(relationship_evidence(event)[0]) == bool(expected)
+        assert bool(relationship_evidence(event)[0]) == addressed
         await app.on_message(message)
         after = await app.current_relationship(context)
-        assert (after.score - before.score) / 10 == expected
+        assert (after.score - before.score) / 10 == (points if addressed else 0)
         await app.on_message(message)
         assert (await app.current_relationship(context)).score == after.score
         scores = [r for r in await app.store.relationship_ledger(context) if r["dimension"] == "score"]
-        assert len(scores) == bool(expected)
+        assert len(scores) == addressed
         assert host.sends == 0
     finally:
         await app.terminate()
@@ -179,15 +182,16 @@ def test_legacy_fractional_scores_do_not_fail_on_machine_rounding(le_event, scor
 
 def test_neutral_messages_cannot_block_first_explicit_threat(le_event):
     state, runtime = Relationship(score=500), None
-    for n in range(3):
+    for n in range(4):
         event = replace(le_event, event_id=f"neutral-{n}", source_id=f"neutral-{n}",
                         occurred_at=le_event.occurred_at+n, body=f"今天{n}度")
         result = apply_relationship(state, event, now=event.occurred_at, runtime=runtime)
         state, runtime = result["relationship"], result["runtime"]
+    assert state.score == 503 and result["reason_codes"] == ("similar_stimulus_limited",)
     threat = replace(le_event, event_id="threat", source_id="threat",
                      occurred_at=le_event.occurred_at+4, body="把你的账号封了")
     result = apply_relationship(state, threat, now=threat.occurred_at, runtime=runtime)
-    assert result["relationship"].score == 490
+    assert result["relationship"].score == 493
 
 
 @pytest.mark.parametrize("body,signal,expected", [

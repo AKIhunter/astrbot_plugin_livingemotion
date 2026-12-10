@@ -36,7 +36,7 @@ def row(delta, *, source="m1", account="human", dimension="score"):
 
 
 class RelationshipTransitionTests(unittest.TestCase):
-    def test_real_interaction_without_memory_establishes_familiarity_only(self):
+    def test_message_without_text_or_evidence_earns_no_contribution(self):
         result = apply_relationship(Relationship(), event(), now=1000)
         state = result["relationship"]
         self.assertEqual(state.score, 0)
@@ -231,7 +231,7 @@ class RelationshipTransitionTests(unittest.TestCase):
 
 
 class ManualCorrectionTests(unittest.TestCase):
-    def test_correction_freeze_and_unfreeze_have_versions_and_audit(self):
+    def test_correction_versions_and_audit_use_score_to_determine_fixed_state(self):
         state = Relationship(score=600)
         corrected = correct_relationship(state, context(), now=1000, actor_id="admin",
                                          reason="verified correction", expected_version=2,
@@ -242,16 +242,15 @@ class ManualCorrectionTests(unittest.TestCase):
         self.assertEqual(corrected["audit"]["actor_id"], "admin")
         self.assertEqual(corrected["contributions"][0].delta, 150)
         self.assertIsNone(corrected["relationship"].trust)
-        frozen = apply_relationship(corrected["relationship"], event(1001), now=1001)
-        self.assertEqual(frozen["reason_codes"], ("relationship_frozen",))
-        self.assertEqual(frozen["relationship"].score, 750)
-        unfrozen = correct_relationship(corrected["relationship"], context(), now=1002,
-                                        actor_id="admin", reason="resume",
-                                        expected_version=3, current_version=3, frozen=False)
-        self.assertEqual(unfrozen["version"], 4)
-        self.assertFalse(unfrozen["relationship"].frozen)
-        self.assertEqual(unfrozen["contributions"], ())
-        self.assertNotEqual(unfrozen["audit"]["operation_id"], corrected["audit"]["operation_id"])
+        self.assertFalse(corrected["relationship"].frozen)
+        changed = apply_relationship(corrected["relationship"], event(1001, body="你好"), now=1001)
+        self.assertEqual(changed["relationship"].score, 751)
+        special = correct_relationship(changed["relationship"], context(), now=1002,
+                                        actor_id="admin", reason="special",
+                                        expected_version=3, current_version=3, score=991, frozen=False)
+        self.assertEqual(special["version"], 4)
+        self.assertTrue(special["relationship"].frozen)
+        self.assertNotEqual(special["audit"]["operation_id"], corrected["audit"]["operation_id"])
 
     def test_manual_correction_does_not_refund_runtime_budget(self):
         first = apply_relationship(Relationship(score=500),
@@ -268,12 +267,13 @@ class ManualCorrectionTests(unittest.TestCase):
         self.assertEqual(result["reason_codes"], ("daily_budget_exhausted",))
         self.assertEqual(first["runtime"], original)
 
-    def test_frozen_event_cannot_be_replayed_after_unfreeze(self):
-        first = apply_relationship(Relationship(frozen=True), event(), now=1000)
+    def test_special_event_cannot_be_replayed_after_returning_to_ordinary_score(self):
+        message = event(body="你好")
+        first = apply_relationship(Relationship(score=991), message, now=1000)
         changed = correct_relationship(first["relationship"], context(), now=1000,
                                        actor_id="admin", reason="resume", expected_version=1,
-                                       current_version=1, frozen=False)
-        replay = apply_relationship(changed["relationship"], event(), now=1000,
+                                       current_version=1, score=900)
+        replay = apply_relationship(changed["relationship"], message, now=1000,
                                     runtime=first["runtime"])
         self.assertEqual(replay["reason_codes"], ("duplicate_event",))
 
@@ -294,7 +294,7 @@ class ManualCorrectionTests(unittest.TestCase):
         for changes in (
             {"expected_version": 0}, {"expected_version": True}, {"reason": " "},
             {"actor_id": ""}, {"score": float("nan")}, {"score": 1001},
-            {"frozen": "false"}, {"score": None},
+            {"frozen": "false"}, {"score": None, "frozen": False},
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 correct_relationship(Relationship(), context(), **{**valid, **changes})

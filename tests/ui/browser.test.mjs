@@ -739,12 +739,12 @@ try {
     assert.equal(await legacy.page.locator(".graph-peer-edge").count(), 0);
     await legacy.context.close();
   });
-  await caseRun("关系0.1好感与冻结、409草稿复核、同号另一平台不修改", async () => {
+  await caseRun("关系0.1好感、按分数固定、409草稿复核、同号另一平台不修改", async () => {
     const { context, page } = await open("relationship-conflict");
     await section(page, "relationships");
     await page.locator("[data-relationship-id]").first().getByRole("button", { name: "编辑", exact: true }).click();
     await page.locator("#relationship-affinity").fill("61.1");
-    await page.locator("#relationship-frozen").check();
+    assert.equal(await page.locator("#relationship-frozen").count(), 0);
     await page.locator("#relationship-note").fill("合成备注");
     await page.getByRole("button", { name: "保存基础信息" }).click();
     await page.getByText(/关系版本已变化/).waitFor();
@@ -753,7 +753,6 @@ try {
     await page.getByRole("button", { name: "读取最新关系并复核" }).click();
     await page.locator("#relationship-body[aria-busy=false]").waitFor();
     assert.equal(await page.locator("#relationship-affinity").inputValue(), "61.1");
-    assert.equal(await page.locator("#relationship-frozen").isChecked(), true);
     assert.equal(await page.locator("#relationship-note").inputValue(), "合成备注");
     await page.getByRole("button", { name: "保存基础信息" }).click();
     await page.locator("#relationship-body[aria-busy=false]").waitFor();
@@ -761,8 +760,15 @@ try {
     assert.match(await page.locator('[data-relationship-id="fixture-persona/bilibili/10001"]').textContent(), /43.0/);
     const writes = await page.evaluate(() => window.__fixture.calls.filter(call => call.path === "console/relationship"));
     assert.equal(writes.length, 2); assert.equal(writes[0].payload.expected_version, 0); assert.equal(writes[1].payload.expected_version, 1);
-    assert.equal(writes[1].payload.score, 61.1); assert.equal(writes[1].payload.frozen, true);
+    assert.equal(writes[1].payload.score, 61.1); assert.equal(writes[1].payload.frozen, undefined);
     assert.equal(writes[1].payload.platform, "qq"); assert.equal(writes[1].payload.view_scope, undefined);
+    const qq = page.locator('[data-relationship-id="fixture-persona/qq/10001"]');
+    await qq.getByRole("button", { name: "查看", exact: true }).click();
+    await page.getByText("随互动变化", { exact: true }).waitFor();
+    await qq.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.locator("#relationship-affinity").fill("99.1");
+    await page.getByRole("button", { name: "保存基础信息" }).click();
+    await page.getByText("特殊关系，分数固定", { exact: true }).waitFor();
     await context.close();
   });
   await caseRun("关系未知写入跨分区不自动重试；精力五档24h筛选与分页", async () => {

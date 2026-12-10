@@ -17,11 +17,11 @@ import json
 
 from ..contracts import (
     ActorRole, Context, Event, Relationship, RelationshipContribution, SceneKind,
-    stable_key, to_dict,
+    SPECIAL_RELATIONSHIP_MIN, stable_key, to_dict,
 )
 from .emotion import (
     _event_problem, _integer, _number, _prepare_guard, _record_guard,
-    _stimulus_allowance, resolve_mode,
+    _stimulus_allowance, event_signals, resolve_mode,
 )
 
 RELATIONSHIP_STAGE_NAMES = (
@@ -49,8 +49,8 @@ def image_refusal_percent(index, config=None):
     value = getattr(config, IMAGE_REFUSAL_FIELDS[index], IMAGE_REFUSAL_DEFAULTS[index])
     return max(0, min(100, value)) if type(value) is int else IMAGE_REFUSAL_DEFAULTS[index]
 
-RULE_VERSION = "relationship-3"
-MIN_SCORE_DELTA = 5.0  # raw/10: final nonzero automatic motion must be 0.5–1.
+RULE_VERSION = "relationship-4"
+MIN_APPRAISAL_DELTA = 5.0  # raw/10: explicit social appraisals move affinity by 0.5–1.
 SCORE_RULES = {
     "insult": -10.0, "threat": -10.0, "praise": 5.0,
     "constructive_criticism": 5.0, "teaching": 5.0,
@@ -58,6 +58,9 @@ SCORE_RULES = {
     "boundary_respected": 5.0, "boundary_violated": -5.0,
     "promise_kept": 10.0, "promise_broken": -10.0,
 }
+DIALOGUE_SCORES = {"interaction": 1.0, "joy": 2.0, "sadness": 2.0,
+                   "anxiety": 2.0, "surprise": 2.0}
+POINTS = {**SCORE_RULES, **DIALOGUE_SCORES}
 DIMENSION_RULES = {
     "promise_kept": ("trust", 0.02),
     "promise_broken": ("trust", -0.02),
@@ -108,7 +111,7 @@ def _day(at: float, policy: RelationshipPolicy) -> str:
 def relationship_stage(score: float) -> str:
     """显示分数raw/10；连续小数按下一档下界划分，991–1000为管理员独特档。"""
     _number(score, "score", 0, 1000)
-    return f"stage_{sum(score >= threshold for threshold in (260, 510, 760, 991))}"
+    return f"stage_{sum(score >= threshold for threshold in (260, 510, 760, SPECIAL_RELATIONSHIP_MIN))}"
 
 
 def stage_names(names):
@@ -201,7 +204,12 @@ def relationship_evidence(event: Event) -> tuple[tuple[str, ...], str]:
         return (), "no_confident_evidence"
     signals = tuple(sorted((set(event.signals) | set(local_appraisals(event.body)))
                            .intersection(SCORE_RULES)))
-    return signals, "" if signals else "no_relationship_evidence"
+    if signals:
+        return signals, ""
+    if event.event_type == "message" and event.body.strip():
+        emotions = set(event_signals(event)).intersection(DIALOGUE_SCORES) - {"interaction"}
+        return tuple(sorted(emotions)) or ("interaction",), ""
+    return (), "no_relationship_evidence"
 
 
 def apply_relationship(
@@ -214,7 +222,7 @@ def apply_relationship(
 
     Runtime belongs to context.account_key, not OneID. Charge only final motion,
     with strongest-tier aggregation and independent positive/negative budgets.
-    Frozen/unknown/neutral evidence consumes the guard but no scoring budget.
+    Fixed or unqualified interactions consume the guard but no scoring budget.
     """
     _number(now, "now", 0)
     control = resolve_mode(enabled=enabled, mode=mode, conflict=conflict)
@@ -251,12 +259,8 @@ def apply_relationship(
     if problem:
         result["reason_codes"] = (problem,)
         return result
-    if state.frozen:
-        _record_guard(guard, event, 0)
-        result["reason_codes"] = ("relationship_frozen",)
-        return result
     # 991–1000 为独特段，只能人工设置；自动事件不得加分或降分。
-    if state.score >= 991 and "manual_correction" in state.reason_codes:
+    if state.frozen:
         _record_guard(guard, event, 0)
         result["reason_codes"] = ("administrator_special_relationship",)
         return result
@@ -270,35 +274,36 @@ def apply_relationship(
         result["reason_codes"] = (evidence_problem,)
         return result
     # Explicit negative conduct wins; positive wording never offsets it.
-    negative = any(SCORE_RULES.get(s, 0) < 0 for s in signals)
-    signals = tuple(s for s in signals if (SCORE_RULES[s] < 0) == negative)
+    negative = any(POINTS[s] < 0 for s in signals)
+    signals = tuple(s for s in signals if (POINTS[s] < 0) == negative)
     if negative or (runtime or {}).get("negative_days"):
         guard["negative_days"] = _budgets(
             {"days": (runtime or {}).get("negative_days", {})}, now=now, policy=policy)
     bucket = guard["negative_days"] if negative else guard["days"]
     available = max(0.0, policy.daily_budget - bucket.get(day, 0.0))
-    # Neutral/unknown messages retain deduplication, but cannot use up a later
-    # real appraisal's occurrence limit (notably a threat with no emotion weight).
+    # Plain chat has its own family so it cannot exhaust a threat's repetition limit.
+    family = "relationship_plain_dialogue" if signals == ("interaction",) else None
     scoring_guard = {**guard, "stimuli": [r for r in guard["stimuli"] if r["amount"] > 0]}
     similar = _stimulus_allowance(scoring_guard, event, limit=policy.similar_limit,
-                                  budget=policy.similar_budget)
-    proposed = (min if negative else max)(SCORE_RULES[s] for s in signals)
+                                  budget=policy.similar_budget, family=family)
+    proposed = (min if negative else max)(POINTS[s] for s in signals)
+    minimum = min(MIN_APPRAISAL_DELTA, abs(proposed))
     room = state.score if negative else max(0.0, 990.0 - state.score)
     limit = min(abs(proposed), policy.event_cap, available, similar, room)
-    if limit < MIN_SCORE_DELTA:
-        _record_guard(guard, event, 0)
+    if limit < minimum:
+        _record_guard(guard, event, 0, family=family)
         result["reason_codes"] = (
-            "daily_budget_exhausted" if available < MIN_SCORE_DELTA
-            else "similar_stimulus_limited" if similar < MIN_SCORE_DELTA
-            else "score_space_below_minimum" if room < MIN_SCORE_DELTA
+            "daily_budget_exhausted" if available < minimum
+            else "similar_stimulus_limited" if similar < minimum
+            else "score_space_below_minimum" if room < minimum
             else "event_budget_below_minimum",)
         return result
-    # Confidence gates evidence; it never shrinks 0.5 into a sub-minimum reward.
+    # Confidence gates evidence; it never shrinks the selected point tier.
     charged = limit
     scale = charged / abs(proposed)
     score = state.score + (-charged if negative else charged)
     # Legacy scores may contain fractions; tolerate only machine rounding noise.
-    assert MIN_SCORE_DELTA - 1e-9 <= abs(score - state.score) <= 10.0 + 1e-9
+    assert minimum - 1e-9 <= abs(score - state.score) <= 10.0 + 1e-9
     changes = []
     reasons = tuple("rule_" + signal for signal in signals)
     if score != state.score:
@@ -322,7 +327,7 @@ def apply_relationship(
         changes.append(_contribution(event, day, value - (previous or 0.0),
                                      "observed_" + name, name))
     bucket[day] = bucket.get(day, 0.0) + charged
-    _record_guard(guard, event, charged)
+    _record_guard(guard, event, charged, family=family)
     updated = replace(
         state, score=score, stage=relationship_stage(score), **dimensions,
         identity_revision=event.context.identity_revision, updated_at=now,
@@ -361,16 +366,13 @@ def correct_relationship(
                         ("account_id", context.account_id)):
         if not isinstance(value, str) or not value.strip() or len(value) > 512:
             raise ValueError(f"{name}: required nonempty text, maximum 512")
-    if score is None and frozen is None:
+    if score is None:
         raise ValueError("correction_requires_change")
-    if score is not None:
-        _number(score, "score", 0, 1000)
+    _number(score, "score", 0, 1000)
     if frozen is not None and type(frozen) is not bool:
         raise ValueError("frozen: expected bool")
     updated = replace(
-        state, score=state.score if score is None else score,
-        stage=relationship_stage(state.score if score is None else score),
-        frozen=state.frozen if frozen is None else frozen, updated_at=now,
+        state, score=score, stage=relationship_stage(score), updated_at=now,
         identity_revision=context.identity_revision,
         reason_codes=tuple(dict.fromkeys((
             "manual_correction",

@@ -608,8 +608,9 @@ TA 情绪雷达，实线为当前，虚线为领域基准；数值见下方|TA e
 保存此账号好感|Save account affinity|このアカウントの好感度を保存
 读取最新关系并复核|Load latest relationship and review|最新の関係を取得して確認
 好感 · 0–100，步进 0.1|Affinity · 0–100, step 0.1|好感度 · 0–100、0.1 刻み
-冻结自动好感变化|Freeze automatic affinity changes|自動好感度変化を固定
-自动好感：每条有效消息增减 0.5–1 分；主体不明或普通交流不加分，冻结后保持不变。|Automatic affinity: each eligible message changes it by 0.5–1 point; unclear targets or neutral chat earn no points, and frozen scores stay fixed.|自動好感度：有効なメッセージごとに0.5–1点変化します。対象不明や通常の会話では加点せず、固定中は変化しません。
+特殊关系，分数固定|Special relationship; score stays fixed|特別な関係（スコアは固定）
+随互动变化|Changes with interactions|やり取りに応じて変化
+0–99.0 分随互动变化，99.1–100 分固定。平淡交流加 0.1 分，明确的情绪表达加 0.2 分；感谢、关心等按原规则计分。|Scores from 0 to 99.0 change with interactions; scores from 99.1 to 100 stay fixed. Neutral chat earns 0.1 points and clear expressions of emotion earn 0.2. Thanks, care and similar interactions follow the existing rules.|0～99.0点はやり取りに応じて変動し、99.1～100点は固定です。通常の会話は0.1点、明確な感情表現は0.2点加算します。感謝や気遣いなどは従来のルールに従います。
 修改原因（必填）|Change reason (required)|変更理由（必須）
 只修改当前人格的这个平台账号。操作者由宿主认证注入，不修改其他平台的同号账号。|Changes only this account for the current persona. The host authenticates the actor; same-number accounts on other platforms are unchanged.|現在の人格のこのアカウントのみ変更します。操作者はホストが認証し、他プラットフォームの同番号は変更しません。
 好感已保存，正在重新读取真实关系。|Affinity saved; reloading actual relationship.|好感度を保存し、実際の関係を再取得しています。

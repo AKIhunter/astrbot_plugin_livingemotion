@@ -15,6 +15,7 @@ from typing import Any, Mapping
 
 API_VERSION = 1
 SCHEMA_VERSION = 3
+SPECIAL_RELATIONSHIP_MIN = 991
 _PLAIN_JSON_SCALARS = frozenset((str, int, float, bool, type(None)))
 _NATIVE_FIELDS: dict[type, tuple[str, ...]] = {}
 
@@ -478,6 +479,8 @@ class Relationship:
 
     def __post_init__(self) -> None:
         finite(self.score, "score", 0, 1000)
+        # The persisted/API field stays compatible, but only the score controls it.
+        object.__setattr__(self, "frozen", self.score >= SPECIAL_RELATIONSHIP_MIN)
         for name in ("trust", "familiarity", "boundary"):
             value = getattr(self, name)
             if value is not None:

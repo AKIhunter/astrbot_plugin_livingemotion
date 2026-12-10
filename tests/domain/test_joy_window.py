@@ -28,13 +28,13 @@ def model(**delta):
 
 
 @pytest.mark.parametrize("body,direction,score", [
-    ("后者。坏，腾子给你降智了", -1, 0),
+    ("后者。坏，腾子给你降智了", -1, 1),
     ("你前面理解有误，因为我问的是逻辑，不是版本", 0, 5),
-    ("今天温度20度", 0, 0),
-    ("你好", 0, 0),
+    ("今天温度20度", 0, 1),
+    ("你好", 0, 1),
     ("这次你讲清楚了，你真棒", 1, 5),
 ])
-def test_confirmed_direction_and_unchanged_relationship(le_event, body, direction, score):
+def test_joy_direction_and_affinity_are_scored_independently(le_event, body, direction, score):
     event = replace(le_event, body=body)
     before = seed(event.occurred_at)
     result = apply_emotion(before, event, now=event.occurred_at,

@@ -12,8 +12,8 @@ import math
 from zoneinfo import ZoneInfo
 
 from ..contracts import (
-    ActorRole, ContentKind, Context, Event, Relationship, StateWrite, account_person_key,
-    canonical_json, stable_key, to_dict,
+    ActorRole, ContentKind, Context, Event, Relationship, SPECIAL_RELATIONSHIP_MIN,
+    StateWrite, account_person_key, canonical_json, stable_key, to_dict,
 )
 from ..domain.relationship import initial_relationship, relationship_stage, relationship_stage_dto
 from ..domain.relationship_inference import RelationshipStatement, infer_relationships
@@ -182,7 +182,6 @@ def _apply_override(context, relationship, override, *, applied_version=0):
     score = (relationship.score if applied_version == override["version"]
              else override.get("score", relationship.score))
     return replace(relationship, score=score, stage=relationship_stage(score),
-                   frozen=override.get("frozen", relationship.frozen),
                    updated_at=max(relationship.updated_at, override["updated_at"]),
                    identity_revision=context.identity_revision,
                    reason_codes=tuple(dict.fromkeys(
@@ -216,7 +215,7 @@ async def write_relationship_override(store, context, *, expected_version,
             or not 0 <= expected_version <= 2**63 - 1
             or not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 512
             or not isinstance(reason, str) or not reason.strip() or len(reason) > 1000
-            or (score is None and frozen is None and note is None)
+            or (score is None and note is None)
             or (frozen is not None and type(frozen) is not bool)):
         raise ValueError("invalid relationship override")
     if note is not None:
@@ -237,8 +236,10 @@ async def write_relationship_override(store, context, *, expected_version,
             }
             if raw_score is not None:
                 value["score"] = raw_score
-            if frozen is not None:
-                value["frozen"] = frozen
+            if "score" in value:
+                value["frozen"] = value["score"] >= SPECIAL_RELATIONSHIP_MIN
+            else:
+                value.pop("frozen", None)
             if note is not None:
                 value["note"] = note
             db.execute(
@@ -489,7 +490,8 @@ async def query_relationships(store, instance_id, selection, *, page=1, page_siz
             table = exact_table or [item for item in valid if term.casefold() in (
                 item["account_id"] + " " + item["label"]).casefold()]
             snapshot_info = {k: v for k, v in snapshot.items() if k != "items"}
-        page_items = [{k: v for k, v in item.items() if k != "_generations"}
+        page_items = [{**{k: v for k, v in item.items() if k != "_generations"},
+                       "frozen": item["raw"] >= SPECIAL_RELATIONSHIP_MIN}
                       for item in table[(page - 1) * page_size:page * page_size]]
         live_by_id = {n["id"]: n for n in nodes}
         return {"center": center, "nodes": visible,

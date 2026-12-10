@@ -42,7 +42,7 @@ async def test_note_cas_clear_and_platform_isolation(le_store, le_context):
     wrote = await write_relationship_override(
         le_store, qq, note="真实昵称不受备注影响\n只用于管理", score=62.1, frozen=True,
         expected_version=0, actor_id="admin", reason="合成测试")
-    assert wrote["node"]["note"].startswith("真实昵称") and wrote["node"]["frozen"]
+    assert wrote["node"]["note"].startswith("真实昵称") and not wrote["node"]["frozen"]
     assert wrote["node"]["label"] == qq.account_id
     with pytest.raises(ConsoleDataConflict):
         await write_relationship_override(le_store, qq, note="stale", expected_version=0,
@@ -50,7 +50,7 @@ async def test_note_cas_clear_and_platform_isolation(le_store, le_context):
     assert len(await le_store.audit_records()) == 1
     cleared = await write_relationship_override(le_store, qq, note="", expected_version=1,
                                                actor_id="admin", reason="清空")
-    assert cleared["node"]["note"] == "" and cleared["score"] == 621 and cleared["frozen"]
+    assert cleared["node"]["note"] == "" and cleared["score"] == 621 and not cleared["frozen"]
     assert await read_relationship_override(le_store, other) is None
     for note in ("a\x00b", "a\x1bb", "a\x7fb", "a" * 1001):
         with pytest.raises(ValueError):

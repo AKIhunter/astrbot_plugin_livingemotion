@@ -276,11 +276,10 @@ class Projector:
         previous_override = (records["relationship"].value.get("_relationship_override_version", 0)
                              if records.get("relationship") else 0)
         if override_version and previous_override != override_version:
-            # 人工设置是新的起点，之后照常随互动变化；100独特与冻结仍固定。
+            # 人工设分是新起点；是否固定由分档决定。
             score = override.get("score", relationship.score)
             relationship = replace(
                 relationship, score=score, stage=relationship_stage(score),
-                frozen=override.get("frozen", relationship.frozen),
                 reason_codes=("manual_correction",), updated_at=override["updated_at"])
         observation = snapshot(records["observation"], HumanObservation) if records.get(
             "observation"

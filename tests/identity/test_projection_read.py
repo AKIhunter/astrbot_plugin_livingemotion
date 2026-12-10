@@ -148,16 +148,16 @@ async def test_unique_manual_score_is_not_reprojected(projection_case, score):
     assert result.evidence_complete
 
 
-async def test_manual_freeze_survives_projection_without_changing_sources(projection_case):
+async def test_legacy_ordinary_freeze_does_not_make_projected_score_fixed(projection_case):
     store, _, _, identities, identity, event, first, _ = projection_case
     record = await store.get_state(first, "relationship", first.account_id)
-    assert (await store.correct_relationship(
-        first, record.generation, expected_version=record.version,
-        actor_id="synthetic-admin", reason="synthetic-freeze", frozen=True,
-    )).accepted
+    assert (await store.write_states(first, record.generation, (
+        StateWrite("relationship", {**record.value, "frozen": True},
+                   record.version, first.account_id),
+    ))).accepted
     result = await read_relationship_projection(store, identities, identity, event=event)
-    assert result.score == 260
-    assert result.frozen
+    assert result.score < 991
+    assert not result.frozen
 
 
 async def test_unbound_read_still_checks_final_identity(projection_case, monkeypatch):

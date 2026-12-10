@@ -477,16 +477,19 @@ async def test_user_dimension_model_writes_person_record_shared_across_scenes(tm
         group_message, group = await group_ingest(app, "group-hello", "你好", "g1", "human")
         await app.await_context_refinement(group_message.extra["livingemotion:event_key"])
         assert await person_items(app, group) == items  # Same QQ in a group reads the private stimulus.
-        # The dedicated object analysis (joint analysis still cooling down in this scene) updates
-        # the same record; this scene's four axes, relationship record and ledger are untouched.
+        # The dedicated analysis updates the person record without changing the
+        # four axes, relationship, or ledger already written by local rules.
         clock[0] += 1
         followup = "我不想再见到你"
         provider.respond = lambda p: [appraisal("hurt", followup, strength=.6)]
-        ledger = await app.store.relationship_ledger(context)
+        prior_ledger = await app.store.relationship_ledger(context)
         n = len(provider.snapshots)
         message, _, _ = await ingest(app, "context-only", followup)
         bot = await app.store.get_state(context, "bot")   # After the local-rule projection.
         before = await app.store.get_state(context, "relationship", context.account_id)
+        ledger = await app.store.relationship_ledger(context)
+        assert ledger[:len(prior_ledger)] == prior_ledger
+        assert [r["delta"] for r in ledger[len(prior_ledger):] if r["dimension"] == "score"] == [1]
         await app.await_context_refinement(message.extra["livingemotion:event_key"])
         assert len(provider.snapshots) == n + 1
         assert "不要四维delta" in provider.snapshots[-1]["system"]

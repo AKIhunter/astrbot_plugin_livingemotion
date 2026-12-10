@@ -83,17 +83,17 @@ async def test_relationship_platform_keys_override_restart_version_and_audit(
         await reopened.close()
 
 
-async def test_override_freeze_and_concurrent_cas(le_store, le_context):
+async def test_override_special_score_and_concurrent_cas(le_store, le_context):
     await le_store.register_context(le_context)
     await write_relationship_override(le_store, le_context, score=1.1, expected_version=0,
                                       actor_id="admin", reason="first")
     outcomes = await asyncio.gather(*[
-        write_relationship_override(le_store, le_context, frozen=True, expected_version=1,
-                                    actor_id="admin", reason="freeze") for _ in range(2)
+        write_relationship_override(le_store, le_context, score=99.1, frozen=False, expected_version=1,
+                                    actor_id="admin", reason="special") for _ in range(2)
     ], return_exceptions=True)
     assert sum(isinstance(x, ConsoleDataConflict) for x in outcomes) == 1
-    effective = await apply_relationship_override(le_store, le_context, Relationship(score=999))
-    assert effective.frozen is True and effective.score == 11
+    effective = await apply_relationship_override(le_store, le_context, Relationship(score=11))
+    assert effective.frozen is True and effective.score == 991
     assert len(await le_store.audit_records()) == 2
 
 
