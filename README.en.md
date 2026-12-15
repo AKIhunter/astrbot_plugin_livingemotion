@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.16-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.17-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.16` (2026-12-12)
+Current version: `v0.14.17` (2026-12-15)
 
+- Unique relationships in diaries use the fifth-tier custom name first, then the first short phrase of the relationship note or the QQ nickname. Settings made after the day's chat still apply, and notes on ordinary relationships are never treated as names.
 - Supports Multi API Router 2.0 groups and standalone pool APIs. Existing pinned upstream selections keep their original IDs.
 - Neutral chat earns 0.1 affinity points and clear expressions of emotion earn 0.2. The existing rules for gratitude, care and deductions remain in place. Ordinary relationships can change again; special relationships stay fixed. Past scores are not recalculated.
 - Random proactive conversations now look for material in the newest retained messages, with persona revision and access checks intact. The send log shows the behavior type, send attempt time, and cancellation reason.

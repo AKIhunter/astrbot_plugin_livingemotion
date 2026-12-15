@@ -14,6 +14,7 @@ from astrbot_plugin_livingemotion.contracts import (
     Event,
     SceneKind,
     StateWrite,
+    account_person_key,
 )
 from astrbot_plugin_livingemotion.services.experience import (
     PROMPT_VERSION,
@@ -44,6 +45,7 @@ from astrbot_plugin_livingemotion.ports.memory import (
 from astrbot_plugin_livingemotion.storage.console_data import (
     read_qq_nicknames,
     remember_qq_nickname,
+    write_relationship_override,
 )
 from astrbot_plugin_livingemotion.tests.experience.test_restart_private import restarted
 
@@ -614,6 +616,265 @@ def test_relationship_roster_keeps_special_relationship_over_frequency():
     assert roster[0]["stage"] == "stage_4"
     assert roster[0]["stage_name"] == "独特"
     assert [item["count"] for item in roster[1:]] == [10, 9]
+
+
+def test_relationship_roster_uses_admin_unique_address_and_note():
+    from types import SimpleNamespace
+
+    class Store:
+        config = SimpleNamespace(
+            relationship_special_description="",
+            relationship_stage_names='["反感","陌生","友好","亲近","独特"]')
+
+        async def get_state(self, context, kind, record=None):
+            assert kind == "relationship"
+            return SimpleNamespace(value={
+                "score": 500, "trust": .5, "familiarity": .5, "boundary": .5,
+            })
+
+    base = Context("bot", "persona", "adapter", "qq", SceneKind.PRIVATE,
+                   "p", account_id="p")
+    contexts = [
+        replace(base, scene_id=name, account_id=name)
+        for name in ("chatty", "regular", "quiet", "special")
+    ]
+    materials = tuple(
+        Material(
+            EvidenceRef(
+                "livingemotion", f"r-{index}-{n}", contexts[index],
+                contexts[index].account_id, contexts[index].bot_id,
+                ContentKind.INTERACTION, 1000.0 + n,
+            ),
+            f"第{n}条",
+        )
+        for index, count in enumerate((10, 9, 8, 1))
+        for n in range(count)
+    )
+    overrides = {account_person_key(contexts[3]): {
+        "version": 2, "score": 1000, "note": "主人，温柔陪伴、主动关心。"}}
+    roster = asyncio.run(relationship_roster(
+        Store(), materials, overrides=overrides))
+    assert roster[0]["name"] == "主人"
+    assert roster[0]["account_id"] == "special"
+    assert roster[0]["note"] == "主人，温柔陪伴、主动关心。"
+    assert roster[0]["stage"] == "stage_4"
+    assert roster[0]["frozen"] is True
+    assert roster[0]["count"] == 1
+    # 非独特对象没有备注称呼，保持空串交给昵称/标签兜底。
+    assert roster[1]["name"] == ""
+    assert roster[1]["note"] == ""
+
+
+def test_relationship_roster_name_falls_back_to_nickname_then_label():
+    from types import SimpleNamespace
+
+    class Store:
+        async def get_state(self, context, kind, record=None):
+            return SimpleNamespace(value={"score": 500})
+
+    base = Context("bot", "persona", "adapter", "qq", SceneKind.PRIVATE,
+                   "p", account_id="p")
+    contexts = [
+        replace(base, scene_id=name, account_id=name) for name in ("named", "unnamed")
+    ]
+    materials = tuple(
+        Material(
+            EvidenceRef(
+                "livingemotion", f"r-{index}-{n}", contexts[index],
+                contexts[index].account_id, contexts[index].bot_id,
+                ContentKind.INTERACTION, 1000.0 + n,
+            ),
+            f"第{n}条",
+        )
+        for index, count in enumerate((2, 1))
+        for n in range(count)
+    )
+    roster = asyncio.run(relationship_roster(
+        Store(), materials, nicknames={("qq", "named"): "小雨"}))
+    assert [item["name"] for item in roster] == ["小雨", ""]
+    assert roster[1]["label"] == "私聊对象"
+
+
+async def _diary_payload(app, model, context, day="2026-11-09"):
+    result = await app.queue_diary_candidates([context], day)
+    assert result["status"] == "queued", result
+    await asyncio.wait_for(app.runtime.join(), 5)
+    return model.payloads[-1]
+
+
+def _text_materials(payload, *needles):
+    return [item for item in payload["materials"]
+            if any(needle in item["text"] for needle in needles)]
+
+
+@pytest.mark.asyncio
+async def test_diary_private_unique_relation_uses_admin_address(tmp_path, monkeypatch):
+    app, model, _, _, old, clock = await restarted(
+        tmp_path, monkeypatch, extra={"relationship_edit_enabled": True})
+    try:
+        clock[0] = _at(clock, 23, 30)
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        await _event(app, private, "p-1", "今天想让你叫我一声主人。", hour=9)
+        # QQ 私聊昵称等于账号本号：昵称缓存视为没有名字。
+        await remember_qq_nickname(app.store, private, "851911696", 0,
+                                   occurred_at=_at(clock, 9))
+        await write_relationship_override(
+            app.store, private, expected_version=0, actor_id="admin",
+            reason="设置独特关系", score=100.0, note="主人，温柔陪伴、主动关心。")
+        await _event(app, private, "p-2", "晚安，明天也要在。", hour=22)
+
+        payload = await _diary_payload(app, model, private)
+        relation = payload["relationships"][0]
+        assert relation["name"] == "主人"
+        assert relation["account_id"] == "851911696"
+        assert relation["note"].startswith("主人")
+        assert relation["stage"] == "stage_4"
+        sent = _text_materials(payload, "叫我一声主人", "明天也要在")
+        assert len(sent) == 2
+        assert all(item["speaker_name"] == "主人" for item in sent)
+        assert all("account_id" not in item for item in sent)
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_diary_uses_unique_stage_name_when_override_has_no_note(tmp_path, monkeypatch):
+    app, model, _, _, old, clock = await restarted(
+        tmp_path, monkeypatch,
+        extra={
+            "relationship_edit_enabled": True,
+            # 生产原值：旧 11 项格式，第 11 项「主人」。
+            "relationship_stage_names": (
+                '["反感","冷淡","陌生","相识","熟悉","友好","亲近","信赖","知己","挚友","主人"]'),
+        })
+    try:
+        clock[0] = _at(clock, 23, 30)
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        await _event(app, private, "p-1", "今天想让你叫我一声主人。", hour=9)
+        # 真实私聊昵称就是 QQ 号：昵称缓存视为没有名字。
+        await remember_qq_nickname(app.store, private, "851911696", 0,
+                                   occurred_at=_at(clock, 9))
+        # 生产关系形态：只有分数，没有备注。
+        await write_relationship_override(
+            app.store, private, expected_version=0, actor_id="admin",
+            reason="设置独特关系", score=100.0)
+        await _event(app, private, "p-2", "晚安。", hour=22)
+
+        payload = await _diary_payload(app, model, private)
+        relation = payload["relationships"][0]
+        assert relation["stage_name"] == "主人"
+        assert relation["name"] == "主人"
+        assert relation["note"] == ""
+        sent = _text_materials(payload, "叫我一声主人", "晚安。")
+        assert len(sent) == 2
+        assert all(item["speaker_name"] == "主人" for item in sent)
+        assert all("account_id" not in item for item in sent)
+        assert "私聊对象（尾号" not in json.dumps(sent, ensure_ascii=False)
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_diary_unique_address_precedes_cached_nickname(tmp_path, monkeypatch):
+    app, model, _, _, old, clock = await restarted(
+        tmp_path, monkeypatch, extra={"relationship_edit_enabled": True})
+    try:
+        clock[0] = _at(clock, 23, 30)
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        await _event(app, private, "p-1", "今天也聊了两句。", hour=9)
+        await remember_qq_nickname(app.store, private, "AKI", 0,
+                                   occurred_at=_at(clock, 9))
+        await write_relationship_override(
+            app.store, private, expected_version=0, actor_id="admin",
+            reason="设置独特关系", score=100.0, note="主人，温柔陪伴、主动关心。")
+        await _event(app, private, "p-2", "晚安。", hour=22)
+
+        payload = await _diary_payload(app, model, private)
+        assert payload["relationships"][0]["name"] == "主人"
+        sent = _text_materials(payload, "今天也聊了两句", "晚安。")
+        assert len(sent) == 2
+        assert all(item["speaker_name"] == "主人" for item in sent)
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_diary_non_unique_note_is_not_used_as_name(tmp_path, monkeypatch):
+    app, model, _, _, old, clock = await restarted(
+        tmp_path, monkeypatch, extra={"relationship_edit_enabled": True})
+    try:
+        clock[0] = _at(clock, 23, 30)
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        await _event(app, private, "p-1", "今天也聊了两句。", hour=9)
+        await remember_qq_nickname(app.store, private, "AKI", 0,
+                                   occurred_at=_at(clock, 9))
+        await write_relationship_override(
+            app.store, private, expected_version=0, actor_id="admin",
+            reason="调整关系", score=80.0, note="别太黏")
+        await _event(app, private, "p-2", "晚安。", hour=22)
+
+        payload = await _diary_payload(app, model, private)
+        relation = payload["relationships"][0]
+        assert relation["name"] == "AKI"
+        assert relation["note"] == ""
+        assert relation["stage"] == "stage_3"
+        sent = _text_materials(payload, "今天也聊了两句", "晚安。")
+        assert all(item["speaker_name"] == "AKI" for item in sent)
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_diary_late_unique_override_updates_roster(tmp_path, monkeypatch):
+    app, model, _, _, old, clock = await restarted(
+        tmp_path, monkeypatch, extra={"relationship_edit_enabled": True})
+    try:
+        clock[0] = _at(clock, 23, 30)
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        await _event(app, private, "p-1", "今天也聊了两句。", hour=9)
+        await remember_qq_nickname(app.store, private, "851911696", 0,
+                                   occurred_at=_at(clock, 9))
+        # 当天聊完之后才设独特关系，关系状态还没被投影更新。
+        await write_relationship_override(
+            app.store, private, expected_version=0, actor_id="admin",
+            reason="设置独特关系", score=100.0, note="主人，温柔陪伴、主动关心。")
+
+        payload = await _diary_payload(app, model, private)
+        relation = payload["relationships"][0]
+        assert relation["name"] == "主人"
+        assert relation["score"] == 100.0
+        assert relation["stage"] == "stage_4"
+        assert relation["frozen"] is True
+        sent = _text_materials(payload, "今天也聊了两句")
+        assert sent and sent[0]["speaker_name"] == "主人"
+    finally:
+        await app.terminate()
+
+
+def test_diary_prompt_states_unique_relationship_name_rule():
+    assert "relationships 里的 name 是这个对象的称呼" in SYSTEM_PROMPT_DIARY
+    assert "不要把独特关系写成「私聊对象（尾号…）」" in SYSTEM_PROMPT_DIARY
+    assert "relationships 的 name 都为空时才用可区分的标签" in SYSTEM_PROMPT_DIARY
+
+
+@pytest.mark.asyncio
+async def test_diary_without_name_keeps_private_label_fallback(tmp_path, monkeypatch):
+    app, model, _, _, old, clock = await restarted(tmp_path, monkeypatch)
+    try:
+        clock[0] = _at(clock, 23, 30)
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        await _event(app, private, "p-1", "今天也聊了两句。", hour=9)
+
+        payload = await _diary_payload(app, model, private)
+        relation = payload["relationships"][0]
+        assert relation["name"] == ""
+        assert relation["label"] == "私聊对象"
+        assert relation["note"] == ""
+        sent = _text_materials(payload, "今天也聊了两句")
+        assert sent and sent[0]["speaker_name"] == ""
+        assert sent[0]["account_id"] == "851911696"
+    finally:
+        await app.terminate()
 
 
 def test_local_vector_recall_is_used_and_deduplicated():

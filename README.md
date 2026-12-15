@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.16-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.17-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,8 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.16`（2026-12-12）
+当前版本：`v0.14.17`（2026-12-15）
 
+- 日记里的独特关系优先使用关系设置第 5 档的自定义名称，其次用关系备注的第一个短句或 QQ 昵称；当天聊完才设置关系也能生效，普通关系的备注不会被当成名字。
 - 支持多 API 模型路由 2.0 的路由组与公共池独立 API。原有旧节点绑定不自动改写，详见[模型选择](docs/user-guide.md#新手引导)。
 - 平淡对话加 0.1 分，明确的情绪表达加 0.2 分，原有感谢、关心和扣分规则保留。普通关系不再冻结，特殊关系保持固定；不重算历史分数。
 - 随机主动聊天从最近的会话记录找素材，仍按当前人格版本和权限筛选。发送日志显示行为类型、发送尝试时间和取消原因。

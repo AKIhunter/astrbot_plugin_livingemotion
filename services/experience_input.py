@@ -24,15 +24,17 @@ from ..contracts import (
     Context,
     Event,
     EvidenceRef,
+    SPECIAL_RELATIONSHIP_MIN,
     SceneKind,
+    account_person_key,
     prompt_json,
     stable_key,
 )
 from ..domain.dreaming import six_emotions
 from ..domain.emotion import decay_affect
-from ..domain.relationship import relationship_stage_dto
+from ..domain.relationship import RELATIONSHIP_STAGE_NAMES, relationship_stage_dto
 from ..ports.memory import Material, MemoryRequest
-from ..storage.console_data import read_qq_nicknames
+from ..storage.console_data import read_qq_nicknames, read_relationship_overrides
 
 # Four local-day buckets.  Evening owns 18:00-24:00 so the usual 22:00 peak
 # is never split with the late-night bucket.
@@ -625,8 +627,20 @@ async def recall_memories(
     return local, ("profile" if local else mode)
 
 
+_ADDRESS_BREAK = re.compile(r"[，,。．.；;、\n\r]")
+_ADDRESS_QUOTES = " \t「」『』“”\"'‘’《》【】"
+
+
+def unique_relation_address(text) -> str:
+    """管理员独特关系备注里的第一个短句当称呼；不像称呼时返回空串。"""
+    head = _ADDRESS_BREAK.split(str(text or "").strip(), 1)[0].strip(_ADDRESS_QUOTES)
+    return head if 0 < len(head) <= 12 else ""
+
+
 async def relationship_roster(
     store, humans: Sequence[Material], *, limit: int = 3,
+    nicknames: Mapping[tuple[str, str], str] | None = None,
+    overrides: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> tuple[Mapping[str, Any], ...]:
     """At most three people: special relationships first, then frequency."""
     counts: Counter[tuple[str, str]] = Counter()
@@ -638,6 +652,8 @@ async def relationship_roster(
             continue
         counts[key] += 1
         contexts[key] = ref.context
+    nicknames = nicknames or {}
+    overrides = overrides or {}
     ranked = []
     for key, count in counts.most_common():
         context = contexts[key]
@@ -645,22 +661,42 @@ async def relationship_roster(
         if record is None:
             continue
         value = dict(record.value)
+        override = overrides.get(account_person_key(context)) or {}
         score = float(value.get("score", 0.0))
+        if (override and value.get("_relationship_override_version", 0)
+                != override.get("version", 0)):
+            # 管理员改分是新起点；状态还没投影过来时先按 override 读。
+            score = float(override.get("score", score))
         stage = relationship_stage_dto(score, getattr(store, "config", None))
         stage_index = int(stage["stage"].rsplit("_", 1)[1])
+        note = str(override.get("note") or "") if stage_index >= 4 else ""
+        name = ""
+        if stage_index >= 4:
+            configured = str(stage["stage_name"] or "").strip()
+            # 第 5 档自定义名称就是管理员设置的独特称呼，生产为「主人」。
+            if (configured and configured != RELATIONSHIP_STAGE_NAMES[4]
+                    and len(configured) <= 12):
+                name = configured
+            else:
+                name = unique_relation_address(note)
+        name = name or nicknames.get((context.platform, context.account_id), "")
         # 独特关系即使当天说话不多，也是日记最该写到的对象；其余仍按互动次数排。
         ranked.append((
             0 if stage_index >= 4 else 1, -count,
             {
+                "name": name,
                 "label": "私聊对象" if context.scene_kind == SceneKind.PRIVATE else "群友",
+                "account_id": context.account_id,
                 "scene": context.scene_kind.value,
                 "score": round(score / 10.0, 1),
                 "stage": stage["stage"],
                 "stage_name": stage["stage_name"],
+                "note": note[:200],
                 "trust": value.get("trust"),
                 "familiarity": value.get("familiarity"),
                 "boundary": value.get("boundary"),
-                "frozen": bool(value.get("frozen", False)),
+                "frozen": (bool(value.get("frozen", False))
+                           or score >= SPECIAL_RELATIONSHIP_MIN),
                 "count": count,
             },
         ))
@@ -811,6 +847,23 @@ async def build_diary_input(
         item for item in window_materials
         if item.evidence.kind == ContentKind.INTERACTION
     ]
+    overrides = await read_relationship_overrides(
+        store, (item.evidence.context for item in window_materials))
+    roster = await relationship_roster(
+        store, human, limit=max(0, len(human)), nicknames=nicknames, overrides=overrides,
+    )
+    # 独特称呼优先于昵称，素材才不会退回「私聊对象（尾号…）」。
+    addresses = {
+        item["account_id"]: item["name"] for item in roster if item["name"]}
+    if addresses:
+        window_materials = [
+            replace(item, speaker_name=addresses[item.evidence.context.account_id])
+            if (item.evidence.kind == ContentKind.INTERACTION
+                and item.evidence.context.account_id in addresses)
+            else item
+            for item in window_materials
+        ]
+    relationships = roster[:3]
 
     states: list[Material] = []
     for session in ranked:
@@ -844,7 +897,6 @@ async def build_diary_input(
         store, mood_context, day_start=day_start, day_end=day_end, now=now,
         timezone=timezone,
     )
-    relationships = await relationship_roster(store, human)
     stats = {
         "sessions": len(ranked),
         "session_keys": [item.context.scope_key for item in ranked],

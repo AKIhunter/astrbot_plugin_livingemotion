@@ -201,6 +201,32 @@ async def read_relationship_override(store, context):
     return await store._run(lambda db: _override(db, context))
 
 
+async def read_relationship_overrides(store, contexts):
+    """批量读取人级 override，按关系页 account key 返回；不授予读权限。"""
+    keys = {
+        relationship_account_key(context)
+        for context in contexts if context.account_id
+    }
+    if not keys:
+        return {}
+
+    def read(db):
+        result = {}
+        ordered = sorted(keys)
+        for start in range(0, len(ordered), 400):
+            batch = ordered[start:start + 400]
+            rows = db.execute(
+                f"SELECT key,value FROM runtime_meta WHERE key IN "
+                f"({','.join('?' for _ in batch)})",
+                tuple(OVERRIDE_PREFIX + key for key in batch),
+            ).fetchall()
+            for key, value in rows:
+                result[key[len(OVERRIDE_PREFIX):]] = json.loads(value)
+        return result
+
+    return await store._run(read)
+
+
 def _apply_override(context, relationship, override, *, applied_version=0):
     if relationship is None or override is None:
         return relationship
