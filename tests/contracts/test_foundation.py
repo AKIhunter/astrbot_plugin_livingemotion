@@ -3,6 +3,7 @@ from collections import UserDict
 from dataclasses import fields, replace
 import json
 from pathlib import Path
+import re
 
 import pytest
 
@@ -10,6 +11,23 @@ from astrbot_plugin_livingemotion.config import Config, LEGACY_FIELDS, qq_number
 from astrbot_plugin_livingemotion.contracts import (
     ActorRole, BotAffect, Event, HumanObservation, NightState, Relationship, canonical_json, to_dict,
 )
+
+
+def test_metadata_declares_supported_astrbot_range():
+    root = Path(__file__).parents[2]
+    metadata = (root / "metadata.yaml").read_text(encoding="utf-8")
+    spec = re.search(r'^astrbot_version:\s*"([^"]+)"', metadata, re.MULTILINE)
+    assert spec is not None and spec.group(1) == ">=4.29.1,<4.32"
+    lower, upper = spec.group(1).split(",")
+    assert lower == ">=4.29.1" and upper == "<4.32"
+
+    def version(text):
+        return tuple(int(part) for part in text.split("."))
+
+    low, high = version(lower[2:]), version(upper[1:])
+    assert low <= version("4.29.1") < high
+    assert low <= version("4.31.9") < high
+    assert not low <= version("4.32") < high
 
 
 def test_safe_config_and_schema_defaults_match():

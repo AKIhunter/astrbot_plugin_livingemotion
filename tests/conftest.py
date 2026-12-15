@@ -16,9 +16,40 @@ from astrbot_plugin_livingemotion.storage import SQLiteStore
 def le_log():
     from astrbot.api import logger
 
-    logger.clear()
-    yield logger
-    logger.clear()
+    clear = getattr(logger, "clear", None)
+    if clear is not None:
+        clear()
+        yield logger
+        clear()
+        return
+    # 真实宿主 logger 没有离线记录器的 clear/text；在它之上挂一个只读记录器，
+    # 不改变宿主日志输出，只给断言提供文本。
+    import importlib
+
+    handler_base = importlib.import_module("logging").Handler
+    records = []
+
+    class _Recorder(handler_base):
+        def emit(self, record):
+            try:
+                records.append(record.getMessage())
+            except Exception:
+                pass
+
+    handler = _Recorder()
+    logger.addHandler(handler)
+
+    class _Mirror:
+        text = property(lambda self: "\n".join(records))
+
+        @staticmethod
+        def clear():
+            records.clear()
+
+    try:
+        yield _Mirror()
+    finally:
+        logger.removeHandler(handler)
 
 
 @pytest.fixture

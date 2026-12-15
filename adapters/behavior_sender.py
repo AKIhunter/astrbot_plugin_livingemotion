@@ -8,7 +8,7 @@ import re
 
 from astrbot.api import logger
 
-from ..contracts import Context, stable_key
+from ..contracts import Context, SceneKind, stable_key
 from ..services.behavior import SendReceipt, SendRequest
 
 
@@ -22,11 +22,23 @@ class AstrBotBehaviorSender:
         make_chain: Callable[[str], object],
         recorded_route: Callable[[Context], Awaitable[str | None]],
         current_source=None,
+        note_outbound=None,
     ):
         self.send_message = send_message
         self.make_chain = make_chain
         self.recorded_route = recorded_route
         self.current_source = current_source
+        self.note_outbound = note_outbound
+
+    def _note_private(self, context, route, text, message_id=""):
+        """其他插件直发私聊不产生事件；成功后交给 LH 登记一次，失败不影响发送。"""
+        if (getattr(context, "scene_kind", None) != SceneKind.PRIVATE
+                or not callable(self.note_outbound)):
+            return
+        try:
+            self.note_outbound(route, text, message_id=str(message_id or ""))
+        except Exception:
+            pass
 
     def _native_transport(self, source, context, route):
         """Accept only the host's real QQ event and its already recorded session."""
@@ -140,6 +152,7 @@ class AstrBotBehaviorSender:
                 if one.status != "confirmed":
                     status = one.status
                     break
+                self._note_private(request.context, route, part, one.receipt_id or "")
                 confirmed += 1
                 receipt_id = receipt_id or one.receipt_id
                 if index + 1 < len(parts):
@@ -165,6 +178,7 @@ class AstrBotBehaviorSender:
             result = await self.send_message(route, built)
             if result is False:
                 break
+            self._note_private(request.context, route, part)
             confirmed += 1
             if index + 1 < len(parts):
                 await asyncio.sleep(BUBBLE_GAP)

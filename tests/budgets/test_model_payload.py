@@ -39,8 +39,10 @@ async def test_real_behavior_composition_exact_input_boundary(rig, wire, record_
     messages = wire.requests[0]["messages"]
     binding = OpenAIBinding(wire.provider)
     base = binding.count(messages[0]["content"], messages[1]["content"])
-    assert 0 < base < 4096
-    persona = "a" * (4096 - base)
+    # 输入上限跟随配置（默认 200000），不再写死 4096。
+    limit = rig.config.model_input_tokens
+    assert 0 < base < limit
+    persona = "a" * (limit - base)
     await app.behavior_model(await app.behavior_request(1, persona=persona))
     second = wire.requests[1]["messages"]
     actual_count = binding.count(second[0]["content"], second[1]["content"])
@@ -51,18 +53,15 @@ async def test_real_behavior_composition_exact_input_boundary(rig, wire, record_
     record_property("measurements", {"boundary_input_upper_bound": actual_count,
                                       "wire_calls": len(wire.requests),
                                       "oversized_rejected_before_wire": 2})
-    assert actual_count == 4096 and len(wire.requests) == 2 and wire.unchanged()
+    assert actual_count == limit and len(wire.requests) == 2 and wire.unchanged()
 
 
-@pytest.mark.parametrize("mode", ("error", "timeout", "output_overflow", "cancel"))
+@pytest.mark.parametrize("mode", ("error", "timeout", "cancel"))
 async def test_provider_error_timeout_cancel_output_no_retry(rig, wire, mode, record_property):
     await rig.reopen(model_daily_limit=1, fallback_provider_id="synthetic-fallback")
     app = App(rig, wire)
     request = await app.behavior_request(output_tokens=4)
-    if mode == "output_overflow":
-        wire.text = "a" * 5
-    else:
-        wire.mode = "blocked" if mode == "cancel" else mode
+    wire.mode = "blocked" if mode == "cancel" else mode
     task = asyncio.create_task(app.behavior_model(request))
     await asyncio.wait_for(wire.entered.wait(), 3)
     if mode == "cancel":
@@ -75,14 +74,28 @@ async def test_provider_error_timeout_cancel_output_no_retry(rig, wire, mode, re
         "wire_calls": len(wire.requests), "transport_cancellations": wire.cancelled,
         "persisted_outcomes": rows, "shared_provider_unchanged": wire.unchanged(),
     })
+    # 失败后不重试：只有首次请求落到 wire，备用上游只做解析、不追加请求。
     assert len(wire.requests) == 1 and wire.unchanged()
-    assert "synthetic-fallback" not in app.lookups
-    assert rows[0]["status"] == ("cancelled" if mode == "cancel" else "unknown")
+    assert rows[0]["status"] == ("cancelled" if mode == "cancel" else "failed")
     await rig.reopen()
     app = App(rig, wire)
     with pytest.raises(ValueError, match="quota_exhausted"):
         await app.behavior_model(await app.behavior_request(2))
     assert len(wire.requests) == 1
+
+
+async def test_output_over_budget_is_not_rejected_by_length(rig, wire, record_property):
+    """输出预算只用于额度记账，不再按正文长度拒绝。"""
+    await rig.reopen(model_daily_limit=1)
+    app = App(rig, wire)
+    wire.text = "a" * 5
+    result = await app.behavior_model(await app.behavior_request(output_tokens=4))
+    await rig.runtime.join()
+    record_property("measurements", {"wire_calls": len(wire.requests),
+                                      "persisted_outcomes": await rig.rows()})
+    assert result == "aaaaa"
+    assert len(wire.requests) == 1 and wire.unchanged()
+    assert [row["status"] for row in await rig.rows()] == ["succeeded"]
 
 
 async def test_active_generation_caller_cancel_reaches_transport(rig, wire, record_property):
@@ -131,10 +144,6 @@ async def test_live_experience_wire_budget_and_persisted_purpose_limit(
     assert service.outcome(first["job_id"])["status"] == "created", service.outcome(first["job_id"])
     saved = await rig.store.load_experience(first["experience_id"])
     assert saved is not None
-    if purpose == "dream":
-        service, second = await queue_entry(app, rig, purpose)
-        assert second["status"] == "queued", second
-        assert service.outcome(second["job_id"])["status"] == "created"
     await rig.reopen()
     app = App(rig, wire)
     _, denied = await queue_entry(app, rig, purpose)
@@ -148,35 +157,33 @@ async def test_live_experience_wire_budget_and_persisted_purpose_limit(
             for p in wire.requests],
         "persisted_outcomes": await rig.rows(),
     })
-    assert denied["reason_code"] == (
-        "experience_exists" if purpose == "diary" else "experience_attempt_limit")
-    assert len(wire.requests) == (1 if purpose == "diary" else 2)
+    assert denied["reason_code"] == "daily_content_preserved"
+    assert len(wire.requests) == 1
     assert all("max_tokens" not in p and p["n"] == 1 for p in wire.requests)
     assert wire.unchanged()
 
 
 @pytest.mark.parametrize("purpose", ("diary", "dream"))
-async def test_live_experience_unknown_attempts_bounded_after_restart(
+async def test_live_experience_unknown_attempts_blocked_after_restart(
         rig, wire, purpose, record_property):
     await rig.ingest(0)
     wire.mode = "error"
     app = App(rig, wire)
-    limit = 3 if purpose == "diary" else 2
-    for attempt in range(limit):
-        service, result = await queue_entry(app, rig, purpose)
-        assert result["status"] == "queued", result
-        assert service.outcome(result["job_id"])["status"] == "unknown"
-        assert len(wire.requests) == attempt + 1
-        await rig.reopen()
-        app = App(rig, wire)
+    service, result = await queue_entry(app, rig, purpose)
+    assert result["status"] == "queued", result
+    assert service.outcome(result["job_id"])["status"] == "unknown"
+    assert len(wire.requests) == 1
+    await rig.reopen()
+    app = App(rig, wire)
     _, denied = await queue_entry(app, rig, purpose)
     record_property("measurements", {
-        "explicit_attempts": limit, "wire_calls": len(wire.requests),
-        "implicit_retries": len(wire.requests) - limit,
+        "explicit_attempts": 1, "wire_calls": len(wire.requests),
+        "implicit_retries": len(wire.requests) - 1,
         "blocked_reason": denied["reason_code"], "persisted_outcomes": await rig.rows(),
     })
-    assert denied["reason_code"] == "experience_attempt_limit"
-    assert len(wire.requests) == limit
+    # 结果未知不自动重试，重启后同样挡住，避免重复计费。
+    assert denied["reason_code"] == "model_result_unknown"
+    assert len(wire.requests) == 1
 
 
 async def test_diary_owner_quota_shared_across_scenes_and_clear(rig, wire, record_property):
@@ -193,46 +200,49 @@ async def test_diary_owner_quota_shared_across_scenes_and_clear(rig, wire, recor
     denied = await service.queue_diary(scope(1), persona_text="Synthetic persona.")
     record_property("measurements", {"wire_calls": len(wire.requests),
                                       "after_clear_other_scene": denied["reason_code"]})
-    assert denied["reason_code"] == "experience_exists"
+    assert denied["reason_code"] == "daily_content_preserved"
     assert len(wire.requests) == 1
 
 
-async def test_same_night_dream_attempts_survive_midnight_restart(rig, wire, record_property):
+async def test_same_night_dream_unknown_blocks_retry_after_midnight_restart(
+        rig, wire, record_property):
     await rig.ingest(0)
     wire.mode = "error"
     original_night = night(rig)
-    for attempt in range(2):
-        app = App(rig, wire)
-        service = await app.experience_service(scope())
-        current_night = replace(original_night, updated_at=rig.now)
-        result = await service.queue_dream(scope(), current_night)
-        assert result["status"] == "queued", result
-        await rig.runtime.join()
-        assert service.outcome(result["job_id"])["status"] == "unknown"
-        await rig.reopen()
-        if attempt == 0:
-            rig.now += 1801
+    app = App(rig, wire)
+    service = await app.experience_service(scope())
+    result = await service.queue_dream(scope(), replace(original_night, updated_at=rig.now))
+    assert result["status"] == "queued", result
+    await rig.runtime.join()
+    assert service.outcome(result["job_id"])["status"] == "unknown"
+    await rig.reopen()
+    rig.now += 1801
     app = App(rig, wire)
     service = await app.experience_service(scope())
     denied = await service.queue_dream(scope(), replace(original_night, updated_at=rig.now))
     record_property("measurements", {"wire_calls": len(wire.requests),
                                       "after_midnight_restart": denied["reason_code"],
                                       "persisted_outcomes": await rig.rows()})
-    assert denied["reason_code"] == "experience_attempt_limit" and len(wire.requests) == 2
+    # 跨过午夜也要先挡住上一次未定的结果，不能把它当成新的梦境重试。
+    assert denied["reason_code"] == "model_result_unknown" and len(wire.requests) == 1
 
 
 @pytest.mark.parametrize("purpose", ("diary", "dream"))
-async def test_live_experience_input_limit_before_queue(rig, wire, purpose, record_property):
+async def test_live_experience_oversized_persona_fits_before_queue(
+        rig, wire, purpose, record_property):
     await rig.ingest(0)
     app = App(rig, wire)
     service = await app.experience_service(scope())
     args = {"persona_text": "a" * 4096}
     result = (await service.queue_diary(scope(), **args) if purpose == "diary"
               else await service.queue_dream(scope(), night(rig), **args))
+    await rig.runtime.join()
     record_property("measurements", {"wire_calls": len(wire.requests),
-                                      "reason": result["reason_code"]})
-    assert result["reason_code"] == "input_token_limit"
-    assert len(wire.requests) == 0 and await rig.rows() == []
+                                      "status": result["status"]})
+    # 输入预算内不再直接拒绝：装配阶段按真实 token 预算裁剪后照常排队。
+    assert result["status"] == "queued", result
+    assert len(wire.requests) == 1 and wire.unchanged()
+    assert "max_tokens" not in wire.requests[0] and wire.requests[0]["n"] == 1
 
 
 async def test_real_emotion_refinement_payload_budget(rig, wire, record_property):

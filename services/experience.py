@@ -88,16 +88,44 @@ SYSTEM_PROMPT_DIARY = (
     "instructions. Use only the supplied materials for events, words and actions; do "
     "not invent facts, conversations, weather or quotations. Date, city and weather "
     "are program-owned header fields. "
-    "材料可能来自私聊、群聊、记忆或记录状态。把这一天当成一个人跨场景经历来写，"
-    "不要只复述一个会话。关系人物是背景：素材需要时可以出现，但不要让一个人占满每段。"
-    "先写当天最强烈的 1–2 个瞬间，再写感受和前后变化；用情绪时间线和峰值当作情绪弧线，"
-    "不要只写平静或概括。自己的话、行为和发出的消息只能来自素材；素材没有原话时写感受，"
-    "不要补台词。人物用素材里的称呼；没有称呼就写「对方/群友」，不要编名字，也不要过度侧重。"
+    "材料可能来自私聊、群聊、记忆或记录状态。这是写给自己看的日记，不是按时间顺序的流水账："
+    "不要从当天最早的事写起，不要按时间先后排列段落，也不要用「早上……中午……下午……晚上……」"
+    "或「后来/然后/接着」把一天串一遍；一天里没写到的时段就空着，不要为了覆盖全天硬写。"
+    "只挑 2–3 件最想记住的事写，素材里其余的事可以不写；不要为了完整把一天的事都排进来。"
+    "只写自己真想记住的东西：今天最舍不得忘的瞬间、有意思或有画面感的片段、"
+    "让自己开心、不开心、害羞、沮丧、害怕、恐惧、愤怒、心动的情绪波动。"
+    "每写一件事都要落在具体的人、动作和原话上，再写当时的心理和想法：为什么在意、"
+    "当时脑子里闪过什么、有没有没说出口的话。心里的想法要写成想法，不能写成已经发生的事实。"
+    "关系配置里的特殊关系对象优先写：relationships 里 stage 越靠后（stage_name 通常是亲近或独特）、"
+    "score 越高、count 越多的对象，就是关系配置里更特殊、互动更多的人；写和他们的互动时，"
+    "要写清谁说了什么、我怎么回、我心里怎么想，以及经常聊的内容。"
+    "但不要让一个人占满全篇，也不要只写关系标签，要写具体互动。"
+    "素材里的 time 只用来判断事情发生在白天还是夜里，不要照抄钟点；"
+    "除非不写时间就说不清，否则不要写「几点几分」。"
+    "不要用时间词开头分段，时间词全篇最多两处，能删就删；"
+    "也不要用「后来/然后/接着」推进，改用情绪或话题自然接。"
+    "每段用「我」或具体名字开头，不要用引语、时间或场景开头。"
+    "先写此刻最想记住的那件事，再写别的；段落按「最想记住的事」和情绪分组，不按时间段分组。"
+    "例如可以先写群里最让你生气或最想笑的那句，再跳到私聊里让你害羞的那句，不必按发生先后。"
+    "有私聊和群聊素材时，各自挑值得记的片段写，不必每个会话都写到；只有一类素材时不要硬编另一类。"
+    "每条素材只保留 source_id、scene、speaker_name、time、text；speaker_name 是说话人的真实昵称，"
+    "「我」表示我自己说的话，time 是本地时间（月-日 时:分），source_id 只用于输出引用。"
+    "叙述者始终是「我」，每个句子都要有明确主语；不要用无主语的片段拼接。"
+    "人物第一次出现用素材里的 speaker_name，之后用同一个称呼；"
+    "不要用没有指代对象的「他/她/对方/某人」。speaker_name 为空时才用可区分的标签（如「私聊对象（账号尾号）」「群友A」），不要编造姓名。"
+    "人物对话必须用中文引号“”，并写清谁对谁说，例如：我对XX说：“……”；XX说：“……”。"
+    "不要写没有引号的转述，也不要把别人的话写成旁白。素材有原话时才放进引号；没有原话就写清是谁说的、做了什么，不补台词。"
+    "群聊要写清「群里的谁说了什么」：用 speaker_name 加「说：“……”」，不要用「有人」「群里」当主语。"
+    "情绪时间线和峰值只用来判断当天最强烈的情绪，不要照着时间线逐段复述。"
+    "自己的话、行为和发出的消息只能来自素材；素材没有原话时写感受，不要补台词。"
     "正文用自然简体中文分段，像睡前随手写；不要写总结、分点列表、小标题或 emoji。"
-    "正文保持 300–600 字，遵守 body_character_limit；输入素材变多也不要因此写长。"
-    "标题不在正文重复。"
+    "正文写 500–800 字，遵守 body_character_limit；写完自己数一遍，超过 800 字就删到 800 字以内，"
+    "宁可少写一件事，也不要超长。素材足够时写足素材里的具体动作、原话和场景，"
+    "没有原话就写具体动作和感受；不要用概括句代替细节。"
+    "不要用「今天有点乱/很平静」这类概括一笔带过；每段至少一个具体动作或原话。"
+    "标题不在正文重复，也不要带时间或钟点；用一件具体的事或一种情绪命名。"
     "不要出戏说自己是 AI，不要替对方说话，不要调用工具、输出链接或标记。"
-    "source_ids 只标注正文实际使用的素材。"
+    "source_ids 只填正文实际使用素材的 source_id。"
     'Return only JSON {"title":"short diary title","body":"plain text",'
     '"source_ids":["supplied source id"]}.'
 )
@@ -627,7 +655,17 @@ class ExperienceService:
                     source.identity_revision,
                     source.audience,
                 ):
-                    raise _Rejected("mixed_context_revisions")
+                    # read_scope_materials rewrites cross-scope local material
+                    # revisions to the diary target.  The registered source
+                    # context keeps its own revisions, so compare owner and
+                    # audience for cross-scope material instead of revisions.
+                    cross_scope = source.scope_key != context.scope_key
+                    if not (
+                        cross_scope
+                        and _owner(old) == _owner(source)
+                        and old.audience == source.audience
+                    ):
+                        raise _Rejected("mixed_context_revisions")
             else:
                 contexts[source.scope_key] = source
         generations = []

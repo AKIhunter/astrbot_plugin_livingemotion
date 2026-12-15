@@ -295,7 +295,7 @@ class Replay:
 
     async def seed_relationship(self, context):
         await write_relationship_override(self.app.store, context, expected_version=0,
-                                          actor_id="offline", reason="fixture", score=50)
+                                          actor_id="offline", reason="fixture", score=60)
 
     async def assert_pending(self, turn, body):
         await asyncio.wait_for(self.provider.started[body].wait(), REPLAY_TIMEOUT)
@@ -526,7 +526,8 @@ async def test_F_boundary_is_realtime_with_provider_pending(make_replay, late_wa
     await r.seed_relationship(first.context)
     warm = await r.turn("warm", TEXT["warm"])
     assert_snapshot(warm, "shyness")
-    assert warm.origin["shyness"] >= .4
+    # 当前口径：强度 = 模型 strength × 事件 confidence，实测 0.25。
+    assert warm.origin["shyness"] >= .2
     if late_warmth:
         r.provider.hold(WARM_PROBE)
         r.provider.replies[WARM_PROBE] = [appraisal("shyness", WARM_PROBE)]

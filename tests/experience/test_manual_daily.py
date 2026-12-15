@@ -70,9 +70,9 @@ async def make_app(tmp_path, settings=None):
     return app, binding, host, native
 
 
-async def submit(app, kind="diary", request_id=None, persona="native"):
+async def submit(app, kind="diary", request_id=None, persona="native", day=""):
     return await app.console_experience_generate(
-        request_id or str(uuid4()), persona, kind, actor_id="verified-admin")
+        request_id or str(uuid4()), persona, kind, actor_id="verified-admin", day=day)
 
 
 async def finish(app):
@@ -94,6 +94,43 @@ async def test_manual_diary_uses_shared_prompt_and_payload_contract(tmp_path):
         assert "mood" in payload and "source_summary" in payload
         assert payload["grounding"]
         assert model.calls == 1 and host.sends == 0
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_manual_diary_can_overwrite_yesterday_without_duplicate(tmp_path):
+    app, model, host, _ = await make_app(tmp_path)
+    try:
+        first = await submit(app, day="2026-11-08")
+        await finish(app)
+        first_task = await app.console_experience_task(first["request_id"])
+        assert first_task["status"] == "succeeded" and first_task["day"] == "2026-11-08"
+        old, _ = await app.store.load_experience(first_task["experience_id"])
+        old_body = old.body
+
+        second = await submit(app, day="2026-11-08")
+        await finish(app)
+        second_task = await app.console_experience_task(second["request_id"])
+        assert second_task["status"] == "succeeded" and second_task["day"] == "2026-11-08"
+        assert second_task["experience_id"] == first_task["experience_id"]
+        new, _ = await app.store.load_experience(first_task["experience_id"])
+        assert new.body != old_body
+        rows = await app.console_records(kind="diary", persona_id="native")
+        assert rows["total"] == 1
+        assert model.calls == 2 and host.sends == 0
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_manual_diary_rejects_day_before_yesterday(tmp_path):
+    app, model, host, _ = await make_app(tmp_path)
+    try:
+        with pytest.raises(Exception) as raised:
+            await submit(app, day="2026-11-07")
+        assert getattr(raised.value, "code", "") == "validation_error"
+        assert model.calls == 0 and host.sends == 0
     finally:
         await app.terminate()
 

@@ -80,12 +80,13 @@ jobs:
           assert metadata["name"] == "astrbot_plugin_livingemotion"
           assert metadata["display_name"] == "livingEmotion"
           assert metadata["repo"] == "https://github.com/AKIhunter/astrbot_plugin_livingemotion"
-          assert metadata["astrbot_version"] == ">=4.29.1,<=4.30.2"
+          assert metadata["astrbot_version"] == ">=4.29.1,<4.32"
           supported = SpecifierSet(metadata["astrbot_version"])
           assert all(version in supported for version in (
               "4.29.1", "4.29.2", "4.29.3", "4.29.4", "4.30.0", "4.30.2",
+              "4.30.4", "4.31.0", "4.31.9",
           ))
-          assert "4.29.0" not in supported and "4.30.3" not in supported
+          assert "4.29.0" not in supported and "4.32" not in supported
           entry = ast.parse((root / "main.py").read_text())
           versions = [
               ast.literal_eval(decorator.args[3])

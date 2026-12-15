@@ -30,7 +30,9 @@ from ..contracts import (
 )
 from ..domain.dreaming import six_emotions
 from ..domain.emotion import decay_affect
+from ..domain.relationship import relationship_stage_dto
 from ..ports.memory import Material, MemoryRequest
+from ..storage.console_data import read_qq_nicknames
 
 # Four local-day buckets.  Evening owns 18:00-24:00 so the usual 22:00 peak
 # is never split with the late-night bucket.
@@ -626,7 +628,7 @@ async def recall_memories(
 async def relationship_roster(
     store, humans: Sequence[Material], *, limit: int = 3,
 ) -> tuple[Mapping[str, Any], ...]:
-    """At most three people, ordered by how often they appear in the day."""
+    """At most three people: special relationships first, then frequency."""
     counts: Counter[tuple[str, str]] = Counter()
     contexts: dict[tuple[str, str], Context] = {}
     for item in humans:
@@ -636,63 +638,63 @@ async def relationship_roster(
             continue
         counts[key] += 1
         contexts[key] = ref.context
-    roster = []
+    ranked = []
     for key, count in counts.most_common():
         context = contexts[key]
         record = await store.get_state(context, "relationship", context.account_id)
         if record is None:
             continue
         value = dict(record.value)
-        roster.append({
-            "label": "私聊对象" if context.scene_kind == SceneKind.PRIVATE else "群友",
-            "scene": context.scene_kind.value,
-            "score": round(float(value.get("score", 0.0)) / 10.0, 1),
-            "stage": str(value.get("stage") or ""),
-            "trust": value.get("trust"),
-            "familiarity": value.get("familiarity"),
-            "boundary": value.get("boundary"),
-            "frozen": bool(value.get("frozen", False)),
-            "count": count,
-        })
-        if len(roster) >= limit:
-            break
-    return tuple(roster)
+        score = float(value.get("score", 0.0))
+        stage = relationship_stage_dto(score, getattr(store, "config", None))
+        stage_index = int(stage["stage"].rsplit("_", 1)[1])
+        # 独特关系即使当天说话不多，也是日记最该写到的对象；其余仍按互动次数排。
+        ranked.append((
+            0 if stage_index >= 4 else 1, -count,
+            {
+                "label": "私聊对象" if context.scene_kind == SceneKind.PRIVATE else "群友",
+                "scene": context.scene_kind.value,
+                "score": round(score / 10.0, 1),
+                "stage": stage["stage"],
+                "stage_name": stage["stage_name"],
+                "trust": value.get("trust"),
+                "familiarity": value.get("familiarity"),
+                "boundary": value.get("boundary"),
+                "frozen": bool(value.get("frozen", False)),
+                "count": count,
+            },
+        ))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return tuple(item[2] for item in ranked[:limit])
 
 
-def _material_payload(item: Material, limit: int) -> dict[str, Any]:
+def _material_payload(item: Material, limit: int, timezone: str) -> dict[str, Any]:
+    """Only speaker, time and body reach the model; identifiers stay minimal."""
     ref = item.evidence
     scene = (
+        "dream" if ref.kind == ContentKind.DREAM else
         "memory" if ref.kind == ContentKind.SUMMARY else
         "state" if ref.kind == ContentKind.OBSERVATION else
         ref.context.scene_kind.value
     )
-    speaker = (
-        "bot" if ref.subject_id == ref.holder_id else
-        "human" if ref.kind == ContentKind.INTERACTION else
-        "unknown"
-    )
-    return {
+    if ref.kind == ContentKind.BOT_ACTION:
+        speaker_name = "我"
+    elif ref.kind == ContentKind.INTERACTION:
+        speaker_name = item.speaker_name
+    else:
+        speaker_name = ""
+    payload = {
         "source_id": ref.source_id,
-        "source_ids": ref.source_ids,
-        "kind": ref.kind.value,
-        "perspective": _perspective(ref),
         "scene": scene,
-        "speaker": speaker,
+        "speaker_name": speaker_name,
+        "time": datetime.fromtimestamp(
+            ref.occurred_at, ZoneInfo(timezone)).strftime("%m-%d %H:%M"),
         "text": item.text[:limit],
-        "excerpt": len(item.text) > limit,
     }
-
-
-def _perspective(ref: EvidenceRef) -> str:
-    if ref.kind == ContentKind.DREAM:
-        return "dream"
-    if ref.kind == ContentKind.LEGACY_UNKNOWN:
-        return "unknown"
-    if ref.kind == ContentKind.SUMMARY:
-        return "summary"
-    if ref.subject_id == ref.context.bot_id:
-        return "own_action" if ref.kind == ContentKind.BOT_ACTION else "own_state"
-    return "other"
+    # Only when no name exists: let the prompt use the documented account tail.
+    if ref.kind == ContentKind.INTERACTION and not speaker_name and ref.context.account_id:
+        payload["account_id"] = ref.context.account_id
+    return payload
 
 
 def source_summary(materials: Sequence[Material]) -> dict[str, int]:
@@ -748,7 +750,7 @@ def payload_for_experience(
         "relationships": [dict(item) for item in relationships],
         "source_summary": source_summary(materials),
         "materials": [
-            _material_payload(item, material_chars) for item in ordered
+            _material_payload(item, material_chars, timezone) for item in ordered
         ],
     }
 
@@ -794,6 +796,17 @@ async def build_diary_input(
                 replace(item, window=window_id) for item in window
             ))
     window_materials = [item for window in windows for item in window]
+    nicknames = await read_qq_nicknames(
+        store,
+        (item.evidence.context for item in window_materials
+         if item.evidence.kind in (ContentKind.INTERACTION, ContentKind.BOT_ACTION)),
+    )
+    if nicknames:
+        window_materials = [
+            replace(item, speaker_name=nicknames.get(
+                (item.evidence.context.platform, item.evidence.context.account_id), ""))
+            for item in window_materials
+        ]
     human = [
         item for item in window_materials
         if item.evidence.kind == ContentKind.INTERACTION

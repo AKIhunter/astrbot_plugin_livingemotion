@@ -273,22 +273,23 @@ async def test_real_bot_and_night_state_are_sufficient(h):
     ticket = await h.diary()
     assert h.service.outcome(ticket["job_id"])["status"] == "created"
     data = json.loads(h.model.calls[0].data)
-    assert [item["perspective"] for item in data["materials"]] == ["own_state", "own_state"]
+    assert [item["scene"] for item in data["materials"]] == ["state", "state"]
+    assert all(item["speaker_name"] == "" for item in data["materials"])
     assert all(item["source_id"].startswith("state:") for item in data["materials"])
 
 
-async def test_success_only_bot_actions_and_perspectives(h):
-    await h.event("human")
-    await h.event("success", role=ActorRole.BOT, event_type="bot_action_succeeded")
-    await h.event("failed", role=ActorRole.BOT, event_type="bot_action_failed")
-    await h.event("unconfirmed", role=ActorRole.BOT)
-    await h.event("unknown", role=ActorRole.UNKNOWN)
+async def test_success_only_bot_actions_and_speakers(h):
+    await h.event("human", body="human")
+    await h.event("success", body="success", role=ActorRole.BOT, event_type="bot_action_succeeded")
+    await h.event("failed", body="failed", role=ActorRole.BOT, event_type="bot_action_failed")
+    await h.event("unconfirmed", body="unconfirmed", role=ActorRole.BOT)
+    await h.event("unknown", body="unknown", role=ActorRole.UNKNOWN)
     await h.diary()
     sources = json.loads(h.model.calls[0].data)["materials"]
-    assert {item["source_ids"][0]: item["perspective"] for item in sources} == {
-        "human": "other",
-        "success": "own_action",
-        "unknown": "unknown",
+    assert {item["text"]: item["speaker_name"] for item in sources} == {
+        "human": "",
+        "success": "我",
+        "unknown": "",
     }
 
 
@@ -924,7 +925,7 @@ async def test_diary_dream_source_stays_imagined_and_cannot_refresh_time(h):
     ticket = await h.diary(materials=(material,))
     saved = h.records[ticket["experience_id"]][0]
     assert saved.evidence[0].kind == ContentKind.DREAM
-    assert json.loads(h.model.calls[0].data)["materials"][0]["perspective"] == "dream"
+    assert json.loads(h.model.calls[0].data)["materials"][0]["scene"] == "dream"
     fake = replace(material, evidence=replace(material.evidence, occurred_at=NOW))
     assert not await h.service._valid_materials((fake,), h.context)
     assert dream_material(dream, now=NOW + 2 * 86400) is None

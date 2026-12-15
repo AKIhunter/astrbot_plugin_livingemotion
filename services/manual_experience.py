@@ -70,11 +70,11 @@ class ManualExperienceService:
         else:
             self._pending.pop(kind, None)
 
-    async def submit(self, request_id, persona_id, kind):
+    async def submit(self, request_id, persona_id, kind, day=""):
         async with self.lock:
             if self.closed:
                 raise ValueError("executor_stopped")
-            snapshot = await self.capture(request_id, persona_id, kind)
+            snapshot = await self.capture(request_id, persona_id, kind, day)
             result, created = await self.store.accept_experience_job(
                 request_id, snapshot.context, kind, snapshot.day, snapshot.timezone,
                 snapshot.generations, snapshot.fingerprint)

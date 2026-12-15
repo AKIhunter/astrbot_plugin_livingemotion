@@ -276,7 +276,9 @@ class ConsoleTests(unittest.IsolatedAsyncioTestCase):
                 try:
                     with zipfile.ZipFile(logged.path) as archive:
                         runtime = archive.read("runtime.jsonl").decode()
-                        self.assertIn("diagnostic test %s", runtime)
+                        # 运行日志只留来源元数据，不落格式串或正文，避免泄露私聊内容。
+                        self.assertIn('"operation": "runtime"', runtime)
+                        self.assertNotIn("diagnostic test", runtime)
                         self.assertNotIn("private-log-sentinel", runtime)
                 finally:
                     logged.close()
@@ -375,8 +377,10 @@ class ConsoleTests(unittest.IsolatedAsyncioTestCase):
         )
         await self.assert_denied_all(token)
         response = await self.request(PREFIXES[1], "records", token)
-        self.assertEqual(response.status_code, 403)
-        self.assertTrue(response.json()["message"].startswith("[livingemotion:forbidden]"))
+        # 4.29 由插件返回 403；4.30.4 宿主在进插件前按 401 拒绝，两者都算拒绝。
+        self.assertIn(response.status_code, (401, 403))
+        if response.status_code == 403:
+            self.assertTrue(response.json()["message"].startswith("[livingemotion:forbidden]"))
 
     async def test_missing_and_query_cookie_apikey_credentials_denied(self):
         for prefix in PREFIXES:
@@ -512,7 +516,8 @@ class ConsoleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_context_never_falls_back_to_global_data(self):
         for operation in OPERATIONS:
-            if operation == "settings-options":
+            # settings-options 与 persona-description 不接受 context_id。
+            if operation in ("settings-options", "persona-description"):
                 continue
             method, kwargs = arguments(operation)
             kwargs["params" if method == "GET" else "json"]["context_id"] = "synthetic-denied"
@@ -623,12 +628,20 @@ class ConsoleTests(unittest.IsolatedAsyncioTestCase):
                                ("expected_revision", -1), ("expected_revision", ""),
                                ("reason", ""), ("reason", " "), ("reason", "x" * 1001)):
                 with self.subTest(operation=operation, field=key, value_type=type(value).__name__):
-                    if operation == "config" and key == "reason" and not value.strip():
-                        continue  # Native config saves no longer require a reason.
+                    if key == "reason" and (value == "" or (
+                            operation == "config" and not value.strip())):
+                        continue  # 空原因由应用层补固定审计文案，不再拒绝。
                     body = arguments(operation)[1]["json"]
                     body[key] = value
                     response = await self.request(PREFIXES[1], operation, json=body)
                     self.assertEqual(response.status_code, 400)
+        # 空原因不是错误：服务端补「控制台操作」后照常入队。
+        body = arguments("action")[1]["json"]
+        body["reason"] = ""
+        response = await self.request(PREFIXES[1], "action", json=body)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.business.calls[-1][1]["reason"], "控制台操作")
+        self.business.calls.clear()
         for key, value in (("confirmed", False), ("confirmed", 1), ("confirmed", "true"),
                            ("action", "relationship.correct"), ("context_id", "")):
             body = arguments("action")[1]["json"]
@@ -650,6 +663,8 @@ class ConsoleTests(unittest.IsolatedAsyncioTestCase):
             body["action"] = action
             if action == "experience.pin":
                 body.update(entry_id="synthetic-entry", expected_pinned=False, pinned=True)
+            if action == "promise.cancel":
+                body.update(promise_id="synthetic-promise")
             response = await self.request(PREFIXES[1], "action", json=body)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["status"], "queued")

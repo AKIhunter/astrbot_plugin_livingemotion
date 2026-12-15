@@ -4,6 +4,7 @@ import json
 import math
 import re
 from dataclasses import fields
+from datetime import date
 
 from ..config import Config
 from .errors import ConsoleError
@@ -46,7 +47,7 @@ BODY_FIELDS = {
     "memory-sync": frozenset({"context_id"}),
     "behavior-simulate": frozenset({"context_id", "persona_id", "emotion", "request_id"}),
     "emotion-image-save": frozenset({"mood", "data_url", "index", "remove"}),
-    "experience-generate": frozenset({"request_id", "persona_id", "kind"}),
+    "experience-generate": frozenset({"request_id", "persona_id", "kind", "day"}),
     "style-summary-save": frozenset({"persona_id", "text", "reason"}),
     "style-summary-draft": frozenset({"persona_id"}),
 }
@@ -275,8 +276,17 @@ async def body_parameters(operation: str, request) -> dict:
     if operation == "experience-generate":
         if values.get("kind") not in ("diary", "dream"):
             invalid()
+        day = text(values.get("day") or "", 10, required=False)
+        if day:
+            if values["kind"] != "diary":
+                invalid()
+            try:
+                date.fromisoformat(day)
+            except ValueError:
+                invalid()
         return {"request_id": request_identity(values.get("request_id")),
-                "persona_id": text(values.get("persona_id"), 512), "kind": values["kind"]}
+                "persona_id": text(values.get("persona_id"), 512), "kind": values["kind"],
+                "day": day}
     if operation == "behavior-simulate":
         emotion = values.get("emotion", "current")
         if emotion not in ("current", "calm", "joy", "sadness", "anger", "fear", "surprise", "disgust",

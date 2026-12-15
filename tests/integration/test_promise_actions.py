@@ -210,6 +210,40 @@ async def test_send_false_reuses_image_after_recovery(scenario):
     assert s.peer.calls == 1 and len(s.sends) == 2
 
 
+async def test_legacy_host_send_registers_private_outbound(scenario, monkeypatch):
+    import astrbot_plugin_livingemotion.runtime.promise_actions as module
+
+    calls = []
+    monkeypatch.setattr(module, "note_outbound",
+                        lambda *args, **kwargs: calls.append((args, kwargs)) or True)
+    s = scenario
+    pid = await add(s)
+    await s.service.promises.move(pid, status="running", expect=("scheduled",))
+    await s.service.promises.checkpoint_action(pid, "generated", {
+        "path": str(s.file), "request_id": "image-1", "detail": "橙色猫的自拍"})
+    s.service = PromiseService(s.service.store, s.app)
+    assert await s.service.run_due() == 1
+    assert calls == [((s.app.host, s.context.route, "橙色猫的自拍"),
+                      {"source": "livingemotion"})]
+
+
+async def test_legacy_host_send_failure_does_not_register(scenario, monkeypatch):
+    import astrbot_plugin_livingemotion.runtime.promise_actions as module
+
+    calls = []
+    monkeypatch.setattr(module, "note_outbound",
+                        lambda *args, **kwargs: calls.append((args, kwargs)) or True)
+    s = scenario
+    pid = await add(s)
+    await s.service.promises.move(pid, status="running", expect=("scheduled",))
+    await s.service.promises.checkpoint_action(pid, "generated", {
+        "path": str(s.file), "request_id": "image-1", "detail": "橙色猫的自拍"})
+    s.service = PromiseService(s.service.store, s.app)
+    s.app.send_result = False
+    assert await s.service.run_due() == 0
+    assert calls == []
+
+
 @pytest.mark.parametrize("cause", ["generation", "send", "missing_file"])
 async def test_uncertain_side_effects_are_never_repeated(scenario, cause):
     s = scenario

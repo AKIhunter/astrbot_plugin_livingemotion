@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from ..contracts import (
     ActorRole, ContentKind, Context, Event, Relationship, SPECIAL_RELATIONSHIP_MIN,
-    StateWrite, account_person_key, canonical_json, stable_key, to_dict,
+    SceneKind, StateWrite, account_person_key, canonical_json, stable_key, to_dict,
 )
 from ..domain.relationship import initial_relationship, relationship_stage, relationship_stage_dto
 from ..domain.relationship_inference import RelationshipStatement, infer_relationships
@@ -154,6 +154,31 @@ def _qq_nickname(db, sources):
                 candidates.append(value)
     latest = max(candidates, key=lambda n: n["occurred_at"], default=None)
     return latest["nickname"] if latest else ""
+
+
+async def read_qq_nicknames(store, contexts):
+    """已缓存的 QQ 昵称，按 (平台, 账号) 返回，仅用于提示词。
+
+    同一账号优先取群里的已验证昵称：OneBot 私聊事件常把 QQ 号本号当昵称，
+    而群昵称才是真实称呼。昵称等于账号本号时视为没有名字，留空。
+    """
+    sources = {}
+    for context in contexts:
+        if context.platform == "qq" and context.account_id:
+            sources.setdefault((context.platform, context.account_id), []).append(context)
+    if not sources:
+        return {}
+
+    def read(db):
+        result = {}
+        for key, items in sources.items():
+            groups = [item for item in items if item.scene_kind == SceneKind.GROUP]
+            name = _qq_nickname(db, groups) or _qq_nickname(db, items)
+            if name and name != key[1]:
+                result[key] = name
+        return result
+
+    return await store._run(read)
 
 
 class ConsoleDataConflict(ValueError):

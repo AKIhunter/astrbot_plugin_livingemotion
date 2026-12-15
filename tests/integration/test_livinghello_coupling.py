@@ -5,9 +5,49 @@ from unittest.mock import AsyncMock
 
 import pytest
 from astrbot_plugin_livingemotion.contracts import Context
+from astrbot_plugin_livingemotion.livinghello_coupling import note_outbound
 from astrbot_plugin_livingemotion.runtime.application import SUFFIX, CATCHUP_SUFFIX
 from test_application import Message, application
 from test_main import hooks, HostMessage, plugin_for
+
+
+def test_note_outbound_uses_lh_contract():
+    calls = []
+
+    def record(*args, **kwargs):
+        calls.append((args, kwargs))
+        return True
+
+    peer = SimpleNamespace(note_outbound_message=record)
+    host = SimpleNamespace(get_registered_star=lambda name: SimpleNamespace(
+        activated=True, star_cls=peer))
+    assert note_outbound(host, "adapter:FriendMessage:222", "正文", message_id="789") is True
+    assert calls == [(("adapter:FriendMessage:222", "正文", "livingemotion"),
+                      {"message_id": "789", "at": None})]
+
+
+@pytest.mark.parametrize("peer", [None, SimpleNamespace()])
+def test_note_outbound_missing_peer_or_method_is_silent(peer):
+    host = SimpleNamespace(get_registered_star=lambda name: (
+        SimpleNamespace(activated=True, star_cls=peer) if peer is not None else None))
+    assert note_outbound(host, "adapter:FriendMessage:222", "正文") is False
+
+
+def test_note_outbound_swallows_peer_errors():
+    class Broken:
+        def note_outbound_message(self, *args, **kwargs):
+            raise RuntimeError("peer reloaded")
+
+    host = SimpleNamespace(get_registered_star=lambda name: SimpleNamespace(
+        activated=True, star_cls=Broken()))
+    assert note_outbound(host, "adapter:FriendMessage:222", "正文") is False
+
+
+def test_note_outbound_skips_inactive_peer():
+    peer = SimpleNamespace(note_outbound_message=lambda *args, **kwargs: True)
+    host = SimpleNamespace(get_registered_star=lambda name: SimpleNamespace(
+        activated=False, star_cls=peer))
+    assert note_outbound(host, "adapter:FriendMessage:222", "正文") is False
 
 
 def install_guard(host, flags):

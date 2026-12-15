@@ -37,6 +37,7 @@ from ..contracts import (
 )
 from ..domain.emotion import expression_context
 from ..domain.context_emotion import expression_items
+from ..livinghello_coupling import note_outbound
 from ..prompt_precision import PROMPT_DECIMALS
 from ..prompt_injection import (
     MARKER as EXPRESSION_MARKER, STATE_HEADER, REQUEST_ACCEPT, REQUEST_REFUSE,
@@ -353,9 +354,13 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             validate_evidence=self.validate_behavior_materials,
             materials=self.behavior_materials,
             model=self.behavior_model,
-            sender=AstrBotBehaviorSender(self.host.send_message, make_chain=self.bridge.chain,
-                                        recorded_route=self.bridge.recorded_route,
-                                        current_source=self.bridge.current),
+            sender=AstrBotBehaviorSender(
+                self.host.send_message, make_chain=self.bridge.chain,
+                recorded_route=self.bridge.recorded_route,
+                current_source=self.bridge.current,
+                note_outbound=lambda umo, text, message_id="": note_outbound(
+                    self.host, umo, text, message_id=message_id, source="livingemotion"),
+            ),
             policy=self.behavior_policy, history=self.behavior_history,
             gate=self.behavior_gate,
             record_success=self.record_success, clock=lambda: self.store.clock(),

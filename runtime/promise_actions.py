@@ -8,7 +8,7 @@ from pathlib import Path
 
 from astrbot.api import logger
 
-from ..livinghello_coupling import discover
+from ..livinghello_coupling import discover, note_outbound
 
 IMAGE = re.compile(
     r"自拍|照片|拍照|拍给(?:你|我|大家)(?:看)?|图片|生图|画图|发图|绘制|"
@@ -130,6 +130,10 @@ class ImagePromiseAction:
         if accepted is not True:
             await store.checkpoint_action(pid, "generated", artifact)
             return {"status": "rejected"}
+        # 图片已由宿主受理；私聊里补一条代发记录，LH 下一轮才不会丢上下文。
+        note_outbound(self.app.host, context.route,
+                      str(artifact.get("detail") or "图片已发送"),
+                      source="livingemotion")
         await store.checkpoint_action(pid, "sent", artifact)
         try:
             peer.complete_deferred_image(artifact.get("request_id"), "sent")

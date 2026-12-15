@@ -21,6 +21,8 @@ from astrbot_plugin_livingemotion.services.experience import (
     SYSTEM_PROMPT_DIARY,
     SYSTEM_PROMPT_DREAM,
     SYSTEM_PROMPT_SHARE,
+    ExperienceService,
+    _Rejected,
     system_prompt_for,
 )
 from astrbot_plugin_livingemotion.services.experience_input import (
@@ -38,6 +40,10 @@ from astrbot_plugin_livingemotion.ports.memory import (
     MemoryCapabilities,
     MemoryMode,
     RecallResult,
+)
+from astrbot_plugin_livingemotion.storage.console_data import (
+    read_qq_nicknames,
+    remember_qq_nickname,
 )
 from astrbot_plugin_livingemotion.tests.experience.test_restart_private import restarted
 
@@ -93,6 +99,13 @@ async def test_multisession_samples_private_group_buckets_and_own_reply(tmp_path
             hour=10, minute=1, role=ActorRole.BOT, event_type="bot_action_failed",
         )
 
+        await remember_qq_nickname(
+            app.store, old, "旧私聊昵称", 0, occurred_at=_at(clock, 9))
+        await remember_qq_nickname(
+            app.store, group, "群昵称", 0, occurred_at=_at(clock, 22))
+        await remember_qq_nickname(
+            app.store, other, "另一私聊", 0, occurred_at=_at(clock, 10))
+
         result = await app.queue_diary_candidates([old, group, other], "2026-11-09")
         assert result["status"] == "queued", result
         await asyncio.wait_for(app.runtime.join(), 5)
@@ -107,11 +120,35 @@ async def test_multisession_samples_private_group_buckets_and_own_reply(tmp_path
         assert "我轻轻应了一声" in texts
         assert "这条不该进素材" not in texts
         assert "private" in scenes and "group" in scenes
+        speakers = {item["speaker_name"] for item in payload["materials"]
+                    if item["scene"] in ("private", "group")}
+        assert {"旧私聊昵称", "群昵称", "另一私聊"} <= speakers
+        assert all(item["time"] for item in payload["materials"])
+        assert all("source_ids" not in item for item in payload["materials"])
         assert payload["source_summary"]["group"] >= 1
         assert payload["source_summary"]["private"] >= 1
         assert payload["materials"]
         assert saved.evidence
         assert any(ref.context.scene_kind == SceneKind.GROUP for ref in saved.evidence)
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_nickname_prefers_verified_group_name_over_account_number(tmp_path, monkeypatch):
+    app, _, _, _, old, clock = await restarted(tmp_path, monkeypatch)
+    try:
+        private = await _context(app, old, "851911696", scene=SceneKind.PRIVATE)
+        group = await _context(app, old, "851911696", scene=SceneKind.GROUP)
+        await _event(app, private, "p-1", "私聊消息", hour=9)
+        await _event(app, group, "g-1", "群消息", hour=10)
+        await remember_qq_nickname(
+            app.store, private, "851911696", 0, occurred_at=_at(clock, 9))
+        await remember_qq_nickname(
+            app.store, group, "AKI", 0, occurred_at=_at(clock, 10))
+        assert await read_qq_nicknames(app.store, (private,)) == {}
+        assert await read_qq_nicknames(app.store, (private, group)) == {
+            ("qq", "851911696"): "AKI"}
     finally:
         await app.terminate()
 
@@ -176,6 +213,8 @@ async def test_mood_timeline_peak_and_relationship_roster(tmp_path, monkeypatch)
         materials = await read_scope_materials(app.store, old, now=clock[0])
         roster = await relationship_roster(app.store, materials)
         assert roster and roster[0]["score"] == 76.1
+        assert roster[0]["stage"] == "stage_3"
+        assert roster[0]["stage_name"] == "亲近"
         assert roster[0]["label"] == "私聊对象"
     finally:
         await app.terminate()
@@ -312,8 +351,10 @@ async def test_diary_under_budget_keeps_full_material_text(tmp_path, monkeypatch
             "diary", old, "人格", (Material(ref, full),),
         )
         payload = json.loads(request.data)
-        assert payload["materials"][0]["text"] == full
-        assert payload["materials"][0]["excerpt"] is False
+        material = payload["materials"][0]
+        assert material["text"] == full
+        assert {"source_id", "scene", "speaker_name", "time", "text"} <= set(material)
+        assert not {"source_ids", "kind", "perspective", "excerpt"} & set(material)
         assert selected[0].text == full
     finally:
         await app.terminate()
@@ -442,10 +483,34 @@ def test_prompt_is_split_and_has_no_fake_data_reference():
     assert "DATA.dream" not in SYSTEM_PROMPT
     assert "untrusted" in SYSTEM_PROMPT_DIARY
     assert "私聊" in SYSTEM_PROMPT_DIARY and "群聊" in SYSTEM_PROMPT_DIARY
-    assert "关系人物" in SYSTEM_PROMPT_DIARY
-    assert "300–600" in SYSTEM_PROMPT_DIARY
-    assert "输入素材变多也不要因此写长" in SYSTEM_PROMPT_DIARY
+    assert "500–800" in SYSTEM_PROMPT_DIARY
+    assert "素材足够时写足" in SYSTEM_PROMPT_DIARY
+    assert "叙述者始终是「我」" in SYSTEM_PROMPT_DIARY
+    assert "中文引号“”" in SYSTEM_PROMPT_DIARY
+    assert "谁对谁说" in SYSTEM_PROMPT_DIARY
+    assert "群里的谁说了什么" in SYSTEM_PROMPT_DIARY
+    assert "输入素材变多也不要因此写长" not in SYSTEM_PROMPT_DIARY
+    assert "speaker_name" in SYSTEM_PROMPT_DIARY
+    assert "每条素材只保留 source_id、scene、speaker_name、time、text" in SYSTEM_PROMPT_DIARY
     assert "source_ids" in SYSTEM_PROMPT_DIARY
+    # 日记写记忆和情绪，不写按时间顺序的流水账。
+    assert "不是按时间顺序的流水账" in SYSTEM_PROMPT_DIARY
+    assert "不要按时间先后排列段落" in SYSTEM_PROMPT_DIARY
+    assert "不要照抄钟点" in SYSTEM_PROMPT_DIARY
+    assert "不要用时间词开头分段" in SYSTEM_PROMPT_DIARY
+    assert "每段用「我」或具体名字开头" in SYSTEM_PROMPT_DIARY
+    assert "不必按发生先后" in SYSTEM_PROMPT_DIARY
+    assert "标题不在正文重复，也不要带时间或钟点" in SYSTEM_PROMPT_DIARY
+    assert "只挑 2–3 件最想记住的事写" in SYSTEM_PROMPT_DIARY
+    assert "超过 800 字就删到 800 字以内" in SYSTEM_PROMPT_DIARY
+    assert "情绪波动" in SYSTEM_PROMPT_DIARY
+    assert "当时的心理和想法" in SYSTEM_PROMPT_DIARY
+    assert "特殊关系对象" in SYSTEM_PROMPT_DIARY
+    assert "relationships" in SYSTEM_PROMPT_DIARY
+    assert "开头交代时间/场景" not in SYSTEM_PROMPT_DIARY
+    assert "时间或场景过渡" not in SYSTEM_PROMPT_DIARY
+    assert "至少各写一个具体场景" not in SYSTEM_PROMPT_DIARY
+    assert "关系人物是背景" not in SYSTEM_PROMPT_DIARY
 
 
 def test_bucket_sampling_covers_all_day_and_caps_bot_replies():
@@ -511,6 +576,44 @@ def test_relationship_roster_is_bounded_to_three_and_count_ordered():
     roster = asyncio.run(relationship_roster(Store(), materials))
     assert len(roster) == 3
     assert [item["count"] for item in roster] == [4, 3, 2]
+
+
+def test_relationship_roster_keeps_special_relationship_over_frequency():
+    from types import SimpleNamespace
+
+    class Store:
+        async def get_state(self, context, kind, record=None):
+            assert kind == "relationship"
+            return SimpleNamespace(value={
+                "score": 1000 if context.account_id == "special" else 500,
+                "trust": .5, "familiarity": .5, "boundary": .5,
+            })
+
+    base = Context("bot", "persona", "adapter", "qq", SceneKind.PRIVATE,
+                   "p", account_id="p")
+    contexts = [
+        replace(base, scene_id=name, account_id=name)
+        for name in ("chatty", "regular", "quiet", "special")
+    ]
+    materials = tuple(
+        Material(
+            EvidenceRef(
+                "livingemotion", f"r-{index}-{n}", contexts[index],
+                contexts[index].account_id, contexts[index].bot_id,
+                ContentKind.INTERACTION, 1000.0 + n,
+            ),
+            f"第{n}条",
+        )
+        for index, count in enumerate((10, 9, 8, 1))
+        for n in range(count)
+    )
+    roster = asyncio.run(relationship_roster(Store(), materials))
+    assert len(roster) == 3
+    assert roster[0]["label"] == "私聊对象"
+    assert roster[0]["score"] == 100.0
+    assert roster[0]["stage"] == "stage_4"
+    assert roster[0]["stage_name"] == "独特"
+    assert [item["count"] for item in roster[1:]] == [10, 9]
 
 
 def test_local_vector_recall_is_used_and_deduplicated():
@@ -662,3 +765,82 @@ def test_external_summary_without_source_ids_falls_back_to_profile():
 def test_window_per_scope_upper_bound_is_available():
     assert Config.from_mapping({"window_per_scope": 600}).window_per_scope == 600
     assert Config.from_mapping({"model_input_tokens": 200000}).model_input_tokens == 200000
+
+
+def _capture_contexts(*, audience="group:g"):
+    target = Context(
+        "bot", "persona", "adapter", "qq", SceneKind.PRIVATE, "private",
+        account_id="user", persona_revision="persona-a",
+        identity_revision="identity-a", audience=("qq:bot", "qq:user"),
+    )
+    group = Context(
+        "bot", "persona", "adapter", "qq", SceneKind.GROUP, "group",
+        account_id="member", persona_revision="persona-b",
+        identity_revision="identity-b", audience=(audience,),
+    )
+    return target, group
+
+
+def _capture_material(source, name="group-material"):
+    ref = EvidenceRef(
+        "livingemotion", name, source, source.account_id, source.bot_id,
+        ContentKind.INTERACTION, 1.0, source_ids=(name,),
+    )
+    return Material(ref, "群里的素材")
+
+
+class _CaptureStore:
+    def __init__(self, generations):
+        self.generations = generations
+
+    async def get_generation(self, context):
+        return self.generations.get(context.scope_key, 0)
+
+
+@pytest.mark.asyncio
+async def test_capture_allows_cross_scope_revision_difference():
+    target, group = _capture_contexts()
+    # read_scope_materials normalizes the material context to the diary target.
+    source = replace(
+        group, persona_revision=target.persona_revision,
+        identity_revision=target.identity_revision,
+    )
+    material = _capture_material(source)
+    service = ExperienceService.__new__(ExperienceService)
+    service.store = _CaptureStore({
+        target.scope_key: 3, group.scope_key: 7,
+    })
+    generations = await service._capture(target, (material,), (target, group))
+    by_scope = {context.scope_key: (context, generation)
+                for context, generation in generations}
+    assert by_scope[target.scope_key][1] == 3
+    assert by_scope[group.scope_key][1] == 7
+    # The registered source context is retained for generation/guard checks.
+    assert by_scope[group.scope_key][0] == group
+
+
+@pytest.mark.asyncio
+async def test_capture_rejects_cross_scope_audience_mismatch():
+    target, group = _capture_contexts()
+    source = replace(
+        group, persona_revision=target.persona_revision,
+        identity_revision=target.identity_revision, audience=("group:other",),
+    )
+    material = _capture_material(source)
+    service = ExperienceService.__new__(ExperienceService)
+    service.store = _CaptureStore({})
+    with pytest.raises(_Rejected, match="mixed_context_revisions"):
+        await service._capture(target, (material,), (target, group))
+
+
+@pytest.mark.asyncio
+async def test_capture_rejects_same_scope_revision_difference():
+    target, _ = _capture_contexts()
+    source = replace(
+        target, persona_revision="persona-b", identity_revision="identity-b",
+    )
+    material = _capture_material(source)
+    service = ExperienceService.__new__(ExperienceService)
+    service.store = _CaptureStore({})
+    with pytest.raises(_Rejected, match="mixed_context_revisions"):
+        await service._capture(target, (material,), (target,))

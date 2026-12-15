@@ -13,6 +13,7 @@ from astrbot_plugin_livingemotion.config import Config
 from astrbot_plugin_livingemotion.contracts import BehaviorIntent, Context, Event
 from astrbot_plugin_livingemotion.runtime.background import BackgroundRuntime
 from astrbot_plugin_livingemotion.runtime.models import Generation
+from astrbot_plugin_livingemotion.runtime.persona_style import PersonaStyle
 from astrbot_plugin_livingemotion.runtime.projector import Projector
 from astrbot_plugin_livingemotion.runtime.refinement import Refinement
 from astrbot_plugin_livingemotion.storage import SQLiteStore
@@ -36,6 +37,7 @@ class Rig:
         self.config = replace(
             Config(), emotion_model_enabled=True, autonomy_enabled=True,
             diary_enabled=True, dream_enabled=True, timezone="UTC", diary_at="00:00",
+            provider_id="synthetic-provider",
             **changes,
         )
         self.store = None
@@ -142,6 +144,13 @@ class Wire:
     async def handle(self, request):
         import httpx
 
+        if request.url.path.rstrip("/").endswith("/models"):
+            # 免费预检：只读模型列表，不生成正文，不占用正文请求计数。
+            return httpx.Response(200, json={
+                "object": "list",
+                "data": [{"id": "qwen-offline-fixture", "object": "model",
+                          "created": 1, "owned_by": "offline"}],
+            })
         self.requests.append(json.loads(request.content))
         self.entered.set()
         if self.mode == "blocked":
@@ -175,7 +184,7 @@ class Wire:
                 and len(self.provider.api_keys) == 2)
 
 
-class App(Generation, Refinement):
+class App(Generation, Refinement, PersonaStyle):
     """Host identity/persona authorization are synthetic, not under test."""
 
     def __init__(self, rig, wire):
@@ -201,6 +210,10 @@ class App(Generation, Refinement):
         )
         self.bridge = SimpleNamespace(current=current)
 
+    @property
+    def revision(self):
+        return self._revision
+
     async def validate_context(self, context, generation=None):
         return (context.instance_id == self.instance_id
                 and (generation is None
@@ -209,7 +222,7 @@ class App(Generation, Refinement):
     def effective_mode(self, context=None):
         return "active"
 
-    async def night_guard(self, context, night):
+    async def night_guard(self, context, night, *, identity_guard=None):
         return True
 
     async def behavior_request(self, number=0, *, persona="Synthetic persona.",

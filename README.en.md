@@ -4,8 +4,8 @@
 
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
-[![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.30.2-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.10-3a8060)](CHANGELOG.md)
+[![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
+[![Version](https://img.shields.io/badge/version-0.14.16-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -45,7 +45,7 @@ Developer: [AKIhunter](https://github.com/AKIhunter). Feedback QQ group: 9913506
 
 ## 🚀 Getting Started
 
-1. Install from this repository on AstrBot 4.29.1–4.30.2 with Python 3.12 or later.
+1. Install from this repository on AstrBot 4.29.1–4.31.x with Python 3.12 or later.
 2. Open the plugin page `livingemotion → Settings`, select your persona mode and save.
 3. Local mood rules work without model calls; enable generation and proactive features only as needed.
 4. Configure an IANA timezone before enabling sleep. Disabling sleep keeps the persona awake at 100% energy.
@@ -119,7 +119,7 @@ Enable wronged, hurt and shyness under Settings → Emotions, set Operating mode
 | Telegram, Discord | Basic emotion, relationships and reply injection; the QQ account list does not apply, and real platform delivery has not been verified |
 | WebChat | Currently rejected by the source code |
 
-- Host: AstrBot 4.29.1–4.30.2 with Python 3.12 or later; other versions need separate acceptance.
+- Host: AstrBot 4.29.1–4.31.x with Python 3.12 or later; other versions need separate acceptance.
 - Upgrades: SQLite upgrades automatically to v9 without backfilling old history. New defaults only fill missing items, and explicitly saved values win.
 - Companion plugins: image receipts and original-promise settlement need LivingHello 2.9.0; the basic prompt mapping contract supports LH 2.8.0. LivingMemory is optional and reports unsupported when a capability is missing.
 - Credentials: model keys are configured in the host's model management page; plugin settings store Provider IDs. Never put credentials in public reports.
@@ -136,7 +136,7 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.10` (2026-12-10)
+Current version: `v0.14.16` (2026-12-12)
 
 - Supports Multi API Router 2.0 groups and standalone pool APIs. Existing pinned upstream selections keep their original IDs.
 - Neutral chat earns 0.1 affinity points and clear expressions of emotion earn 0.2. The existing rules for gratitude, care and deductions remain in place. Ordinary relationships can change again; special relationships stay fixed. Past scores are not recalculated.

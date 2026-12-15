@@ -1,6 +1,6 @@
 """Administrator private persona archives; no fabricated messaging event or route."""
 import json
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from ..adapters.weather import OpenMeteoWeather
@@ -39,7 +39,7 @@ class ManualExperienceRuntime:
             "persona-archive", persona_revision=fingerprint, identity_revision="admin-private",
             audience=("admin-private",), route=None, instance_id=self.instance_id)
 
-    async def capture_manual_experience(self, request_id, persona_id, kind):
+    async def capture_manual_experience(self, request_id, persona_id, kind, day=""):
         if kind not in ("diary", "dream"):
             raise ValueError("experience_kind_invalid")
         identifier, prompt, persona_revision = await self.manual_persona()
@@ -50,10 +50,22 @@ class ManualExperienceRuntime:
         binding = await self.manual_model_binding(kind)
         context = self.private_archive_context(identifier, persona_revision)
         now = self.store.clock()
-        day, timezone = accepted_day(now, self.config.timezone)
+        _, timezone = accepted_day(now, self.config.timezone)
         local = datetime.fromtimestamp(now, ZoneInfo(timezone)).date()
-        start = datetime.combine(local, time.min, ZoneInfo(timezone)).timestamp()
-        end = datetime.combine(local + timedelta(days=1), time.min, ZoneInfo(timezone)).timestamp()
+        if day:
+            if kind != "diary":
+                raise ValueError("diary_date_invalid")
+            try:
+                selected = date.fromisoformat(day)
+            except (TypeError, ValueError):
+                raise ValueError("diary_date_invalid") from None
+            if selected not in (local, local - timedelta(days=1)):
+                raise ValueError("diary_backfill_out_of_range")
+        else:
+            selected = local
+        day = selected.isoformat()
+        start = datetime.combine(selected, time.min, ZoneInfo(timezone)).timestamp()
+        end = datetime.combine(selected + timedelta(days=1), time.min, ZoneInfo(timezone)).timestamp()
         real_contexts = tuple(
             source for source in await self.store.list_contexts()
             if source.instance_id == self.instance_id
@@ -142,7 +154,7 @@ class ManualExperienceRuntime:
             self.store, capture=self.capture_manual_experience, current=self.manual_snapshot_current,
             commit=self.commit_manual_snapshot, weather=self._manual_weather)
 
-    async def console_experience_generate(self, request_id, persona_id, kind, *, actor_id):
+    async def console_experience_generate(self, request_id, persona_id, kind, *, actor_id, day=""):
         from .console import ApplicationError
         self._open()
         self._actor(actor_id, "控制台手动生成/重写")
@@ -155,19 +167,21 @@ class ManualExperienceRuntime:
             identifier, _, _ = await self.manual_persona()
             if identifier != persona_id:
                 raise ValueError("persona_changed")
+            target_day = day or accepted_day(self.store.clock(), self.config.timezone)[0]
             previous = await self.store.experience_job(request_id, owner_key(self.instance_id, identifier))
             if previous:
-                if previous["kind"] != kind:
+                if previous["kind"] != kind or previous["day"] != target_day:
                     raise ValueError("request_identity_conflict")
                 return previous
             active = await self.store.latest_experience_job(owner_key(self.instance_id, identifier), kind)
-            if active and active["status"] in ("queued", "running") and active["day"] == accepted_day(
-                    self.store.clock(), self.config.timezone)[0]:
+            if active and active["status"] in ("queued", "running") and active["day"] == target_day:
                 return active
-            return await self.manual_experience.submit(request_id, persona_id, kind)
+            return await self.manual_experience.submit(request_id, persona_id, kind, day=day)
         except ValueError as exc:
             if str(exc) in ("persona_changed", "request_identity_conflict"):
                 raise ApplicationError("version_conflict", "人格或请求身份已变化，请刷新") from None
+            if str(exc) in ("diary_date_invalid", "diary_backfill_out_of_range"):
+                raise ApplicationError("validation_error", "日记日期只能是今天或昨天") from None
             raise ApplicationError("unavailable", "手动生成不可用：" + (
                 str(exc) if str(exc) in ("queue_full", "persona_unavailable", "executor_stopped",
                                         "provider_budget_contract_unavailable") else "model_unavailable")) from None

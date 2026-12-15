@@ -16,6 +16,32 @@ def discover(lookup):
     return None
 
 
+def note_outbound(host, umo, text, *, message_id="", at=None, source="livingemotion"):
+    """把刚发到私聊的正文交给 LivingHello；失败或未安装时静默跳过。
+
+    LH 只接受 FriendMessage，重复登记由它按 message_id 或 (source, text) 去重。
+    这里绝不影响调用方的发送结果。
+    """
+    try:
+        getter = getattr(host, "get_registered_star", None)
+        if not callable(getter):
+            return False
+        for name in NAMES:
+            try:
+                meta = getter(name)
+            except Exception:
+                continue
+            peer = (getattr(meta, "star_cls", None)
+                    if meta and getattr(meta, "activated", False) else None)
+            method = getattr(peer, "note_outbound_message", None)
+            if callable(method):
+                return bool(method(str(umo or ""), str(text or ""), source,
+                                   message_id=str(message_id or ""), at=at))
+        return False
+    except Exception:
+        return False
+
+
 def policy(context):
     getter = getattr(context, "get_registered_star", None)
     if not callable(getter):

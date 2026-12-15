@@ -26,6 +26,8 @@ class Material:
     # Prompt grouping only; provenance equality ignores it so exact local
     # material re-reads still compare equal.
     window: str = field(default="", compare=False)
+    # Cached native sender name; prompt-only, never part of provenance.
+    speaker_name: str = field(default="", compare=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str) or not self.text.strip() or len(self.text) > 16000:
