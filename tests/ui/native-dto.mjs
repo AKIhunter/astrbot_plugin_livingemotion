@@ -8850,7 +8850,7 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-10T13:19:28.736755+00:00",
+  "captured_at": "2026-12-15T08:55:37.044839+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
@@ -8862,7 +8862,7 @@ export const nativeDTOEvidence = {
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
     "storage/sqlite.py": "94329e921ad047c1f310d86a4e9ba679ce25884629dc9323a199e51935728670",
     "storage/state_scope.py": "e9ee928250a6be967b83b3e101d49615fadfc8deb96a5926ed9e3263853c2d6e",
-    "storage/console_data.py": "bd92a665384ab4ae8919ba5329c0e99cc98c4bf18639ab8a21de0efa4df893ca",
+    "storage/console_data.py": "ea4902a3fbda2cc9428d63e45b76e20bae2fa33ac16cedaff49dd4405af2dd1e",
     "domain/relationship_inference.py": "73f329394e7094180b7824a0d329826bc7cda3a524c4f5f64a839284b5ec01e9",
     "domain/proactivity.py": "45d2eb3dabf289f55e95d98674a72a57c851b0414f1851e02422a458a15a0617",
     "storage/proactivity.py": "003859c71234f93c8a004363de459ccc0471e0b81e10023c4e6530d91ec13e54"
