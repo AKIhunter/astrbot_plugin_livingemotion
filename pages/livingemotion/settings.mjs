@@ -75,8 +75,225 @@ function orderedFields(fields) {
   fields.forEach(add);
   return result;
 }
+// 「开始/结束」时间与「最少/最多」范围都收成一个配置项、两个输入框。
+// kind：arrow 同日时间用「→」；nextday 固定跨午夜用「至次日」；
+// dynamic 按输入判断是否跨到次日；range 是分钟区间用「–」并在标签下写清最少/最多。
+const rangeMerges = [
+  { start: "dnd_start", end: "dnd_end", label: "免打扰时间", kind: "arrow" },
+  { start: "active_start", end: "active_end", label: "主动时段", kind: "arrow" },
+  { start: "nap_start", end: "nap_end", label: "午休时间", kind: "arrow" },
+  { start: "fatigue_start", end: "fatigue_end", label: "夜间疲劳时段", kind: "nextday",
+    note: "结束为次日时间，跨午夜持续消耗。" },
+  { start: "weather_window_start_hour", end: "weather_window_end_hour", label: "天气抓取窗口", kind: "dynamic",
+    note: "结束早于开始按次日计算；相同表示全天抓取。" },
+  { start: "emotion_quiet_start_hour", end: "emotion_quiet_end_hour", label: "情绪静默时段", kind: "dynamic",
+    note: "结束早于开始按次日计算；相同表示关闭静默。" },
+  { start: "lie_in_min_minutes", end: "lie_in_max_minutes", label: "赖床时长范围", kind: "range",
+    note: "最少 – 最多，最少不能大于最多。" },
+  { start: "behavior_random_min_minutes", end: "behavior_random_max_minutes", label: "随机等待时间范围", kind: "range",
+    note: "最短 – 最长，最短不能大于最长。" },
+];
+// 把一个分区里成对的两行并成一行：左侧一个标签（及必要的方向说明），右侧两个输入框。
+// 原来两条说明不删除，收进「?」气泡并留一份给读屏软件。
+function mergeTimeRangeFields(section, selected, helpUi) {
+  const { dialog, pairBody, dialogTitle, dialogDescription, dialogExample } = helpUi;
+  for (const pair of rangeMerges) {
+    const startField = selected.find(item => item.key === pair.start);
+    const endField = selected.find(item => item.key === pair.end);
+    const start = section.querySelector(`#config-${pair.start}`)?.closest(".field");
+    const end = section.querySelector(`#config-${pair.end}`)?.closest(".field");
+    if (!startField || !endField || !start || !end || start === end ||
+        start.parentElement !== end.parentElement) continue;
+    const startControl = start.children[1], endControl = end.children[1];
+    if (!startControl || !endControl) continue;
+    const row = node("div", undefined, "field field-range");
+    row.dataset.level = start.dataset.level;
+    row.dataset.range = pair.start;
+    row.dataset.kind = pair.kind;
+    if (start.dataset.parent) row.dataset.parent = start.dataset.parent;
+    const textColumn = node("div", undefined, "field-range-text");
+    const title = node("div", undefined, "field-title");
+    const label = node("label", t(pair.label)); label.htmlFor = `config-${pair.start}`;
+    const helpButton = button("?", () => {
+      dialogTitle.textContent = t(pair.label);
+      dialogDescription.hidden = true;
+      dialogExample.hidden = true;
+      pairBody.hidden = false;
+      pairBody.replaceChildren();
+      for (const item of [startField, endField]) {
+        pairBody.append(node("h3", localizedFieldLabel(item)),
+          node("p", fieldHelp(item, "details")),
+          node("p", fieldHelp(item, "example"), "config-example"));
+      }
+      dialog.showModal();
+    }, "config-help");
+    helpButton.dataset.configHelp = pair.start;
+    helpButton.setAttribute("aria-label", t("{0}：详细说明和示例", [t(pair.label)]));
+    title.append(label, helpButton);
+    textColumn.append(title);
+    if (pair.note) textColumn.append(node("p", t(pair.note), "range-note"));
+    // 读屏仍能读到两条原始说明；视觉上不占行高。
+    const screenReaderText = node("div", undefined, "sr-only");
+    for (const block of [start.children[0], end.children[0]]) {
+      const hint = block?.querySelector(".hint");
+      if (hint) screenReaderText.append(hint);
+    }
+    textColumn.append(screenReaderText);
+    const controls = node("div", undefined, "field-range-controls");
+    const separator = node("span", pair.kind === "nextday" ? t("至次日") : pair.kind === "range" ? "–" : "→",
+      "field-range-sep");
+    if (pair.kind === "arrow" || pair.kind === "range") separator.setAttribute("aria-hidden", "true");
+    // 合并后只剩一个可见标签，两个输入框各自用原来的字段名做无障碍名称。
+    const inputs = [];
+    for (const [control, item] of [[startControl, startField], [endControl, endField]]) {
+      const input = control.querySelector("input");
+      if (input) {
+        input.setAttribute("aria-label", localizedFieldLabel(item));
+        inputs.push(input);
+      }
+    }
+    if (pair.kind === "dynamic" && inputs.length === 2) {
+      const [startInput, endInput] = inputs;
+      const refresh = () => {
+        const a = Number.parseInt(startInput.value, 10), b = Number.parseInt(endInput.value, 10);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+        separator.textContent = b < a ? t("至次日") : b === a ? t("至") : "→";
+      };
+      startInput.addEventListener("input", refresh);
+      endInput.addEventListener("input", refresh);
+      refresh();
+    }
+    controls.append(startControl, separator, endControl);
+    row.append(textColumn, controls);
+    start.replaceWith(row);
+    end.remove();
+  }
+}
 const STYLE_SUMMARY_MAX = 2000;
 const PERSONA_DESCRIPTION_CLAMP_CHARS = 60;
+// 长夜：五个面板一次渲染好，页签只切可见性。容器高度按最高面板锁死，
+// 这样切换时下面的内容不会被推上推下；停留的页签记在本地，下次打开还在这页。
+const NIGHT_TAB_STORAGE = "livingemotion.night-tab";
+// 插件页在宿主里是独立沙箱，localStorage 可能不可用；退化成页面内存，
+// 至少保证切走再回来、自动刷新重建设置页时还停在同一页签。
+let nightTabMemory = "";
+let nightResizeBound = false;
+function rememberNightTab(id) {
+  nightTabMemory = id;
+  try { localStorage.setItem(NIGHT_TAB_STORAGE, id); } catch (_) { /* 沙箱页面没有存储权限 */ }
+}
+function recallNightTab() {
+  try { return localStorage.getItem(NIGHT_TAB_STORAGE) || nightTabMemory; } catch (_) { return nightTabMemory; }
+}
+function lockNightPanelHeight(wrap) {
+  const panels = [...wrap.querySelectorAll(".night-panel")];
+  if (!panels.length) return;
+  const restore = wrap.style.position;
+  wrap.style.position = "relative";
+  let tallest = 0;
+  for (const panel of panels) {
+    const hidden = panel.hidden;
+    if (hidden) {
+      // 隐藏面板拿出来量一次：绝对定位，不参与布局，量完还原。
+      panel.hidden = false;
+      panel.style.visibility = "hidden";
+      panel.style.position = "absolute";
+      panel.style.top = "0";
+      panel.style.left = "0";
+      panel.style.right = "0";
+    }
+    tallest = Math.max(tallest, panel.getBoundingClientRect().height);
+    if (hidden) {
+      panel.hidden = true;
+      panel.style.visibility = "";
+      panel.style.position = "";
+      panel.style.top = "";
+      panel.style.left = "";
+      panel.style.right = "";
+    }
+  }
+  wrap.style.minHeight = `${Math.ceil(tallest)}px`;
+  wrap.style.position = restore;
+}
+function setupNightTabs(section, order, cards) {
+  const grid = section.querySelector(".settings-subsection-grid");
+  if (!grid) return;
+  const items = order.map(entry => ({
+    id: text(entry?.id, ""), label: text(entry?.label, text(entry?.id, "")),
+  })).filter(item => item.id && cards.get(item.id)?.parentElement);
+  if (items.length < 2) return;
+  const tablist = node("div", undefined, "night-tabs");
+  tablist.setAttribute("role", "tablist");
+  tablist.setAttribute("aria-label", t("长夜设置分页"));
+  const panels = node("div", undefined, "night-panels");
+  const tabs = new Map();
+  for (const item of items) {
+    const card = cards.get(item.id);
+    card.hidden = true;
+    card.inert = true;
+    card.classList.add("night-panel");
+    card.id = `night-panel-${item.id}`;
+    card.setAttribute("role", "tabpanel");
+    card.setAttribute("aria-labelledby", `night-tab-${item.id}`);
+    // 页签已经写了面板名，卡片里不再重复一个标题。
+    card.querySelector("h3")?.remove();
+    const tab = button(item.label, () => {});
+    tab.type = "button";
+    tab.className = "night-tab";
+    tab.id = `night-tab-${item.id}`;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", "false");
+    tab.setAttribute("aria-controls", card.id);
+    tab.dataset.nightTab = item.id;
+    tab.tabIndex = -1;
+    tabs.set(item.id, tab);
+    tablist.append(tab);
+    panels.append(card);
+  }
+  grid.replaceWith(tablist, panels);
+  const activate = (id, focus) => {
+    for (const [key, tab] of tabs) {
+      const on = key === id;
+      tab.setAttribute("aria-selected", String(on));
+      tab.classList.toggle("is-active", on);
+      tab.tabIndex = on ? 0 : -1;
+      const panel = cards.get(key);
+      panel.hidden = !on;
+      panel.inert = !on;
+    }
+    if (focus) tabs.get(id)?.focus();
+    lockNightPanelHeight(panels);
+    rememberNightTab(id);
+  };
+  tablist.addEventListener("click", event => {
+    const hit = event.target?.closest?.("[data-night-tab]");
+    if (hit) activate(hit.dataset.nightTab, false);
+  });
+  tablist.addEventListener("keydown", event => {
+    const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const list = [...tabs.keys()];
+    const current = list.indexOf(document.activeElement?.dataset?.nightTab || "");
+    let next = current < 0 ? 0 : current;
+    if (event.key === "ArrowRight") next = (next + 1) % list.length;
+    if (event.key === "ArrowLeft") next = (next - 1 + list.length) % list.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = list.length - 1;
+    event.preventDefault();
+    activate(list[next], true);
+  });
+  let stored = "";
+  try { stored = recallNightTab(); } catch (_) { stored = ""; }
+  activate(tabs.has(stored) ? stored : items[0].id, false);
+  if (!nightResizeBound) {
+    nightResizeBound = true;
+    window.addEventListener("resize", () => {
+      document.querySelectorAll(".night-panels").forEach(lockNightPanelHeight);
+    });
+  }
+  // 字体晚到时高度会变，再量一次，避免锁定值偏小。
+  document.fonts?.ready?.then(() => lockNightPanelHeight(panels)).catch(() => {});
+}
 // 只读人格说明：默认折叠 3 行，超长可展开；内容在 AstrBot 人格管理中编辑。
 function personaDescriptionBlock(select, loader) {
   const holder = node("div", undefined, "persona-description-preview");
@@ -445,8 +662,11 @@ export function renderSettings(root, state, options, updateControls, description
   const dialogTitle = node("h2"); dialogTitle.id = "config-help-title";
   const dialogDescription = node("p"); dialogDescription.id = "config-help-description";
   const dialogExample = node("p", undefined, "config-example");
+  // 成对字段共用一条说明：两条原始说明放在这里，替换单字段的说明区。
+  const pairBody = node("div", undefined, "config-help-pairs");
+  pairBody.hidden = true;
   const close = button(t("知道了"), () => dialog.close());
-  dialog.append(node("p", t("配置说明"), "eyebrow"), dialogTitle, dialogDescription,
+  dialog.append(node("p", t("配置说明"), "eyebrow"), dialogTitle, dialogDescription, pairBody,
     node("h3", t("填写与使用示例")), dialogExample, close);
   root.append(dialog);
   const previewText = node("p", schedulePreview({ ...state.data.config.values, ...state.draft }), "hint");
@@ -524,6 +744,9 @@ export function renderSettings(root, state, options, updateControls, description
       const labelRow = node("div", undefined, "field-title");
       const helpButton = button("?", () => {
         dialogTitle.textContent = label.textContent;
+        dialogDescription.hidden = false;
+        dialogExample.hidden = false;
+        pairBody.hidden = true;
         dialogDescription.textContent = fieldHelp(field, "details");
         dialogExample.textContent = locale() !== "zh-CN" ? fieldHelp(field, "example") : text(field.example, t("当前值为“{0}”。按此项类型填写并保存，实际效果受相关模块开关影响。", [text(value)]));
         dialog.showModal();
@@ -532,7 +755,14 @@ export function renderSettings(root, state, options, updateControls, description
       helpButton.setAttribute("aria-label", t("{0}：详细说明和示例", [label.textContent]));
       labelRow.append(label, helpButton);
       description.append(labelRow, help);
-      if (field.unit) description.append(node("span", t("单位：{0}", [controlled(text(field.unit))]), "micro"));
+      // 单位不再单独占一行：视觉上做成输入框后缀，读屏仍能读到“单位：X”。
+      let unitId = "";
+      if (field.unit) {
+        unitId = `${id}-unit`;
+        const unitText = node("span", t("单位：{0}", [controlled(text(field.unit))]), "sr-only");
+        unitText.id = unitId;
+        description.append(unitText);
+      }
       let input;
       if (field.type === "enum") {
         input = node("select");
@@ -568,7 +798,13 @@ export function renderSettings(root, state, options, updateControls, description
       if (["relationship_stage_names", "relationship_stage_descriptions"].includes(field.key)) input.hidden = true;
       input.id = id; input.dataset.key = field.key;
       if (field.readonly) input.readOnly = true;
-      input.setAttribute("aria-describedby", help.id);
+      input.setAttribute("aria-describedby", unitId ? `${help.id} ${unitId}` : help.id);
+      // 布尔项右侧做成开关，行内说明收进「?」，让每条开关只占一行字高。
+      if (field.type === "boolean") {
+        input.setAttribute("role", "switch");
+        wrapper.classList.add("field-switch");
+        help.classList.add("sr-only");
+      }
       if (field.key === "embedding_provider_id") {
         const reason = node("p", t("LivingMemory 已启用：向量模型由 LivingMemory 管理，本地原生向量模型暂不可编辑。当前值会保留，关闭 LivingMemory 后可继续使用。"), "hint");
         reason.id = `${id}-disabled-reason`;
@@ -661,6 +897,14 @@ export function renderSettings(root, state, options, updateControls, description
         });
         control = node("div", undefined, "number-list-control"); control.append(input, suggestions);
       }
+      // 数值项的单位做进输入框右侧，替代原来单独一行的「单位：X」。
+      if (field.unit && control === input) {
+        const shell = node("div", undefined, "control-with-unit");
+        const suffix = node("span", controlled(text(field.unit)), "unit-suffix");
+        suffix.setAttribute("aria-hidden", "true");
+        shell.append(input, suffix);
+        control = shell;
+      }
       wrapper.append(description, control);
       if (field.key === "context_emotions_dimension" &&
           state.data.config.values.context_emotions_dimension === "user") {
@@ -727,12 +971,15 @@ export function renderSettings(root, state, options, updateControls, description
         node("p", t("「工作模式」只决定要不要参与表达和行动；它不改情绪是否共享。"), "hint"));
     }
     if (group === "night") {
-      section.append(node("p", t("精力上限固定 100，不可修改。"), "hint"));
-      section.append(previewText);
+      // 长夜改成页签后，说明跟着所属面板走，不再散落在分区底部。
+      const scheduleBody = subsectionBodies.get("schedule") || section;
+      const energyBody = subsectionBodies.get("energy") || section;
+      energyBody.append(node("p", t("精力上限固定 100，不可修改。"), "hint"));
+      scheduleBody.append(previewText);
       const preview = object(state.data.night.schedule_preview ?? options.schedule_preview);
-      if (Object.keys(preview).length) section.append(node("p",
+      if (Object.keys(preview).length) scheduleBody.append(node("p",
         t("作息预览：{0} · 固定沉睡 {1} · 实际起床 {2}", [text(preview.reason ?? preview.summary), text(preview.deep_sleep_at), text(preview.wake_at)]), "hint"));
-      else section.append(node("p", t("以上是配置顺序预览，不代表当前周期的持久实际起床时刻。最终作息以宿主状态与校验为准。"), "hint"));
+      else scheduleBody.append(node("p", t("以上是配置顺序预览，不代表当前周期的持久实际起床时刻。最终作息以宿主状态与校验为准。"), "hint"));
     }
     // 二级卡片里没有任何字段的，直接不显示，避免空标题占位。
     for (const [id, card] of subsectionCards) {
@@ -744,6 +991,10 @@ export function renderSettings(root, state, options, updateControls, description
       common.hidden = false;
     }
     if (advancedBody.childElementCount) section.append(advanced);
+    // 成对的时间字段等到两行都挂好再并排，避免在字段循环里分叉出第二套渲染。
+    mergeTimeRangeFields(section, selected, { dialog, pairBody, dialogTitle, dialogDescription, dialogExample });
+    // 长夜：五个面板已经在 DOM 里，这里改成页签切换，只切可见性。
+    if (subsectionCards.size) setupNightTabs(section, subsectionOrder, subsectionCards);
     // 有二级卡片时，common 仅在真有非分组字段时才显示；空 div 不占位。
     if (subsectionBodies.size && !common.childElementCount) common.remove();
     builtSections.push(section);

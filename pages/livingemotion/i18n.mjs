@@ -1,4 +1,4 @@
-import { messages } from "./messages.mjs?v=relationship-dialogue-20261210";
+import { messages } from "./messages.mjs?v=range-all-20261217";
 const reverseMessages = new Map(Object.entries(messages).flatMap(([key, values]) => values.map(value => [value, key])));
 const storageKey = "livingemotion.locale.v1";
 export const locales = ["zh-CN", "en", "ja"];

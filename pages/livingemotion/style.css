@@ -312,10 +312,44 @@ th { color: var(--muted); font-weight: 400; }
 .field input:not([type="checkbox"]), .field select { width: 100%; }
 .field input[type="checkbox"] { justify-self: start; margin-top: 8px; } .field p { margin: 4px 0 0; }
 .scope-choice { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-.field[data-level="1"] { margin-left: 20px; padding-left: 16px; border-left: 2px solid var(--line); }
-.field[data-level="2"] { margin-left: 40px; padding-left: 16px; border-left: 2px solid var(--line); }
+.field[data-level="1"] { margin-left: 20px; padding-left: 18px; border-left: 2px solid var(--line); }
+.field[data-level="2"] { margin-left: 40px; padding-left: 18px; border-left: 2px solid var(--line); }
 .field-title { display: flex; align-items: center; gap: 4px; min-height: 44px; }
 .field-title label { min-width: 0; }
+/* 成对的开始/结束与最小/最大范围：一个标签 + 两个输入框。
+   同日用「→」，跨午夜用「至次日」，范围用「–」并在标签下写明最少/最多。 */
+.field-range { grid-template-columns: minmax(0, .85fr) minmax(236px, 1fr); align-items: center; gap: 24px; }
+.field-range-text { display: grid; gap: 8px; align-content: center; min-width: 0; }
+.field-range-text .field-title { min-height: 0; }
+.field-range-text .range-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.field-range-controls { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.field-range-controls > * { flex: 1 1 0; min-width: 0; }
+.field-range-controls input { flex: 1 1 0; width: 100%; min-width: 64px; }
+.field-range-sep { flex: 0 0 auto; color: var(--muted); font: 15px/1 var(--mono); white-space: nowrap; }
+.field-range[data-kind="nextday"] .field-range-sep,
+.field-range[data-kind="dynamic"] .field-range-sep { font-family: inherit; font-size: 13px; line-height: 1.2; letter-spacing: .02em; }
+/* 数值项单位做成输入框后缀，替代单独一行的「单位：X」。 */
+.control-with-unit { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding-right: 6px; }
+.control-with-unit input { flex: 1 1 0; width: auto; min-width: 72px; }
+.field-range-controls > .control-with-unit { flex: 1 1 0; padding-right: 2px; gap: 6px; }
+.field-range-controls > .control-with-unit input { min-width: 60px; padding-left: 10px; padding-right: 6px; }
+.unit-suffix { flex: 0 0 auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* 布尔项：右侧开关，行内只留标签，长说明在「?」里。 */
+.field-switch { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 10px 0; }
+.field-switch .field-title { min-height: 0; }
+.field-switch input[type="checkbox"] { appearance: none; width: 44px; height: 24px; padding: 0;
+  border: 1px solid var(--control); border-radius: 999px; background: var(--subtle); position: relative;
+  justify-self: end; margin: 0; transition: background .16s ease, border-color .16s ease; }
+.field-switch input[type="checkbox"]::before { content: ""; position: absolute; top: 2px; left: 2px;
+  width: 18px; height: 18px; border-radius: 50%; background: var(--bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .16s ease; }
+.field-switch input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.field-switch input[type="checkbox"]:checked::before { transform: translateX(20px); }
+.field-switch input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* 成对字段的「?」气泡：两条原始说明各自成段。 */
+.config-help-pairs { display: grid; gap: 8px; }
+.config-help-pairs h3 { margin: 8px 0 0; }
+.config-help-pairs .config-example { padding: 12px 16px; }
 .config-help { flex: 0 0 44px; width: 44px; height: 44px; border-color: transparent; padding: 0; background: transparent; color: var(--muted); }
 .config-help::first-letter { border: 1px solid var(--control); border-radius: 50%; padding: 0 5px; }
 .number-list-control { display: grid; gap: 8px; }
@@ -344,7 +378,33 @@ th { color: var(--muted); font-weight: 400; }
 .settings-subsection-body .field { grid-template-columns: minmax(0, 1fr) minmax(120px, .55fr); gap: 16px; padding: 12px 0; }
 .settings-subsection-body .field:last-child { border-bottom: 0; }
 /* 精力开关平铺，短输入保留说明宽度。 */
-.settings-subsection[data-subsection="energy"] .field { grid-template-columns: minmax(0, 1fr) 88px; margin-left: 0; padding-left: 0; border-left: 0; }
+.settings-subsection[data-subsection="energy"] .field { grid-template-columns: minmax(0, 1fr) 136px; margin-left: 0; padding-left: 0; border-left: 0; }
+/* 长夜：页签 + 同一套卡片。五个面板共用一种底色、边框、圆角与内边距；
+   强调色只出现在当前页签和开关状态上，不再一卡一色。 */
+.night-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 20px;
+  border-bottom: 1px solid var(--control); }
+.night-tab { min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0; background: transparent; color: var(--muted); font-size: 14px; }
+.night-tab:hover:not(:disabled):not([aria-selected="true"]) { background: transparent; color: var(--text); }
+.night-tab[aria-selected="true"] { background: transparent; color: var(--text);
+  border-bottom-color: var(--accent); font-weight: 600; }
+.night-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.night-panels { position: relative; }
+/* 卡片内留白：四周统一 28px（边框到文字）；行与行之间 37px（18 上 + 1 线 + 18 下）；
+   分隔线降到 58% 透明度，线上下各 18px 不贴字。 */
+.night-panel { padding: 0 28px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; }
+.night-panel[hidden] { display: none; }
+.night-panel .settings-subsection-body .field { grid-template-columns: minmax(0, 1fr) minmax(170px, .62fr);
+  gap: 24px; padding: 18px 0;
+  border-bottom-color: color-mix(in srgb, var(--line) 58%, transparent); }
+.night-panel .settings-subsection-body .field.field-range { grid-template-columns: minmax(0, .78fr) minmax(236px, 1fr); }
+.night-panel .settings-subsection-body .field:first-child { padding-top: 28px; }
+.night-panel .settings-subsection-body .field:last-of-type { border-bottom: 0; padding-bottom: 28px; }
+.night-panel .settings-subsection-body .field .hint { margin-top: 6px; }
+.night-panel .settings-subsection-body > p.hint { margin-top: 0; }
+.night-panel .settings-subsection-body > p:last-child { margin-bottom: 28px; }
+.night-panel > .settings-subsection-body > p.hint:first-child { margin-top: 28px; }
 /* 保存入口固定在视口底边，独立于纸页滚动区；只在有草稿时占用空间。 */
 .editor { position: fixed; z-index: var(--z-editor); left: 20px; right: 20px;
   bottom: 12px; max-width: 1000px; margin: 0 auto;

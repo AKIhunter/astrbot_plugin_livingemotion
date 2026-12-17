@@ -70,6 +70,11 @@ async function revealField(page, key) {
   if (!await page.locator(`[data-task-group="${group}"]`).isVisible()) {
     await page.locator(`[data-settings-jump="${group}"]`).click();
   }
+  // 长夜的字段在自己的页签面板里：先切到对应页签，再检查是否还需要展开高级设置。
+  const nightTab = await field.evaluate(el => el.closest(".night-panel")?.id?.replace(/^night-panel-/, "") || "");
+  if (nightTab && !await field.isVisible()) {
+    await page.locator(`#night-tab-${nightTab}`).click();
+  }
   if (!await field.isVisible()) await field.locator("xpath=ancestor::details[1]/summary").click();
   return field;
 }
@@ -507,7 +512,7 @@ try {
     assert.equal(new Set(helpKeys).size, helpKeys.length);
     assert.ok(helpKeys.every(key => [...nativeDTO.config.fields, ...nativeDTO.config.readonly].some(field => field.key === key)));
     assert.equal(await page.locator("#config-night_block_chat,#config-sleep_at,#config-memory_mode,#config-autonomy_scopes").count(), 0);
-    assert.equal(await page.locator("#config-nap_start").locator("xpath=..").getAttribute("data-level"), "2");
+    assert.equal(await page.locator("#config-nap_start").evaluate(el => el.closest(".field").dataset.level), "2");
     const help = page.locator('[data-config-help="autonomy_qq_ids"]');
     await revealField(page, "autonomy_qq_ids");
     await help.click();

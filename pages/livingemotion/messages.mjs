@@ -724,6 +724,21 @@ TA 的生活控制台|TA life console|TA の生活コンソール
 补写昨天日记|Backfill yesterday's diary|昨日の日記を補完
 调度间隔|Scheduler interval|スケジューラー間隔
 免打扰开始|Do-not-disturb starts|通知抑制開始
+免打扰时间|Do-not-disturb hours|通知抑制時間
+主动时段|Active hours|自発行動時間
+午休时间|Nap hours|昼休み時間
+夜间疲劳时段|Overnight fatigue window|夜間疲労時間帯
+天气抓取窗口|Weather fetch window|天気取得時間帯
+情绪静默时段|Emotion quiet hours|感情静音時間帯
+赖床时长范围|Wake-up snooze range|寝坊時間の範囲
+随机等待时间范围|Random wait range|ランダム待機時間の範囲
+至次日|to next day|翌日まで
+至|to|〜
+结束为次日时间，跨午夜持续消耗。|Ends on the next day; this window runs across midnight.|終了は翌日の時刻で、深夜をまたいで続きます。
+结束早于开始按次日计算；相同表示全天抓取。|If the end is earlier than the start it is treated as the next day; equal values mean all-day fetching.|終了が開始より早い場合は翌日として扱います。同じ値は終日取得です。
+结束早于开始按次日计算；相同表示关闭静默。|If the end is earlier than the start it is treated as the next day; equal values disable quiet hours.|終了が開始より早い場合は翌日として扱います。同じ値は静音を無効にします。
+最少 – 最多，最少不能大于最多。|Minimum – maximum; the minimum cannot exceed the maximum.|最小 – 最大。最小は最大を超えられません。
+最短 – 最长，最短不能大于最长。|Shortest – longest; the shortest cannot exceed the longest.|最短 – 最長。最短は最長を超えられません。
 免打扰结束|Do-not-disturb ends|通知抑制終了
 主动时段开始|Active window starts|自発行動時間の開始
 主动时段结束|Active window ends|自発行動時間の終了
