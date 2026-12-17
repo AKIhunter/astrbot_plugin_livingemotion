@@ -58,6 +58,8 @@ try {
     await page.locator("#content[aria-busy=false]").waitFor();
     await page.locator('[data-section="settings"]').click();
     await page.locator('[data-settings-jump="night"]').click();
+    // 长夜改为标签页后，精力卡片在「精力与清醒」页签里。
+    await page.locator("#night-tab-energy").click();
     const card = page.locator('[data-subsection="energy"]');
     const day = card.locator("#config-energy_daytime_recovery_enabled");
     const follow = card.locator("#config-recovery_follow_wake_at");
@@ -107,6 +109,7 @@ try {
     await page.locator("#content[aria-busy=false]").waitFor();
     await page.locator('[data-section="settings"]').click();
     await page.locator('[data-settings-jump="night"]').click();
+    await page.locator("#night-tab-energy").click();
     assert.equal(await day.isChecked(), true);
     assert.equal(await follow.isChecked(), false);
     assert.equal(await duration.inputValue(), "60");

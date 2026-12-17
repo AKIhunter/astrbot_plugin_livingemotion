@@ -31,8 +31,11 @@ try {
     await page.locator("#config-home_city").fill("深圳");
     await page.locator('[data-settings-jump="night"]').click();
     const beforeWheel = await page.evaluate(() => scrollY);
-    await page.mouse.move(width - 30, 300); await page.mouse.wheel(0, 400);
-    await page.waitForFunction(y => scrollY >= y + 390, beforeWheel);
+    const room = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+    // 长夜改成页签后页面变短：滚动到离底部仍有 150px 的位置再保存，避免直接触底。
+    const step = Math.max(120, Math.min(400, room - 150));
+    await page.mouse.move(width - 30, 300); await page.mouse.wheel(0, step);
+    await page.waitForFunction(y => scrollY >= y + 100, beforeWheel);
     const bar = await page.locator("#editor").boundingBox();
     assert.ok(bar.x >= 0 && bar.x + bar.width <= width && bar.y + bar.height <= 800);
     assert.equal(await page.locator("#editor").evaluate(e => getComputedStyle(e).position), "fixed");
