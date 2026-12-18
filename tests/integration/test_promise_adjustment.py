@@ -598,6 +598,27 @@ async def test_multiple_tasks_need_explicit_user_selection(tmp_path, text, allow
         await app.terminate()
 
 
+@pytest.mark.parametrize("text", [
+    "你自己换一个摆法吧", "你自己试，把你的骚样拍给我看就行", "你来挑一张",
+])
+async def test_multiple_tasks_user_delegates_choice_to_assistant(tmp_path, text):
+    app, host, scope, pid = await api_app(tmp_path)
+    try:
+        msg = Message("other-source", "另一张猫")
+        await app.on_message(msg)
+        msg.set_extra("_livinghello_image_failure", {
+            **failure(request_id="request-two"), "notified": True})
+        await app.api.handoff_image_failure(scope, event=msg)
+        msg = Message("adjust-source", text)
+        await app.on_message(msg)
+        receipt = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt="侧躺在床上，单手撑着头")
+        assert receipt["data"]["status"] == "resumed"
+        assert host.sends == 0
+    finally:
+        await app.terminate()
+
+
 async def test_v2_handoff_ignores_legacy_notified_true(scenario):
     s = scenario
     base = failure(kind="rate_limited", request_id="v2-notified-true")

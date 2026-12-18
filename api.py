@@ -31,6 +31,11 @@ from .storage import SQLiteStore, StoreClosed
 ProjectEvent = Callable[
     [Event], Awaitable[tuple[Sequence[StateWrite], Sequence[RelationshipContribution]]]
 ]
+# 用户把选哪张/换什么姿势交给助手自己决定时，允许多个等待项里按工具传入的待办恢复；
+# 没点名具体待办也没授权自主选择时，仍保持多任务必须显式选择的限制。
+AUTONOMOUS_IMAGE_CHOICE = re.compile(
+    r"你自己|你来(?:选|挑|定|换)|你(?:选|挑|决定)|随便(?:拍|画|选|挑)?|看着办"
+)
 
 
 class LivingEmotionAPI:
@@ -522,7 +527,9 @@ class LivingEmotionAPI:
                     if number <= len(rows):
                         mentioned.append(rows[number - 1])
                 if {r["promise_id"] for r in mentioned} != {promise_id}:
-                    return self._result("rejected", "ambiguous_image_adjustment")
+                    chosen = any(r["promise_id"] == promise_id for r in waiting)
+                    if mentioned or not (chosen and AUTONOMOUS_IMAGE_CHOICE.search(adjustment_text)):
+                        return self._result("rejected", "ambiguous_image_adjustment")
             result = await app._promises().promises.resume_image_handoff(
                 scope, promise_id, prompt=prompt.strip(), source_event_id=str(event.message_obj.message_id))
             return self._result("ok", "image_followup_resume",
