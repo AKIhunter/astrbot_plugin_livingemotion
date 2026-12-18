@@ -72,13 +72,17 @@ async def test_v2_handoff_is_immediate_and_deduped(scenario):
     assert same_source["promise_id"] == first["promise_id"]
 
 
-async def test_exhausted_task_is_terminal_and_asks_adjust_or_cancel(scenario):
+async def test_exhausted_task_waits_for_user_before_silent_cancel(scenario):
     s = scenario
     pid = await handoff(s, kind="rate_limited", notified=False, handoff_version=2)
     await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
-    await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
+    await s.service.promises.defer(
+        pid, retry_at=s.service.store.clock(), max_retry=1, keep_waiting=True)
     row = await s.service.promises.get(pid)
-    assert (row["status"], row["last_error"]) == ("failed", "retry_exhausted")
+    assert (row["status"], row["action_state"], row["last_error"]) == (
+        "waiting", "held", "retry_exhausted")
+    started = row["dispatch_exhausted_at"]
+    assert started == s.service.store.clock()
 
     s.app.purpose_model = AsyncMock(return_value="你啊，想改改画面，还是这次就算了？")
     notice = AsyncMock(return_value="sent")
@@ -89,8 +93,15 @@ async def test_exhausted_task_is_terminal_and_asks_adjust_or_cancel(scenario):
     assert "改" in text and "算了" in text and "保留" not in text
     s.app.purpose_model.assert_awaited_once()
     row = await s.service.promises.get(pid)
-    assert row["status"] == "failed" and row["adjustment_notice_state"] == "sent"
+    assert row["status"] == "waiting" and row["adjustment_notice_state"] == "sent"
     await s.service.run_due()
+    notice.assert_awaited_once()
+
+    s.clock[0] = started + 7200
+    await s.service.run_due()
+    row = await s.service.promises.get(pid)
+    assert (row["status"], row["last_error"]) == (
+        "cancelled", "dispatch_exhausted_timeout")
     notice.assert_awaited_once()
 
 

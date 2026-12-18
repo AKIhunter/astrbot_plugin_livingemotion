@@ -177,6 +177,7 @@ async def test_retries_are_bounded_and_exhaustion_waits_for_user(mapping):
     row = await s.service.promises.get(pid)
     artifact = json.loads(row["action_result_json"])
     assert (row["status"], row["action_state"]) == ("waiting", "held")
+    assert row["dispatch_exhausted_at"] == s.clock[0]
     assert artifact["prompt_retry_count"] == 2 and artifact["original_prompt"] == "blue blouse"
     assert s.peer.calls == 3 and len({r[0] for r in s.generated}) == 3
     s.app.send_promise_notice.assert_awaited_once()
@@ -184,6 +185,13 @@ async def test_retries_are_bounded_and_exhaustion_waits_for_user(mapping):
     s.clock[0] += 3600
     s.service = PromiseService(s.service.store, s.app)
     assert await s.service.run_due() == 0 and s.peer.calls == 3
+    assert (await s.service.promises.get(pid))["status"] == "waiting"
+    s.clock[0] += 3601
+    assert await s.service.run_due() == 0 and s.peer.calls == 3
+    row = await s.service.promises.get(pid)
+    assert (row["status"], row["last_error"]) == (
+        "cancelled", "dispatch_exhausted_timeout")
+    s.app.send_promise_notice.assert_awaited_once()
 
 
 @pytest.mark.parametrize("kind", ["result_unknown", "delivery_unknown", "provider_error", "quota_exhausted"])
@@ -197,8 +205,13 @@ async def test_non_repairable_failures_do_not_request_rewrite(mapping, kind):
     assert s.app.purpose_model.await_count == (0 if "unknown" in kind else 1)
     row = await s.service.promises.get(pid)
     assert row["status"] == ("unknown" if "unknown" in kind else "waiting")
+    assert row["dispatch_exhausted_at"] == s.clock[0]
     s.clock[0] += 3600
     await s.service.run_due()
+    assert s.peer.calls == 1
+    s.clock[0] += 3601
+    await s.service.run_due()
+    assert (await s.service.promises.get(pid))["status"] == "cancelled"
     assert s.peer.calls == 1
 
 

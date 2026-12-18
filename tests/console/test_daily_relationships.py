@@ -152,6 +152,22 @@ async def test_active_promise_panel_has_required_fields_and_never_mutates(le_sto
     assert await promises.get(created["promise_id"]) == before
 
 
+async def test_active_promise_panel_uses_dispatch_exhausted_deadline(le_store, le_context):
+    await le_store.register_context(le_context)
+    promises = PromiseStore(le_store)
+    created = await promises.create(le_context, description="生图：窗边", note="",
+                                    bucket="稍后", due_at=le_store.clock() + 60)
+    started = le_store.clock()
+    await le_store._run(lambda db: db.execute(
+        "UPDATE promises SET status='waiting',waiting_since=?,dispatch_exhausted_at=? "
+        "WHERE promise_id=?", (started - 999, started, created["promise_id"])))
+    service = SimpleNamespace(promises=promises, retry_limit=3, wait_timeout=600)
+    app = SimpleNamespace(config=replace(Config(), promise_enabled=True), store=le_store,
+                          _promises=lambda: service)
+    panel = await Console._promise_panel(app, "")
+    assert panel["items"][0]["waiting_deadline"] == started + 7200
+
+
 async def test_active_promise_panel_exposes_sent_at(le_store, le_context):
     await le_store.register_context(le_context)
     promises = PromiseStore(le_store)

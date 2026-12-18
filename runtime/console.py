@@ -1359,6 +1359,7 @@ class Console:
 
     async def _promise_panel(self, context_id: str) -> dict:
         """「主动行为」页顶部的承诺挂载区：开关状态 + 待兑现清单。"""
+        from .promise_service import DISPATCH_EXHAUSTED_GRACE
         enabled = bool(getattr(self.config, "promise_enabled", False))
         items: list[dict] = []
         if enabled or await self._promises().promises.active(limit=1):
@@ -1420,9 +1421,12 @@ class Console:
                     "retry_count": row["retry_count"],
                     "prompt_retry_count": prompt_retries,
                     "retry_limit": self._promises().retry_limit,
-                    "waiting_deadline": ((row["waiting_since"] or row["updated_at"])
-                                         + self._promises().wait_timeout
-                                         if row["status"] in ("waiting", "unknown") else None),
+                    "waiting_deadline": (
+                        (row["dispatch_exhausted_at"] + DISPATCH_EXHAUSTED_GRACE
+                         if row.get("dispatch_exhausted_at") else
+                         (row["waiting_since"] or row["updated_at"])
+                         + self._promises().wait_timeout)
+                        if row["status"] in ("waiting", "unknown") else None),
                     # 发送路由以 scene_id 为目的地：群任务应显示群号，不能显示发起人的 QQ。
                     "target_id": target.scene_id if target else "",
                     "target_label": ("QQ群号" if group else "QQ号") if target and target.platform == "qq"

@@ -715,12 +715,17 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                                  "promise_id，发送成功才完成这一项；不填则视为独立新图片。"
                                  "执行中事项不要重复领取。")
                 if row["status"] == "waiting":
+                    reason = str(row.get("last_error", ""))[:32]
+                    if row.get("dispatch_exhausted_at"):
+                        reason = (reason + "，本轮调度次数已用完，等待用户调整").strip("，")
                     lines.append(f"暂停 ID={str(row['promise_id'])[:64]}，"
-                                 f"原因={str(row.get('last_error', ''))[:32]}。")
+                                 f"原因={reason}。")
             if any(row["status"] == "waiting" for row in rows):
-                lines.append("暂停项不能自动重试或另建重复承诺。内容拒绝仅在用户给出新画面或"
-                             "具体修改后，用生图工具 followup_id 恢复同一项；嗯、好的、再试一次不算调整。"
-                             "结果未知、发送未知及接口问题等待核对，不能强行恢复。"
+                lines.append("暂停项不能自动重试或另建重复承诺。用户给出新画面或具体修改后，"
+                             "用生图工具 followup_id 恢复同一项并重新计算调度次数；"
+                             "嗯、好的、再试一次不算调整。内容拒绝、接口失败、限流或额度不足等"
+                             "明确未开始的失败可以这样恢复；结果未知、发送未知及无法确认是否"
+                             "已开始的结果仍须核对，不能强行恢复。"
                              "追问由执行器处理，无关回复不催问。算了、不拍了、不画了、不要了或取消"
                              "表示放弃，不是新画面；明确失败可取消，未知结果须核对。"
                              "多张未指明时问清画面，不自行挑选。回应跟随聊天内容，说这张照片或图片，"

@@ -36,7 +36,8 @@ SCHEMA = (
         handoff_version INTEGER NOT NULL DEFAULT 1,
         failure_class TEXT NOT NULL DEFAULT '',
         notification_lease_until REAL NOT NULL DEFAULT 0,
-        final_notice_state TEXT NOT NULL DEFAULT '')""",
+        final_notice_state TEXT NOT NULL DEFAULT '',
+        dispatch_exhausted_at REAL NOT NULL DEFAULT 0)""",
     "CREATE INDEX IF NOT EXISTS promises_scope ON promises(scope_key, status)",
     "CREATE INDEX IF NOT EXISTS promises_due ON promises(status, due_at)",
     "CREATE INDEX IF NOT EXISTS promises_fp ON promises(scope_key, fingerprint, status)",
@@ -79,6 +80,8 @@ MIGRATIONS = (
     "ALTER TABLE promises ADD COLUMN failure_class TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE promises ADD COLUMN notification_lease_until REAL NOT NULL DEFAULT 0",
     "ALTER TABLE promises ADD COLUMN final_notice_state TEXT NOT NULL DEFAULT ''",
+    # 本轮不再有下一次自动调度的起点；0 表示不参与调度耗尽后的静默取消。
+    "ALTER TABLE promises ADD COLUMN dispatch_exhausted_at REAL NOT NULL DEFAULT 0",
 )
 
 # 允许的状态转换；越界的写入一律拒绝，避免状态机被绕过。
@@ -105,6 +108,11 @@ NOTICE_KINDS = (
     "rate_limited", "image_action_unknown", "action_interrupted",
     "image_rejected", "image_unavailable", "waiting_timeout",
 )
+# 明确未开始的失败可在用户给出新画面或具体修改后恢复；未知结果类仍禁止。
+RESUMABLE_IMAGE_FAILURES = {
+    "content_rejected", "prompt_too_long", "prompt_adjustment_required",
+    "provider_error", "rate_limited", "quota_exhausted",
+}
 
 # 「刚发过就别再建」的判定窗口（秒）。
 # 这条规则只用来挡住**同一条回复被重复提交**造成的双份任务，
@@ -365,7 +373,8 @@ class PromiseStore:
                            handoff_account_key=?,adjustment_notice_state=?,
                            adjustment_notice_attempt=0,adjustment_notice_retry_at=0,
                            waiting_since=?,handoff_version=?,failure_class=?,
-                           notification_lease_until=0,final_notice_state=''
+                           notification_lease_until=0,final_notice_state='',
+                           dispatch_exhausted_at=0
                            WHERE promise_id=? AND status='scheduled'""",
                         (status, bucket, fp, description,
                          failure["prompt"], due, due, bucket, now, failure["reason"],
@@ -400,7 +409,7 @@ class PromiseStore:
 
     async def resume_image_handoff(self, context: Context, promise_id: str, *,
                                    prompt: str, source_event_id: str) -> dict:
-        """仅用户新一轮明确调整可释放内容拒绝；结果未知不能由模型释放。"""
+        """用户新一轮明确调整可重新调度；结果未知类仍不能由模型释放。"""
         await self.ensure()
         now = self.store.clock()
         generation = await self.store.get_generation(context)
@@ -411,7 +420,7 @@ class PromiseStore:
                     return {"status": "rejected", "reason": "generation_changed"}
                 row = db.execute(
                     "SELECT * FROM promises WHERE promise_id=? AND scope_key=? "
-                    "AND handoff_account_key=? AND handoff_key!=''",
+                    "AND handoff_account_key=?",
                     (promise_id, context.scope_key, context.account_key)).fetchone()
                 if not row:
                     return {"status": "missing"}
@@ -423,8 +432,7 @@ class PromiseStore:
                 kind = str(failure.get("kind") or "")
                 if kind.startswith("image_"):
                     kind = kind[6:]
-                if (kind not in {
-                        "content_rejected", "prompt_too_long", "prompt_adjustment_required"} or failure.get("use_reference")
+                if (kind not in RESUMABLE_IMAGE_FAILURES or failure.get("use_reference")
                         or not source_event_id or not is_adjustment(prompt)
                         or source_event_id == row["source_event_id"]
                         or normalize(prompt) == normalize(failure["prompt"])):
@@ -443,7 +451,8 @@ class PromiseStore:
                        bucket='马上',updated_at=?,generation=?,last_error='',retry_count=0,
                        source_event_id=?,adjustment_notice_state='',adjustment_notice_attempt=0,
                        adjustment_notice_retry_at=0,waiting_since=0,failure_class='',
-                       handoff_version=2,notification_lease_until=0,final_notice_state=''
+                       handoff_version=2,notification_lease_until=0,final_notice_state='',
+                       dispatch_exhausted_at=0
                        WHERE promise_id=?
                        AND (status='waiting' OR (status='failed' AND last_error='retry_exhausted'))""",
                     (json.dumps(failure, ensure_ascii=False), description, prompt,
@@ -541,7 +550,11 @@ class PromiseStore:
                     """UPDATE promises SET status=?,action_state=?,action_result_json=?,
                        delivered_text=?,sent_at=?,last_error=?,bucket=?,handoff_key=?,
                        adjustment_notice_state=?,updated_at=?,due_at=?,waiting_since=?,
-                       failure_class=?,handoff_version=?
+                       failure_class=?,handoff_version=?,
+                       dispatch_exhausted_at=CASE
+                         WHEN ?='waiting' THEN
+                           CASE WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END
+                         ELSE 0 END
                        WHERE promise_id=?""",
                     (status, action, json.dumps(artifact, ensure_ascii=False),
                      text if sent else "", now if sent else None, "" if sent else kind,
@@ -553,7 +566,7 @@ class PromiseStore:
                      "sent" if receipt.get("adjustment_asked") is True else row["adjustment_notice_state"],
                      now, now + 300 if ready else row["due_at"],
                      (row["waiting_since"] or now) if status == "waiting" else 0,
-                     failure_class or row["failure_class"], 2, pid))
+                     failure_class or row["failure_class"], 2, status, now, pid))
                 if sent:
                     db.execute(
                         """INSERT INTO promise_traces(trace_id,scope_key,promise_id,kind,summary,
@@ -634,7 +647,7 @@ class PromiseStore:
         def read(db):
             sql = ("SELECT promise_id,scope_key,description,status,bucket,due_at,original_due_at,"
                    "created_at,sent_at,handoff_account_key,advance_count,last_error,"
-                   "retry_count,waiting_since,updated_at,action_result_json "
+                   "retry_count,waiting_since,updated_at,action_result_json,dispatch_exhausted_at "
                    "FROM promises WHERE status IN ('scheduled','running','waiting','awaiting','unknown')")
             args: list[Any] = []
             if scope_key:
@@ -756,11 +769,13 @@ class PromiseStore:
         return await self.store._run(write)
 
     async def defer(self, promise_id: str, *, retry_at: float, error: str = "",
-                    max_retry: int = 3, no_penalty: bool = False) -> dict[str, Any]:
+                    max_retry: int = 3, no_penalty: bool = False,
+                    keep_waiting: bool = False) -> dict[str, Any]:
         """发送没成但还值得再试：回到 scheduled，并把 due_at 推后。
 
         与 failed 的区别：failed 是终态，不再尝试；defer 是“这一轮不行，
         过一会儿再来”。上下文没恢复、上游抖动、瞬时被拒都该走这里。
+        keep_waiting=True 用于图片任务：用完调度次数后保留可恢复等待态并记 2h 起点。
         """
         await self.ensure()
         now = self.store.clock()
@@ -779,19 +794,31 @@ class PromiseStore:
                 if no_penalty:
                     db.execute(
                         """UPDATE promises SET status='scheduled', due_at=?, updated_at=?,
-                           last_error=? WHERE promise_id=?""",
+                           last_error=?,dispatch_exhausted_at=0 WHERE promise_id=?""",
                         (retry_at, now, str(error or "")[:300], promise_id))
                     return {"status": "deferred", "retry_count": int(row["retry_count"] or 0)}
                 tries = int(row["retry_count"] or 0)
                 if tries >= max_retry:
-                    db.execute(
-                        """UPDATE promises SET status='failed', updated_at=?, last_error='retry_exhausted'
-                           WHERE promise_id=?""",
-                        (now, promise_id))
+                    if keep_waiting:
+                        db.execute(
+                            """UPDATE promises SET
+                                 status=CASE WHEN status='unknown' THEN 'unknown' ELSE 'waiting' END,
+                                 action_state=CASE WHEN action_state='unknown' THEN 'unknown' ELSE 'held' END,
+                                 bucket='等待调整',updated_at=?,last_error='retry_exhausted',
+                                 dispatch_exhausted_at=CASE
+                                   WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END
+                               WHERE promise_id=?""",
+                            (now, now, promise_id))
+                    else:
+                        db.execute(
+                            """UPDATE promises SET status='failed', updated_at=?, last_error='retry_exhausted'
+                               WHERE promise_id=?""",
+                            (now, promise_id))
                     return {"status": "exhausted", "retry_count": tries}
                 db.execute(
                     """UPDATE promises SET status='scheduled', due_at=?, updated_at=?,
-                       retry_count=retry_count+1, last_error=? WHERE promise_id=?""",
+                       retry_count=retry_count+1, last_error=?,dispatch_exhausted_at=0
+                       WHERE promise_id=?""",
                     (retry_at, now, str(error or "")[:300], promise_id))
                 return {"status": "deferred", "retry_count": tries + 1}
 
@@ -813,15 +840,55 @@ class PromiseStore:
                ORDER BY updated_at DESC,promise_id LIMIT 20""", (scope_key,))])
 
     async def fail_retry_exhausted(self, promise_id: str) -> bool:
-        """额度用尽：直接结束任务，不留在 waiting/待办里。"""
+        """调度次数用尽：保留可恢复等待态并记录 2h 静默取消起点。"""
         await self.ensure()
         now = self.store.clock()
         changed = await self.store._run(lambda db: db.execute(
-            """UPDATE promises SET status='failed', last_error='retry_exhausted', updated_at=?
+            """UPDATE promises SET
+                 status=CASE WHEN status='unknown' THEN 'unknown' ELSE 'waiting' END,
+                 action_state=CASE WHEN action_state='unknown' THEN 'unknown' ELSE 'held' END,
+                 last_error='retry_exhausted',
+                 dispatch_exhausted_at=CASE
+                   WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END,
+                 updated_at=CASE WHEN dispatch_exhausted_at>0 THEN updated_at ELSE ? END
                WHERE promise_id=?
-               AND status IN ('waiting','unknown','scheduled','running')""",
-            (now, promise_id)))
+               AND status IN ('waiting','unknown','scheduled','running','failed')""",
+            (now, now, promise_id)))
         return changed.rowcount == 1
+
+    async def mark_dispatch_exhausted(self, promise_id: str, *, last_error: str = "") -> bool:
+        """本轮已无下一次自动调度：记录起点；重复回执不延长 2h。"""
+        await self.ensure()
+        now = self.store.clock()
+        error = str(last_error or "")
+        changed = await self.store._run(lambda db: db.execute(
+            """UPDATE promises SET
+                 updated_at=CASE WHEN dispatch_exhausted_at>0 THEN updated_at ELSE ? END,
+                 dispatch_exhausted_at=CASE
+                   WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END,
+                 last_error=CASE WHEN ?!='' THEN ? ELSE last_error END
+               WHERE promise_id=? AND status IN ('waiting','unknown')""",
+            (now, now, error, error, promise_id)))
+        return changed.rowcount == 1
+
+    async def cancel_dispatch_exhausted_waiting(self, *, now: float,
+                                                timeout_seconds: float = 7200.0) -> int:
+        """调度耗尽后的静默取消：不发消息、保留证据并释放名额。"""
+        await self.ensure()
+
+        def write(db):
+            changed = db.execute(
+                """UPDATE promises SET status='cancelled',bucket='超时取消',
+                   last_error='dispatch_exhausted_timeout',updated_at=?
+                   WHERE (status IN ('waiting','unknown')
+                          OR (status='failed' AND last_error='retry_exhausted'))
+                     AND dispatch_exhausted_at>0
+                     AND dispatch_exhausted_at<=?""",
+                (now, now - timeout_seconds))
+            return changed.rowcount
+
+        result = await self.store._run(write)
+        return int(result or 0)
 
     async def reclaim(self, promise_id: str) -> dict[str, Any]:
         """把卡在 running/unknown 的行拉回 scheduled，供重启后自愈。"""
@@ -940,7 +1007,8 @@ class PromiseStore:
                                            'prompt_adjustment_required','provider_error',
                                            'result_unknown','delivery_unknown','quota_exhausted',
                                            'rate_limited','image_action_unknown','action_interrupted',
-                                           'image_rejected','image_unavailable','waiting_timeout'))
+                                           'image_rejected','image_unavailable','waiting_timeout',
+                                           'retry_exhausted'))
                        OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout')
                            AND handoff_key!='')
                      )
@@ -993,6 +1061,7 @@ class PromiseStore:
                 """UPDATE promises SET status='failed',bucket='等待超时',updated_at=?,
                    last_error='waiting_timeout'
                    WHERE status IN ('waiting','unknown')
+                   AND dispatch_exhausted_at=0
                    AND CASE WHEN waiting_since>0 THEN waiting_since ELSE updated_at END<=?""",
                 (now, now - timeout_seconds))
             return changed.rowcount

@@ -34,6 +34,8 @@ RETRY_BACKOFF = 300.0
 MAX_RETRY = 5
 # 会话不在内存时多久再试。用户一说话 source 就回来，所以不必等太久。
 CONTEXT_WAIT = 60.0
+# 本轮已无下一次自动调度后，静默保留 2 小时等待用户手动调整；到期不发消息取消。
+DISPATCH_EXHAUSTED_GRACE = 7200.0
 
 
 def strip_marks(text: str) -> tuple[str, list[tuple[str, str]], list[str]]:
@@ -197,8 +199,11 @@ class PromiseService:
                 "reason": row.get("last_error", ""),
                 "retry_count": row.get("retry_count", 0),
                 "can_cancel": row["status"] != "running",
-                "waiting_deadline": ((row.get("waiting_since") or row["updated_at"]) + self.wait_timeout
-                                     if row["status"] in ("waiting", "unknown") else None),
+                "waiting_deadline": (
+                    (row["dispatch_exhausted_at"] + DISPATCH_EXHAUSTED_GRACE
+                     if row.get("dispatch_exhausted_at") else
+                     (row.get("waiting_since") or row["updated_at"]) + self.wait_timeout)
+                    if row["status"] in ("waiting", "unknown") else None),
             } for row in rows],
         }
 
@@ -345,6 +350,10 @@ class PromiseService:
     async def _run_due(self, now: float | None, *, limit: int) -> int:
         await self.heal()
         moment = self.store.clock() if now is None else float(now)
+        cancelled = await self.promises.cancel_dispatch_exhausted_waiting(
+            now=moment, timeout_seconds=DISPATCH_EXHAUSTED_GRACE)
+        if cancelled:
+            logger.warning("[LE-promise] 调度耗尽静默取消=%d", cancelled)
         expired = await self.promises.expire_waiting(now=moment, timeout_seconds=self.wait_timeout)
         if expired:
             logger.warning("[LE-promise] 等待超时 结束=%d", expired)
@@ -525,6 +534,7 @@ class PromiseService:
                                     else "result_unknown")
                 # 超时、丢图或未知回执不证明上游未执行，不能换 ID 再收费。
                 await self.promises.hold_image_failure(context, promise_id, artifact, state="unknown")
+                await self.promises.mark_dispatch_exhausted(promise_id)
                 return False
             if status == "waiting":
                 await self.promises.move(
@@ -545,7 +555,7 @@ class PromiseService:
                     "rate_limited", "provider_transient"} or failure_class in {
                     "rate_limited", "provider_transient"}
                 if failure_class == "policy_rejected":
-                    # 451/内容安全不自动重画；直接进入“调整还是算了”终态。
+                    # 451/内容安全不自动重画；保留等待态并进入 2h 静默期。
                     await self.promises.fail_retry_exhausted(promise_id)
                     current = await self.promises.get(promise_id) or {}
                     await self._ask_adjustment(current)
@@ -561,6 +571,7 @@ class PromiseService:
                     else:
                         await self.promises.fail_retry_exhausted(promise_id)
                     return False
+                await self.promises.mark_dispatch_exhausted(promise_id)
                 if outcome.get("reason"):
                     if current and current["status"] == "waiting":
                         await self._ask_adjustment(current)
@@ -574,14 +585,12 @@ class PromiseService:
                 artifact = {}
             max_retry = (self.retry_limit if artifact.get("handoff_version") == 2 else
                          max(0, self.retry_limit - int(artifact.get("prompt_retry_count") or 0)))
-            result = await self.promises.defer(
+            # keep_waiting：次数用尽后保留可恢复等待态并写入 2h 起点，不再直接落 failed。
+            await self.promises.defer(
                 promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,
                 error=str(outcome.get("reason") or "image_" + str(status)),
                 no_penalty=outcome.get("reason") == "image_executor_version",
-                max_retry=max_retry)
-            if result.get("status") == "exhausted":
-                # 额度用尽就是失败终态；不再 hold 成 waiting/待办。
-                artifact.update(kind="image_" + str(status), retry_exhausted=True)
+                max_retry=max_retry, keep_waiting=True)
             return False
         try:
             composed = await self._compose(context, row)

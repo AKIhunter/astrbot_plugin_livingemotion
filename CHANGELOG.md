@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本规范：热修与小补丁只升第三位，兼容新增升第二位，破坏性变更升第一位。
 
+## 0.14.18 - 2026-12-18
+
+### 🐛 修复
+
+- **调度耗尽后 2 小时静默取消**：`promises` 新增 `dispatch_exhausted_at`，仅在图片任务本轮不再有下一次自动调度时写入（可重试失败 `retry_count` 耗尽、LH 返回 `exhausted`/`prompt_retry_exhausted`、以及本来就无自动重试路径的 `provider_error`/`quota_exhausted`/`result_unknown`/`delivery_unknown` 等）；`retry_count` 不伪造递增，纯首次交接未经 LE 调度的等待仍走 24 小时。
+- **静默收尾**：调度耗尽后保留原请求证据与等待态，固定 2 小时（7200 秒，不加配置项）到期转 `cancelled / 超时取消 / dispatch_exhausted_timeout`，不调用模型、不发消息、释放名额；在 `expire_waiting()` 前处理，24 小时超时不再抢占已耗尽任务。
+- **用户改动可恢复明确未开始的失败**：`followup_id` / `resume_image_handoff()` 成功时重置 `retry_count=0`、`dispatch_exhausted_at=0`、`waiting_since=0`、`prompt_retry_count=0`、`adjustment_round+1`，重新 `scheduled→running`，LH 从 0 重走改写/审图；新增允许 `provider_error`、`rate_limited`、`quota_exhausted` 及原有内容类白名单恢复，`result_unknown`/`delivery_unknown`/`image_action_unknown`/`action_interrupted` 继续禁止；提示词契约同步说明新口径。
+- **等待项与面板显示**：提示词列出等待项时标注“本轮调度次数已用完，等待用户调整”；承诺面板与 `view()` 的 `waiting_deadline` 对耗尽项显示 2 小时期限。
+
+### ✅ 验证
+
+- 新增 `tests/integration/test_promise_dispatch_exhausted.py` 覆盖各失败分支、重试预算未耗尽不计时、静默取消不发消息、用户改动重置并重新调度、新轮次重新起算、未知/中断类禁止恢复、重复回执不延期、重启恢复、旧库迁移与 API 恢复；更新承诺契约、调整追问、真实 LH 映射与面板回归测试。
+- 全量离线测试 3107 项通过（环境缺少 `PyJWT(jwt)` 的既有诊断包用例除外）；真实 LH 映射集成测试 26 项通过；文档校验 PASS。
+
 ## 0.14.17 - 2026-12-15
 
 ### 🐛 修复

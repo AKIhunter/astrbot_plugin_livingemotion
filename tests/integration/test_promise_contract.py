@@ -90,3 +90,35 @@ async def test_contract_absent_when_promise_disabled(tmp_path):
         assert "记账规则" not in joined
     finally:
         await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_contract_marks_exhausted_waiting_and_allows_confirmed_not_started_resume(tmp_path):
+    """调度耗尽的等待项要提示 2h 收尾，并允许用户改动后恢复明确未开始的失败。"""
+    app, _, _, _ = await at_time(tmp_path, 10, 0, config={
+        "night_schedule_enabled": False, "promise_enabled": True,
+    })
+    try:
+        message = FinalMessage(identifier="contract-wait", body="画一张窗边的猫")
+        await app.on_message(message)
+        context = Context.from_dict(message.extra["livingemotion:context"])
+        service = app._promises()
+        created = await service.promises.create(
+            context, description="生图：窗边的猫", note="窗边的猫",
+            bucket="马上", due_at=service.store.clock() + 60, source_event_id="source")
+        now = service.store.clock()
+        await service.store._run(lambda db: db.execute(
+            "UPDATE promises SET status='waiting',action_state='held',"
+            "last_error='retry_exhausted',dispatch_exhausted_at=?,waiting_since=? "
+            "WHERE promise_id=?", (now, now, created["promise_id"])))
+        request = SimpleNamespace(extra_user_content_parts=[])
+        probe = FinalMessage(identifier="contract-wait-2")
+        await app.on_llm_request(probe, request)
+        joined = "\n".join(
+            str(getattr(part, "text", "")) for part in request.extra_user_content_parts)
+        assert "本轮调度次数已用完，等待用户调整" in joined
+        assert "重新计算调度次数" in joined
+        assert "明确未开始的失败可以这样恢复" in joined
+        assert "结果未知、发送未知及无法确认是否已开始的结果仍须核对" in joined
+    finally:
+        await app.terminate()
