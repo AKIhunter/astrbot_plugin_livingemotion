@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.18-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.19-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,10 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.18` (2026-12-18)
+Current version: `v0.14.19` (2026-12-18)
 
+- Settings layout unification: paired start/end time and min/max range fields (do-not-disturb, active hours, nap, overnight fatigue, weather fetch window, emotion quiet hours, snooze range, random wait range) merge into one setting with two inputs; cross-midnight windows are labelled "to next day", ranges spell out minimum/maximum. Booleans become switches, units become input suffixes, and explanations move into the "?" bubble.
+- Night settings switch to five tabs (schedule, energy, wake, catch-up, closing) in a fixed-height container: all panels render once and switching only toggles visibility, with no jump and the last tab remembered. Cards share one neutral surface, border and radius with 28px card padding, 18px above/below dividers, and dividers softened to 58% opacity.
 - When an image promise has no further automatic dispatch (retry count exhausted, LH returned `exhausted`, or failures that never auto-retry), it stays resumable for a fixed 2-hour grace period and is then silently cancelled without messages, releasing its slot; first-time handoff waits keep the 24-hour window.
 - After the user provides a new scene or specific change, `followup_id` can resume failures clearly known not to have started (content rejection, interface error, rate limit, quota exhaustion), resetting the dispatch count and rescheduling; unknown outcomes, delivery-unknown and interrupted runs still require verification and cannot be force-resumed.
 - Unique relationships in diaries use the fifth-tier custom name first, then the first short phrase of the relationship note or the QQ nickname. Settings made after the day's chat still apply, and notes on ordinary relationships are never treated as names.
