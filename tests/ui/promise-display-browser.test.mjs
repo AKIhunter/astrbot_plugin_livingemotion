@@ -44,6 +44,16 @@ try {
         { promise_id: "unknown-time", status: "scheduled", description: "时间缺失的约定",
           bucket_label: "稍后", created_at: "bad-value", due_at: null, original_due_at: null,
           eta_seconds: null, target_id: "10001", target_label: "QQ号" },
+        { promise_id: "retrying", status: "scheduled", description: "被拒后自动重排的图片",
+          reason: "content_rejected", bucket_label: "自动重试", created_at: base - 150,
+          due_at: base + 60, original_due_at: base + 60, eta_seconds: 60,
+          retry_count: 1, prompt_retry_count: 2, retry_limit: 5,
+          target_id: "10001", target_label: "QQ号", can_cancel: true },
+        { promise_id: "exhausted", status: "waiting", description: "重试用尽的图片",
+          reason: "retry_exhausted", bucket_label: "等待调整", created_at: base - 140,
+          due_at: base - 10, original_due_at: base + 10, eta_seconds: null, sent_at: null,
+          retry_count: 5, prompt_retry_count: 0, retry_limit: 5,
+          waiting_deadline: base + 3600, target_id: "10001", target_label: "QQ号", can_cancel: true },
       ];
       const payload = () => ({
         enabled: true, total: items.length,
@@ -71,7 +81,7 @@ try {
     await page.locator("[data-section=behavior]").click();
     const cards = page.locator(".promise-card");
     await cards.first().waitFor();
-    assert.equal(await cards.count(), 4);
+    assert.equal(await cards.count(), 6);
     const soon = page.locator('[data-promise-id="soon"]');
     assert.equal(await soon.locator(".promise-bucket").textContent(), "档位 5 分钟后");
     assert.equal(await soon.locator(".promise-created").textContent(), `创建 ${expected(baseNow - 100)}`);
@@ -86,6 +96,18 @@ try {
     assert.equal(await held.locator(".promise-bucket").textContent(), "档位 等待核对");
     assert.equal(await held.locator(".promise-eta-unknown").textContent(), "时间未知");
     assert.equal(await held.locator(".error-text").count(), 0);
+    const retrying = page.locator('.promise-card[data-promise-id="retrying"]');
+    assert((await retrying.innerText()).includes("自动重排中"));
+    assert.equal(await retrying.locator(".promise-bucket").textContent(), "档位 自动重试");
+    const retryingText = await retrying.textContent();
+    assert(retryingText.includes("正在后台自动重新生成提示词重试"));
+    assert(retryingText.includes("自动重排 1 / 5 次 · 本轮改词 2 次"));
+    const exhausted = page.locator('.promise-card[data-promise-id="exhausted"]');
+    assert((await exhausted.innerText()).includes("等待调整需求"));
+    assert.equal(await exhausted.locator(".promise-bucket").textContent(), "档位 等待调整");
+    const exhaustedText = await exhausted.textContent();
+    assert(exhaustedText.includes("自动重试已经全部失败"));
+    assert(!exhaustedText.includes("retry_exhausted"));
     const done = page.locator('[data-promise-id="done"]');
     assert.equal(await done.locator(".promise-sent").textContent(), `已发送 ${expected(baseNow - 90)}`);
     assert.equal(await done.locator(".promise-eta").count(), 0);
