@@ -96,12 +96,12 @@ try {
     assert.equal(await held.locator(".promise-bucket").textContent(), "档位 等待核对");
     assert.equal(await held.locator(".promise-eta-unknown").textContent(), "时间未知");
     assert.equal(await held.locator(".error-text").count(), 0);
-    const retrying = page.locator('[data-promise-id="retrying"]');
+    const retrying = page.locator('.promise-card[data-promise-id="retrying"]');
     assert((await retrying.innerText()).includes("自动重排中"));
     assert.equal(await retrying.locator(".promise-bucket").textContent(), "档位 自动重试");
     assert((await retrying.locator(".promise-reason").innerText()).includes("正在后台自动重新生成提示词重试"));
     assert((await retrying.innerText()).includes("自动重排 1 / 5 次 · 本轮改词 2 次"));
-    const exhausted = page.locator('[data-promise-id="exhausted"]');
+    const exhausted = page.locator('.promise-card[data-promise-id="exhausted"]');
     assert((await exhausted.innerText()).includes("等待调整需求"));
     assert.equal(await exhausted.locator(".promise-bucket").textContent(), "档位 等待调整");
     assert((await exhausted.locator(".promise-reason").innerText()).includes("自动重试已经全部失败"));
