@@ -116,6 +116,12 @@ function goTo(host, group, selector) {
   const section = host.settings.querySelector(`[data-task-group="${group}"]`);
   if (!section) return; // 找不到分区时 jumpToSettingsGroup 已给出控制台提示。
   const target = section.querySelector(selector);
+  // 长夜等分组按子分区做成了页签：目标在非当前页签的隐藏面板里时先切过去，
+  // 否则 hidden + inert 的元素无法获得焦点（补课/收尾模型行会点不到）。
+  const nightPanel = target?.closest?.(".night-panel");
+  if (nightPanel?.hidden) {
+    section.querySelector(`[data-night-tab="${nightPanel.dataset.subsection}"]`)?.click();
+  }
   // 目标可能藏在默认收起的 details 里；先展开祖先，再滚动和聚焦。
   for (let parent = target; parent; parent = parent.parentElement) {
     if (parent.tagName === "DETAILS") parent.open = true;
