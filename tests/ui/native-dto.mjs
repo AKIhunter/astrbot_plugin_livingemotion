@@ -1638,8 +1638,8 @@ export const nativeDTO = {
         "type": "integer",
         "advanced": false,
         "help": "初次失败后的自动重试次数。",
-        "details": "在「设置 → 承诺代办」设置整数0–10，默认5；0关闭自动重试。图片改词次数取LH→AI生图设置与LE剩余预算的较小值；限流等延迟重试也占LE预算。结果未知不补发，用尽后等待调整、核对或取消。",
-        "example": "LE设10且LH设10，可在初次明确失败后最多自动重试10次；LH保留默认2时改词最多2次。",
+        "details": "在「设置 → 承诺代办」设置整数0–10，默认5；0关闭自动重试。图片被内容审核拒绝后会在后台自动重排：每轮重新调度 LH 重新起稿并生图，每轮 LH 改词次数取 LH 上限与 LE 剩余预算的较小值（剩余预算随重试递减）；限流等延迟重试也占 LE 预算。策略拒绝、参考图、提示词模型不可用及未知结果不自动重排，等待调整、核对或取消。",
+        "example": "LE设3且LH设10时，初次加最多3次重排，每轮改词预算依次为3/2/1/0次；LE设5且LH保留默认2时，每轮最多改词2次。",
         "parent": "promise_enabled",
         "level": 1,
         "min": 0,
@@ -4789,8 +4789,8 @@ export const nativeDTO = {
           "type": "integer",
           "advanced": false,
           "help": "初次失败后的自动重试次数。",
-          "details": "在「设置 → 承诺代办」设置整数0–10，默认5；0关闭自动重试。图片改词次数取LH→AI生图设置与LE剩余预算的较小值；限流等延迟重试也占LE预算。结果未知不补发，用尽后等待调整、核对或取消。",
-          "example": "LE设10且LH设10，可在初次明确失败后最多自动重试10次；LH保留默认2时改词最多2次。",
+          "details": "在「设置 → 承诺代办」设置整数0–10，默认5；0关闭自动重试。图片被内容审核拒绝后会在后台自动重排：每轮重新调度 LH 重新起稿并生图，每轮 LH 改词次数取 LH 上限与 LE 剩余预算的较小值（剩余预算随重试递减）；限流等延迟重试也占 LE 预算。策略拒绝、参考图、提示词模型不可用及未知结果不自动重排，等待调整、核对或取消。",
+          "example": "LE设3且LH设10时，初次加最多3次重排，每轮改词预算依次为3/2/1/0次；LE设5且LH保留默认2时，每轮最多改词2次。",
           "parent": "promise_enabled",
           "level": 1,
           "min": 0,
@@ -8850,14 +8850,14 @@ export const nativeDTO = {
   }
 };
 export const nativeDTOEvidence = {
-  "captured_at": "2026-12-25T18:43:22.586743+00:00",
+  "captured_at": "2026-12-25T19:23:24.661912+00:00",
   "field_count": 143,
   "scope": "real Console DTO / synthetic host / temporary database",
   "sources_sha256": {
     "config.py": "dac65d9cba9f9aa0a77b479b32c1f1363714dc416c5967cbf2c2d14357ff2f88",
     "contracts.py": "8467e5dfa39b46e176544e453564ed323ce1f64af10fde934a538ea5a3ea6df6",
     "runtime/console.py": "b0ab181a54c1eee3b4ceea1472b604c43841832c94247e6d1f2684a19c61be02",
-    "runtime/config_help.py": "7ae800e39e9fe8ea6e024c4e19ab3c272a81d2cd960f0d7ea6c723650fc65ca6",
+    "runtime/config_help.py": "0d58cea10e3fdbb9f0aaac8318b2af13d0765f6aea45bc828f58eda0ba541d2b",
     "runtime/router_provider.py": "a8c3067363cfb07dd1c2aa571035fcd611e86c11ccde4477858db54596baf6c0",
     "storage/schema.py": "096a90b582af5d6694f957ff4df29a8d6230fa5dc880f8bff5fd33c2eba17115",
     "storage/sqlite.py": "94329e921ad047c1f310d86a4e9ba679ce25884629dc9323a199e51935728670",

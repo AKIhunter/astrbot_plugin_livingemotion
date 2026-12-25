@@ -161,8 +161,8 @@ async def test_due_rejection_redrafts_without_asking(scenario):
     assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
     saved = json.loads(row["action_result_json"])
-    assert (row["status"], row["action_state"], row["last_error"]) == (
-        "scheduled", "retry_ready", "content_rejected")
+    assert (row["status"], row["action_state"], row["last_error"], row["bucket"]) == (
+        "scheduled", "retry_ready", "content_rejected", "自动重试")
     assert saved["kind"] == "content_rejected" and saved["prompt_retry_count"] == 0
     assert saved["prompt"] == "窗边的猫"
     notice.assert_not_awaited()
@@ -366,13 +366,14 @@ async def test_repeated_rejection_redrafts_until_le_budget_runs_out(scenario):
         "status": "failed", "failure": failure()})
     assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
-    assert (row["status"], row["action_state"], row["retry_count"]) == (
-        "scheduled", "retry_ready", 1)
+    assert (row["status"], row["action_state"], row["retry_count"], row["bucket"]) == (
+        "scheduled", "retry_ready", 1, "自动重试")
     notice.assert_not_awaited()
     s.clock[0] += 301
     await s.service.run_due()
     row = await s.service.promises.get(pid)
-    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert (row["status"], row["last_error"], row["bucket"]) == (
+        "waiting", "retry_exhausted", "等待调整")
     assert s.peer.generate_deferred_image.await_count == 2
     notice.assert_awaited_once()
     text = notice.call_args.args[1]

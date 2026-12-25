@@ -233,7 +233,8 @@ class ImagePromiseAction:
                             and isinstance(prior, dict) and prior.get("uses_character_card")):
                         # 沿用首发“是否使用固定人物卡”的判定，避免重调度丢人物卡
                         redraft["uses_character_card"] = True
-                    saved = await store.hold_image_request(context, pid, redraft, state="retry_ready")
+                    saved = await store.hold_image_request(
+                        context, pid, redraft, state="retry_ready", bucket="自动重试")
                     reason = kind
                 elif kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}:
                     saved = await store.hold_image_request(context, pid, failure)

@@ -728,11 +728,13 @@ function renderPreview(root) {
   if (list(preview.candidates).length) root.append(clientList(list(preview.candidates), candidate, ""));
 }
 // 取消只停止后续履行，未知请求记录仍然保留。
+const PROMISE_REPAIR_REASONS = ["content_rejected", "prompt_too_long", "prompt_adjustment_required"];
 function promiseStatus(item) {
   if (["waiting", "unknown"].includes(item.status)) return t(
-    ["content_rejected", "prompt_too_long", "prompt_adjustment_required"].includes(item.reason)
+    PROMISE_REPAIR_REASONS.includes(item.reason) || (item.status === "waiting" && item.reason === "retry_exhausted")
       ? "等待调整需求" : "等待核对结果");
   if (item.status === "running") return t("执行中");
+  if (item.status === "scheduled" && PROMISE_REPAIR_REASONS.includes(item.reason)) return t("自动重排中");
   return t(item.reason ? "等待重试" : "待执行");
 }
 const PROMISE_TICK_SECONDS = 15;
@@ -820,10 +822,16 @@ function renderPromisePanel(data) {
     const body = node("div", undefined, "promise-body");
     body.append(node("p", controlled(String(item.description || "")), "promise-desc"));
     if (item.reason) {
+      const retrying = item.status === "scheduled" && PROMISE_REPAIR_REASONS.includes(item.reason);
       const reasons = {
-        content_rejected: "图片服务拒绝了这次画面请求，等待调整。",
-        prompt_too_long: "画面描述过长，等待简化。",
+        content_rejected: retrying
+          ? "图片服务拒绝了这次画面请求，正在后台自动重新生成提示词重试。"
+          : "图片服务拒绝了这次画面请求，等待调整画面后再试。",
+        prompt_too_long: retrying
+          ? "画面描述过长，正在后台自动重新生成更简短的提示词重试。"
+          : "画面描述过长，等待简化后再试。",
         prompt_adjustment_required: "画面需要调整，等待确认。",
+        retry_exhausted: "自动重试已经全部失败，这次没拍成；可以修改画面后再试，或取消。",
         result_unknown: "生成结果不明，等待核对。",
         delivery_unknown: "发送结果不明，等待核对。",
         rate_limited: "图片服务限流，等待重试。",
@@ -833,10 +841,12 @@ function renderPromisePanel(data) {
     if (Number(item.advance_count) > 0) {
       body.append(node("p", t("已提前 {0} 次", [item.advance_count]), "hint"));
     }
-    body.append(node("p", t("自动重试 {0} / {1}", [
-      Number(item.retry_count || 0) + Number(item.prompt_retry_count || 0),
-      item.retry_limit ?? state.data?.config?.values?.promise_retry_limit ?? 5,
-    ]), "hint"));
+    const rounds = Number(item.retry_count || 0);
+    const promptRetries = Number(item.prompt_retry_count || 0);
+    const retryLimit = item.retry_limit ?? state.data?.config?.values?.promise_retry_limit ?? 5;
+    body.append(node("p", promptRetries > 0
+      ? t("自动重排 {0} / {1} 次 · 本轮改词 {2} 次", [rounds, retryLimit, promptRetries])
+      : t("自动重排 {0} / {1} 次", [rounds, retryLimit]), "hint"));
     if (item.waiting_deadline) body.append(node("p",
       t("等待截止 {0}", [promiseTime(item.waiting_deadline)]), "hint"));
     const cancel = button(t("取消后续处理"), () => runAction("promise.cancel", item));

@@ -847,6 +847,8 @@ class PromiseStore:
             """UPDATE promises SET
                  status=CASE WHEN status='unknown' THEN 'unknown' ELSE 'waiting' END,
                  action_state=CASE WHEN action_state='unknown' THEN 'unknown' ELSE 'held' END,
+                 bucket=CASE WHEN status='unknown' THEN bucket
+                   WHEN bucket='自动重试' THEN '等待调整' ELSE bucket END,
                  last_error='retry_exhausted',
                  dispatch_exhausted_at=CASE
                    WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END,
@@ -975,7 +977,7 @@ class PromiseStore:
         return await self.store._run(read)
 
     async def hold_image_request(self, context: Context, promise_id: str, failure: dict,
-                                 *, state: str = "held") -> bool:
+                                 *, state: str = "held", bucket: str = "等待调整") -> bool:
         """到期生图的内容拒绝也建立原任务恢复入口，不另建一条待办。"""
         await self.ensure()
         request_id = str(failure.get("request_id") or stable_key(
@@ -985,13 +987,13 @@ class PromiseStore:
 
         def write(db):
             changed = db.execute(
-                """UPDATE promises SET status='waiting',bucket='等待调整',
+                """UPDATE promises SET status='waiting',bucket=?,
                    last_error=?,action_state=?,action_result_json=?,
                    handoff_key=?,handoff_account_key=?,adjustment_notice_state=?,
                    adjustment_notice_attempt=0,adjustment_notice_retry_at=0,updated_at=?,
                    waiting_since=?
                    WHERE promise_id=? AND scope_key=? AND status='running'""",
-                (str(failure.get("kind") or "content_rejected"), str(state), payload, request_id, context.account_key,
+                (str(bucket), str(failure.get("kind") or "content_rejected"), str(state), payload, request_id, context.account_key,
                  "sent" if failure.get("adjustment_asked") is True else "",
                  self.store.clock(), self.store.clock(), promise_id, context.scope_key))
             return changed.rowcount == 1
