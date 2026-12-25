@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.23-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.24-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,7 +136,10 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.23` (2026-12-26)
+Current version: `v0.14.24` (2026-12-26)
+
+- The promise panel now counts rescheduled attempts separately from prompt edits within a round. It shows when a retry is in progress and when you can revise or cancel the request.
+- Onboarding opens the correct night settings tab before focusing the catch-up or closing model.
 
 - When an image promise is rejected for content review, LE now reschedules it in the background (each round asks LH to redraft a fresh prompt and generate again) and only tells the user once after all retries are exhausted, instead of stopping to ask whether to adjust; policy rejections, reference-image requests, unavailable prompt models and unknown results keep the previous pause behavior.
 - Affectionate or teasing terms in intimate, sexual role-play or flirting contexts (such as "真是小骚货" or "骚逼 我想要了") are no longer misclassified as hurt or direct devaluation; during model refinement they map back to shyness (`shyness` / `warm_attention`). Statements that genuinely deny worth or the relationship (such as "你就是个废物", "滚" or "我不需要你了") still count as hurt.
