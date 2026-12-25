@@ -651,6 +651,59 @@ def test_expression_budget_keeps_valid_json_and_old_keys(le_event):
             "context_emotions"]) == 1
 
 
+@pytest.mark.parametrize("body,history", [
+    ("真是小骚货", ("真可爱  今晚上更想要你了", "不会  今晚攒不少精液给你宝贝")),
+    ("骚逼 我想要了", ("行 给你留两个  剩下四颗我吃 软的我先挑你那两颗自己看着点 别放软了又怪我",)),
+    ("嗯，我操死你，宝贝，让你高潮", ("今天要操你的骚穴", "嗯，宝贝拍的照片呢？")),
+])
+def test_intimate_context_reclassifies_hurt_tease_as_shyness(le_event, body, history):
+    event = replace(le_event, source_id="source-intimate", body=body, occurred_at=1798097814.0)
+    appraisal = ContextAppraisal("hurt", "direct_devaluation", body, confidence=.84, strength=.66)
+    result = apply_deferred_context_emotions(
+        None, event, Relationship(score=1000), now=event.occurred_at + 17.0,
+        appraisals=(appraisal,), recent_dialogue=history)
+    assert result["applied"]
+    row = result["state"]["items"][0]
+    assert row["kind"] == "shyness" and row["cause_code"] == "warm_attention"
+    assert row["confidence"] == .84
+    assert row["evidence_refs"] == [event.idempotency_key]
+    assert row["intensity"] == pytest.approx(min(.60, .66 * .84) * 2 ** (-17.0 / 480))
+
+
+def test_intimate_tease_without_intimate_context_or_relationship_stays_hurt(le_event):
+    event = replace(le_event, source_id="source-neutral", body="真是小骚货",
+                    occurred_at=1798097900.0)
+    appraisal = ContextAppraisal("hurt", "direct_devaluation", "真是小骚货",
+                                 confidence=.84, strength=.66)
+    low = apply_deferred_context_emotions(
+        None, event, Relationship(score=300), now=event.occurred_at + 1.0,
+        appraisals=(appraisal,), recent_dialogue=("我们继续排查路由超时。",))
+    assert low["state"]["items"][0]["kind"] == "hurt"
+    # 即使关系亲近，前面是明确技术/中性对话且当前没有调情或欲望信号，也不强行归为害羞。
+    neutral = apply_deferred_context_emotions(
+        None, replace(event, body="你这个人真是小骚货"), Relationship(score=1000),
+        now=event.occurred_at + 1.0, appraisals=(appraisal,),
+        recent_dialogue=("我们继续排查路由超时和证书续期的问题。", "先看配置文件，再看超时参数。"))
+    assert neutral["state"]["items"][0]["kind"] == "hurt"
+
+
+@pytest.mark.parametrize("body", [
+    "你就是个废物", "你真没用", "滚开", "我不需要你了", "你的存在对我没有任何价值",
+])
+def test_intimate_context_never_exempts_real_devaluation(le_event, body):
+    event = replace(le_event, source_id="source-real-hurt", body=body,
+                    occurred_at=1798098000.0)
+    appraisal = ContextAppraisal("hurt", "direct_devaluation", body,
+                                 confidence=.9, strength=.8)
+    result = apply_deferred_context_emotions(
+        None, event, Relationship(score=1000), now=event.occurred_at + 1.0,
+        appraisals=(appraisal,),
+        recent_dialogue=("真可爱  今晚上更想要你了", "不会  今晚攒不少精液给你宝贝"))
+    assert result["applied"]
+    assert result["state"]["items"][0]["kind"] == "hurt"
+    assert result["state"]["items"][0]["cause_code"] == "direct_devaluation"
+
+
 def test_seeded_timing_sequences_remain_bounded_and_never_renew(le_event):
     rng = random.Random(20261116)
     state, at, deadline = None, 0, None

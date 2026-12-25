@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.21-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.22-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.21` (2026-12-25)
+Current version: `v0.14.22` (2026-12-25)
 
+- Affectionate or teasing terms in intimate, sexual role-play or flirting contexts (such as "真是小骚货" or "骚逼 我想要了") are no longer misclassified as hurt or direct devaluation; during model refinement they map back to shyness (`shyness` / `warm_attention`). Statements that genuinely deny worth or the relationship (such as "你就是个废物", "滚" or "我不需要你了") still count as hurt.
 - Proactive prompts now include the current local time with its IANA timezone, readable local timestamps and relative ages for historical materials (such as "about 15 hours ago" or "two days ago"), and local timestamps for recent dialogue. The model uses them to tell the present from the past instead of treating last night's or older state as current.
 - When several image promises are waiting for adjustment and the user explicitly delegates the choice of which picture or new pose to the assistant (for example "你自己换一个摆法" / "你来挑"), the item passed by the tool can be resumed; if the user neither names an item nor authorizes the assistant to choose, explicit selection is still required so the model cannot pick an arbitrary item.
 - Settings layout unification: paired start/end time and min/max range fields (do-not-disturb, active hours, nap, overnight fatigue, weather fetch window, emotion quiet hours, snooze range, random wait range) merge into one setting with two inputs; cross-midnight windows are labelled "to next day", ranges spell out minimum/maximum. Booleans become switches, units become input suffixes, and explanations move into the "?" bubble.

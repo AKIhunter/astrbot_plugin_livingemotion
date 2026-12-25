@@ -101,6 +101,42 @@ _WARM = re.compile(
     r"|(?:亲亲|抱抱|抱一下|贴贴|蹭蹭|摸摸头|揉揉头)你")
 _WARM_TECH = re.compile(r"代码|方案|文档|逻辑|思路|分析|回答|文章|设计|功能|接口|实现|配置|报告")
 _WARM_DENIAL = re.compile(r"你.{0,3}(?:不|没|并非).{0,3}(?:可爱|迷人)|我.{0,3}不喜欢你|不.{0,3}看着你")
+# 亲密/性调情语境辅助：只用于把模型误判成 hurt 的亲昵称呼归回 shyness，
+# 以及拦截没有真实贬低谓词的 hurt；不替代模型的语义判断。
+_INTIMATE_SCENE_CUE = re.compile(
+    r"宝贝|喜欢你|爱你|亲亲|抱抱|抱一下|贴贴|蹭蹭|摸摸头|揉揉头|"
+    r"想(?:要)?你|更想要|想要了|硬了|湿了|精液|射了|射给|高潮|"
+    r"操(?:你|死|我)|插(?:你|进|我)|骚(?:货|逼|穴)|小骚货|乳头|做爱|内衣"
+)
+_INTIMATE_TEASE = re.compile(
+    r"小?骚(?:货|逼|穴)|真可爱|宝贝|想要(?:你|了)|硬了|湿了|"
+    r"操(?:你|死|我)|插(?:你|进|我)|小坏蛋|小色(?:鬼|狼)"
+)
+_INTIMATE_DIRECT = re.compile(
+    r"想要(?:你|了)?|想(?:你|要)|更想要|硬了|湿了|喜欢|爱你|亲亲|抱抱|贴贴|宝贝"
+)
+_DEVALUE = re.compile(
+    r"没用|废物|垃圾|白痴|蠢货|一无是处|傻逼|下贱|贱货|畜生|狗东西|"
+    r"滚(?:蛋|开|远点)?|不需要你|不要你|没(?:有)?(?:价值|意义|用处?)|"
+    r"讨厌你|恶心|闭嘴|去死|你算什么东西|别(?:再)?(?:烦我|来找我)|"
+    r"离开我|消失|烦(?:死|透)?|受够"
+)
+
+
+def _intimate_scene(recent_dialogue, event, relationship, state, relationship_note,
+                    dialogue_boundary=False):
+    """先看前置对话与关系是否处于亲密/性调情语境，且没有设限或拒绝。"""
+    if relationship.score < 510:
+        return False
+    if (state.get("boundary", dialogue_boundary)
+            or _boundary_directive(event.body) is not None
+            or _BOUNDARY.search(relationship_note)):
+        return False
+    if any(isinstance(value, str) and _INTIMATE_SCENE_CUE.search(value)
+           for value in recent_dialogue):
+        return True
+    return (relationship.score >= 760 and bool(_INTIMATE_SCENE_CUE.search(event.body))
+            and bool(_INTIMATE_DIRECT.search(event.body)))
 _HELP_ACK = re.compile(r"^(?:我(?:真的)?)?(?:谢谢你|感谢你|多谢你)(?:刚才|之前|上次|昨天|这次)?"
                        r"帮(?:了|过)?我([^，,、：:]{0,80})(?=[，,、：:]|$)")
 _HELP_RESTORED = re.compile(
@@ -495,7 +531,7 @@ def local_appraisals(event, relationship, state, *, relationship_note="", bounda
 
 def parse_context_appraisals(value, event, relationship, state, *,
                              support_refs=(), relationship_note="", help_refs=None,
-                             dialogue_boundary=False):
+                             dialogue_boundary=False, recent_dialogue=()):
     """Validate evidence; a ref-to-text mapping also verifies named retractions."""
     if isinstance(value, str):
         from .emotion import _unique_object
@@ -525,6 +561,8 @@ def parse_context_appraisals(value, event, relationship, state, *,
     else:
         help_refs = set(help_topics) & allowed_refs
     seen_kinds = set()
+    intimate = _intimate_scene(recent_dialogue, event, relationship, state,
+                               relationship_note, dialogue_boundary)
     for row in rows:
         try:
             if not isinstance(row, dict) or set(row) - {
@@ -533,6 +571,15 @@ def parse_context_appraisals(value, event, relationship, state, *,
             }:
                 raise ValueError("context_appraisal_schema")
             appraisal = ContextAppraisal(**row)
+            if (appraisal.kind == "hurt" and appraisal.action == "increase"
+                    and intimate and _INTIMATE_TEASE.search(appraisal.evidence)
+                    and not _DEVALUE.search(appraisal.evidence)):
+                # 亲密/性调情语境里的称呼或挑逗被模型误判成直接贬低时，归回害羞；
+                # 真正带贬低或关系否定谓词的句子仍保留 hurt。
+                appraisal = ContextAppraisal(
+                    "shyness", "warm_attention", appraisal.evidence,
+                    appraisal.confidence, appraisal.strength, (), "increase",
+                    "bot", "current_interlocutor")
             if (appraisal.cause_code not in CAUSES[appraisal.kind]
                     or appraisal.confidence < .75
                     or appraisal.evidence not in event.body
@@ -588,7 +635,7 @@ def apply_realtime_context_emotions(raw, event, relationship, *, now, enabled=Fa
 
 def apply_deferred_context_emotions(raw, event, relationship, *, now, appraisals,
                                    support_refs=(), relationship_note="", help_refs=None,
-                                   dialogue_boundary=False):
+                                   dialogue_boundary=False, recent_dialogue=()):
     """Merge a verified result into the latest matching record at completion time.
 
     The caller owns authorization and the CAS. A retry reuses the same event and
@@ -598,22 +645,24 @@ def apply_deferred_context_emotions(raw, event, relationship, *, now, appraisals
     """
     return _transition(raw, event, relationship, now=now, appraisals=appraisals,
                        support_refs=support_refs, relationship_note=relationship_note,
-                       help_refs=help_refs, dialogue_boundary=dialogue_boundary)
+                       help_refs=help_refs, dialogue_boundary=dialogue_boundary,
+                       recent_dialogue=recent_dialogue)
 
 
 def apply_context_emotions(raw, event, relationship, *, now, enabled=False,
                            appraisals=(), support_refs=(), relationship_note="",
-                           semantic=False, help_refs=None, dialogue_boundary=False):
+                           semantic=False, help_refs=None, dialogue_boundary=False,
+                           recent_dialogue=()):
     """Compatibility for callers still doing strict, single-event recomputation."""
     return _transition(raw, event, relationship, now=now, enabled=enabled, realtime=True,
                        strict=semantic, appraisals=appraisals, support_refs=support_refs,
                        relationship_note=relationship_note, help_refs=help_refs,
-                       dialogue_boundary=dialogue_boundary)
+                       dialogue_boundary=dialogue_boundary, recent_dialogue=recent_dialogue)
 
 
 def _transition(raw, event, relationship, *, now, enabled=True, realtime=False,
                 strict=False, appraisals=(), support_refs=(), relationship_note="",
-                help_refs=None, dialogue_boundary=False):
+                help_refs=None, dialogue_boundary=False, recent_dialogue=()):
     state = read_state(raw, event.context, now=now)
     before = to_dict(state)
     trace = {"before": before["items"], "after": before["items"], "reason_codes": []}
@@ -809,7 +858,8 @@ def _transition(raw, event, relationship, *, now, enabled=True, realtime=False,
         _, valid, invalid = parse_context_appraisals(
             {"context_appraisals": [to_dict(a) for a in appraisals]}, event, relationship, state,
             support_refs=support_refs, relationship_note=relationship_note,
-            help_refs=help_refs, dialogue_boundary=dialogue_boundary)
+            help_refs=help_refs, dialogue_boundary=dialogue_boundary,
+            recent_dialogue=recent_dialogue)
         skipped.extend(invalid)
         for appraisal in valid:
             apply_appraisal(appraisal, deferred=True)

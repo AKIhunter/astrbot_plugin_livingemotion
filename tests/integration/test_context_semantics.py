@@ -699,6 +699,33 @@ async def test_bot_submitted_reply_is_included_but_other_accounts_are_excluded(t
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("history,body,expected", [
+    ("真可爱  今晚上更想要你了", "真是小骚货", "shyness"),
+    ("今天要操你的骚穴", "嗯，我操死你，宝贝，让你高潮", "shyness"),
+    ("真可爱  今晚上更想要你了", "你就是个废物", "hurt"),
+    ("我们继续排查路由超时。", "我不需要你了", "hurt"),
+])
+async def test_intimate_context_controls_hurt_label_without_disabling_real_insults(
+        tmp_path, history, body, expected):
+    app, host, _, clock, context, provider = await semantic_app(tmp_path)
+    try:
+        await turn(app, "prior", history)
+        clock[0] += 1
+        provider.respond = lambda p: [appraisal("hurt", body, strength=.6)]
+        message, _, record, expression = await turn(app, "same-words", body)
+        rows = feelings(app, record, context)
+        assert [r["kind"] for r in rows] == [expected]
+        assert expression["bot"]["context_emotions"][0]["kind"] == expected
+        snapshot = provider.snapshots[-1]
+        assert "性角色扮演" in snapshot["system"]
+        assert "不得因字面带「骚」就判hurt" in snapshot["system"]
+        assert history in [r["text"] for r in snapshot["data"]["recent_dialogue"]]
+        assert host.sends == 0
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
 async def test_many_empty_turns_do_not_freeze_later_emotion_or_repair(tmp_path):
     app, _, _, clock, context, provider = await semantic_app(tmp_path)
     try:
