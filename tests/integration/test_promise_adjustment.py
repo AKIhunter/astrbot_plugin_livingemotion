@@ -152,30 +152,26 @@ async def test_rate_limit_remains_scheduled_without_question(scenario):
     assert s.peer.calls == 0
 
 
-async def test_due_rejection_asks_and_keeps_original_resume_entry(scenario):
+async def test_due_rejection_redrafts_without_asking(scenario):
     s = scenario
     pid = await add(s)
     notice = isolate_notice(s)
-    s.app.purpose_model = AsyncMock(return_value="窗边的猫")
     s.peer.generate_deferred_image = AsyncMock(return_value={
         "status": "failed", "failure": failure()})
     assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
-    assert (row["status"], row["action_state"], row["handoff_key"]) == (
-        "waiting", "held", "request-one")
-    notice.assert_awaited_once()
-    result = await s.service.promises.resume_image_handoff(
-        s.context, pid, prompt="花园里的橙色猫", source_event_id="new-source")
-    assert result == {"status": "resumed", "promise_id": pid}
-    assert len(await s.service.active(s.context)) == 1
-    s.app.purpose_model = AsyncMock(side_effect=AssertionError("沿用用户调整后的画面"))
+    saved = json.loads(row["action_result_json"])
+    assert (row["status"], row["action_state"], row["last_error"]) == (
+        "scheduled", "retry_ready", "content_rejected")
+    assert saved["kind"] == "content_rejected" and saved["prompt_retry_count"] == 0
+    assert saved["prompt"] == "窗边的猫"
+    notice.assert_not_awaited()
     s.peer.generate_deferred_image = AsyncMock(return_value={
         "status": "generated", "path": str(s.file), "request_id": "request-two"})
-    s.clock[0] += 21
+    s.clock[0] += 301
     assert await s.service.run_due() == 1
-    assert s.peer.generate_deferred_image.call_args.args[1] == "花园里的橙色猫"
     assert (await s.service.promises.get(pid))["status"] == "sent"
-    assert len(s.sends) == 1 and notice.await_count == 1
+    assert len(s.sends) == 1 and notice.await_count == 0
 
 
 async def test_crash_after_failure_checkpoint_cannot_restart_image(scenario):
@@ -361,27 +357,26 @@ async def test_old_receipt_cannot_confirm_new_blocking_round(scenario):
     assert (await s.service.promises.get(pid))["adjustment_notice_state"] == "sending"
 
 
-async def test_adjusted_request_can_ask_again_after_new_rejection(scenario):
+async def test_repeated_rejection_redrafts_until_le_budget_runs_out(scenario):
     s = scenario
     notice = isolate_notice(s)
-    pid = await handoff(s)
-    await s.service.run_due()
-    await s.service.promises.resume_image_handoff(
-        s.context, pid, prompt="花园里的猫", source_event_id="new-source")
-    s.peer.generate_deferred_image = AsyncMock(return_value={"status": "failed", "failure": {
-        **failure(request_id="request-two"), "prompt": "花园里的猫"}})
-    s.clock[0] += 21
-    await s.service.run_due()
-    await s.service.run_due()
-    assert notice.await_count == 2
-    assert notice.call_args_list[0].args[2] != notice.call_args_list[1].args[2]
-    assert s.peer.generate_deferred_image.await_count == 1
-    text = notice.call_args.args[1]
-    assert "暂时还没弄好" in text and "保留" in text
-    assert not any(word in text for word in ("任务", "接口", "待办", "服务", pid[:8]))
+    s.app.config.promise_retry_limit = 1
+    pid = await add(s)
+    s.peer.generate_deferred_image = AsyncMock(return_value={
+        "status": "failed", "failure": failure()})
+    assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
-    assert json.loads(row["action_result_json"])["adjustment_round"] == 1
-    assert row["status"] == "waiting"
+    assert (row["status"], row["action_state"], row["retry_count"]) == (
+        "scheduled", "retry_ready", 1)
+    notice.assert_not_awaited()
+    s.clock[0] += 301
+    await s.service.run_due()
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.generate_deferred_image.await_count == 2
+    notice.assert_awaited_once()
+    text = notice.call_args.args[1]
+    assert "没弄成" in text or "暂时" in text or "保留" in text
 
 
 @pytest.mark.parametrize("text", [
@@ -396,50 +391,38 @@ async def test_store_rejects_acknowledgment_as_new_prompt(scenario, text):
     assert (await s.service.promises.get(pid))["status"] == "waiting"
 
 
-async def test_user_can_cancel_picture_after_adjustment_fails(scenario):
+async def test_user_can_cancel_picture_after_auto_redraft(scenario):
     s = scenario
+    pid = await add(s)
     notice = isolate_notice(s)
-    pid = await handoff(s)
-    await s.service.promises.resume_image_handoff(
-        s.context, pid, prompt="花园里的猫", source_event_id="new-source")
-    s.peer.generate_deferred_image = AsyncMock(return_value={"status": "failed", "failure": {
-        **failure(request_id="request-two"), "prompt": "花园里的猫"}})
-    s.clock[0] += 21
+    s.peer.generate_deferred_image = AsyncMock(return_value={
+        "status": "failed", "failure": failure()})
     await s.service.run_due()
+    assert (await s.service.promises.get(pid))["status"] == "scheduled"
     assert (await s.service.cancel(s.context))["status"] == "cancelled"
     assert (await s.service.promises.get(pid))["status"] == "cancelled"
     assert await s.service.active(s.context) == []
     await s.service.run_due()
     s.peer.generate_deferred_image.assert_awaited_once()
-    notice.assert_awaited_once()
+    notice.assert_not_awaited()
 
 
 @pytest.mark.parametrize("description", [
     "拍一张自拍", "拍一张照片", "画一张图", "晚点拍照给你看", "拍给你看",
 ])
-async def test_photo_selfie_and_drawing_share_adjustment_choice(scenario, description):
+async def test_photo_selfie_and_drawing_auto_redraft_and_cancel(scenario, description):
     s = scenario
     pid = await add(s, description)
     notice = isolate_notice(s)
-    s.app.purpose_model = AsyncMock(side_effect=[
-        "这张暂时还没弄好，晚点再给你。",
-        "这张暂时还没弄好，晚点再给你。"])
     s.peer.generate_deferred_image = AsyncMock(return_value={
         "status": "failed", "failure": {**failure(), "prompt": "窗边的自拍"}})
     await s.service.run_due()
-    await s.service.promises.resume_image_handoff(
-        s.context, pid, prompt="花园里的自拍", source_event_id="new-source")
-    s.peer.generate_deferred_image.return_value = {
-        "status": "failed", "failure": {**failure(request_id="request-two"), "prompt": "花园里的自拍"}}
-    s.clock[0] += 21
-    await s.service.run_due()
-    assert notice.await_count == 2
-    text = notice.call_args.args[1]
-    assert text == "这张暂时还没弄好，晚点再给你。"
-    assert "画" not in text
+    row = await s.service.promises.get(pid)
+    assert (row["status"], row["action_state"]) == ("scheduled", "retry_ready")
+    notice.assert_not_awaited()
     assert (await s.service.cancel(s.context))["status"] == "cancelled"
     await s.service.run_due()
-    assert s.peer.generate_deferred_image.await_count == 2
+    assert s.peer.generate_deferred_image.await_count == 1
 
 
 async def test_cancel_multiple_waiting_pictures_needs_selection(scenario):

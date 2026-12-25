@@ -974,7 +974,8 @@ class PromiseStore:
 
         return await self.store._run(read)
 
-    async def hold_image_request(self, context: Context, promise_id: str, failure: dict) -> bool:
+    async def hold_image_request(self, context: Context, promise_id: str, failure: dict,
+                                 *, state: str = "held") -> bool:
         """到期生图的内容拒绝也建立原任务恢复入口，不另建一条待办。"""
         await self.ensure()
         request_id = str(failure.get("request_id") or stable_key(
@@ -985,12 +986,12 @@ class PromiseStore:
         def write(db):
             changed = db.execute(
                 """UPDATE promises SET status='waiting',bucket='等待调整',
-                   last_error=?,action_state='held',action_result_json=?,
+                   last_error=?,action_state=?,action_result_json=?,
                    handoff_key=?,handoff_account_key=?,adjustment_notice_state=?,
                    adjustment_notice_attempt=0,adjustment_notice_retry_at=0,updated_at=?,
                    waiting_since=?
                    WHERE promise_id=? AND scope_key=? AND status='running'""",
-                (str(failure.get("kind") or "content_rejected"), payload, request_id, context.account_key,
+                (str(failure.get("kind") or "content_rejected"), str(state), payload, request_id, context.account_key,
                  "sent" if failure.get("adjustment_asked") is True else "",
                  self.store.clock(), self.store.clock(), promise_id, context.scope_key))
             return changed.rowcount == 1

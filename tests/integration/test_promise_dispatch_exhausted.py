@@ -118,10 +118,11 @@ async def test_retry_budget_must_be_used_before_two_hour_grace(scenario):
     assert s.app.send_promise_notice.await_count == notice_count
 
 
-async def test_lh_prompt_rewrite_exhausted_starts_two_hour_grace(scenario):
+async def test_lh_prompt_rewrite_exhausted_redrafts_until_le_budget(scenario):
     s = scenario
     s.app.send_promise_notice = AsyncMock(return_value="sent")
-    s.app.purpose_model = AsyncMock(return_value="想改画面还是算了？")
+    s.app.purpose_model = AsyncMock(return_value="这张没能拍成，先不折腾了。")
+    s.app.config.promise_retry_limit = 1
     s.peer.generate_deferred_image = AsyncMock(return_value={
         "status": "exhausted",
         "failure": dict(failure(kind="content_rejected", request_id="prompt-exhausted"),
@@ -131,14 +132,23 @@ async def test_lh_prompt_rewrite_exhausted_starts_two_hour_grace(scenario):
 
     assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
-    assert (row["status"], row["action_state"]) == ("waiting", "held")
-    assert row["dispatch_exhausted_at"] == s.clock[0]
+    assert (row["status"], row["action_state"], row["retry_count"]) == (
+        "scheduled", "retry_ready", 1)
     artifact = json.loads(row["action_result_json"])
-    assert artifact["kind"] == "content_rejected" and artifact["prompt_retry_count"] == 2
+    assert artifact["kind"] == "content_rejected" and artifact["prompt_retry_count"] == 0
+    s.app.send_promise_notice.assert_not_awaited()
+
+    s.clock[0] += 301
+    await s.service.run_due()
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.generate_deferred_image.await_count == 2
+    s.app.send_promise_notice.assert_awaited_once()
 
     s.clock[0] += DISPATCH_EXHAUSTED_GRACE
     await s.service.run_due()
     assert (await s.service.promises.get(pid))["status"] == "cancelled"
+
 
 
 async def test_unknown_result_after_dispatch_gets_two_hour_grace(scenario):

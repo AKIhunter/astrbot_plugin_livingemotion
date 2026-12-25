@@ -208,11 +208,39 @@ class ImagePromiseAction:
                 await store.checkpoint_action(pid, "unknown", failure)
                 return {"status": "unknown"}
             if status in {"waiting", "exhausted"}:
-                if kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}:
+                reason_code = str(failure.get("reason_code") or "")
+                # 只有普通内容拒绝才静默重新起稿；策略拒绝(451)、参考图生图、
+                # 以及提示词模型自身不可用/额度耗尽（prompt_text_*）仍走暂停告知。
+                auto_redraft = (
+                    kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
+                    and str(failure.get("failure_class") or "") != "policy_rejected"
+                    and not reason_code.startswith("prompt_text_")
+                    and not failure.get("use_reference"))
+                if auto_redraft:
+                    # 生图失败不打断用户：保留原 kind/prompt（耗尽后用户仍可调整恢复），
+                    # 但清空改写额度并标 v2，交给调度器后台重排一轮；
+                    # LH 侧收到 content_rejected 恢复态会丢弃旧稿、按需求重新起稿→生图。
+                    redraft = dict(failure)
+                    redraft.pop("prompt_repair", None)
+                    redraft.pop("rejected_prompts", None)
+                    redraft.update(
+                        reason="自动重新调度：重新生成提示词",
+                        adjustment_round=int(redraft.get("adjustment_round") or 0) + 1,
+                        prompt_retry_count=0, failure_class="", use_reference=False,
+                        handoff_version=2, adjustment_asked=False)
+                    redraft.pop("exhausted", None)
+                    if (not redraft.get("uses_character_card")
+                            and isinstance(prior, dict) and prior.get("uses_character_card")):
+                        # 沿用首发“是否使用固定人物卡”的判定，避免重调度丢人物卡
+                        redraft["uses_character_card"] = True
+                    saved = await store.hold_image_request(context, pid, redraft, state="retry_ready")
+                    reason = kind
+                elif kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}:
                     saved = await store.hold_image_request(context, pid, failure)
+                    reason = "prompt_retry_exhausted" if status == "exhausted" else kind
                 else:
                     saved = await store.checkpoint_action(pid, "held", failure)
-                reason = "prompt_retry_exhausted" if status == "exhausted" else kind
+                    reason = "prompt_retry_exhausted" if status == "exhausted" else kind
                 return {"status": "waiting", "reason": reason} if saved else {"status": "unknown"}
         if status == "unknown" and isinstance(outcome.get("reason"), str):
             await store.checkpoint_action(pid, "unknown", {"reason_code": outcome["reason"][:120]})

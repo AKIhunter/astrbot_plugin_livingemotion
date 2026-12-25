@@ -461,16 +461,19 @@ class PromiseService:
             logger.warning("[LE-promise] 会话不在内存 推迟承诺 %s -> %s",
                            promise_id[:8], outcome.get("status"))
             return False
-        # 到点了，但如果此刻是免打扰、午休或深睡，就先不吵人：
-        # 顺延到下一个可发送时刻，且按「还不到时候」处理，不烧重试次数。
-        deferral = await self._send_deferral(context)
-        if deferral is not None:
-            outcome = await self.promises.defer(
-                promise_id, retry_at=deferral, error="outside_send_window",
-                no_penalty=True)
-            logger.warning("[LE-promise] 不可发送时段 顺延承诺 %s -> %s (retry_at=%s)",
-                           promise_id[:8], outcome.get("status"), int(deferral))
-            return False
+        from .promise_actions import DEADLINE_SECONDS, ImagePromiseAction, needs_image
+        is_image = needs_image(row["description"])
+        # 生图承诺是用户此刻正在等的回应，不受免打扰/深睡窗口或主动行为额度顺延；
+        # 其他承诺到点若在免打扰、午休或深睡，先不吵人，顺延到下一个可发送时刻。
+        if not is_image:
+            deferral = await self._send_deferral(context)
+            if deferral is not None:
+                outcome = await self.promises.defer(
+                    promise_id, retry_at=deferral, error="outside_send_window",
+                    no_penalty=True)
+                logger.warning("[LE-promise] 不可发送时段 顺延承诺 %s -> %s (retry_at=%s)",
+                               promise_id[:8], outcome.get("status"), int(deferral))
+                return False
         # 和 future_task 写入共用锁；宿主先接管就不抢执行，LE 先运行就不再双建。
         async with self.ownership.lock:
             try:
@@ -488,8 +491,7 @@ class PromiseService:
                 promise_id, status="running", expect=("scheduled",))
         if moved.get("status") != "ok":
             return False
-        from .promise_actions import DEADLINE_SECONDS, ImagePromiseAction, needs_image
-        if needs_image(row["description"]):
+        if is_image:
             try:
                 outcome = await asyncio.wait_for(
                     ImagePromiseAction(self).run(context, row), DEADLINE_SECONDS)
@@ -731,9 +733,9 @@ class PromiseService:
                                   or kind in {"result_unknown", "delivery_unknown"}):
                 raise ValueError("non_retry_notice")
             system = (
-                "你答应给对方生图，自动重试额度已经用完。不要承诺稍后补上，"
-                "也不要说「先保留」。请用你的人设、当前情绪和聊天上下文，"
-                "用一两句生活化的口语问对方：是想调整一下画面再试，还是这次算了。"
+                "你答应给对方生图，后台自动重试已经全部失败，这次确实没成。不要承诺稍后补上，"
+                "也不要说「先保留」，不要追问或要求对方改画面。"
+                "请用你的人设、当前情绪和聊天上下文，用一两句生活化的口语告诉对方这次没拍成。"
                 "只输出这句话本身，不要固定模板，不要解释内部重试或额度细节。"
             ) if exhausted else (
                 "你正在和关系亲密的人聊天。刚才答应给对方拍一张图片，但后台出了点小状况，"
@@ -757,7 +759,7 @@ class PromiseService:
         if prompt_text_stopped and not exhausted:
             text = "这张的画面描述还没准备好。你可以补一句想要的画面，我再试。"
         if not text:
-            text = "这次没弄成，你想改改画面，还是算了？" if exhausted else {
+            text = "这次没弄成，先不折腾了。" if exhausted else {
                 "result_unknown": "这张还没拿到结果，我先核对一下，暂时不重复生成。",
                 "delivery_unknown": "图片已经做好了，不过还不确定你有没有收到，我先核对一下。",
             }.get(kind, "这张暂时还没弄好，我先保留着。")
