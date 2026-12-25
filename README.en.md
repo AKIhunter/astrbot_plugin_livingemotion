@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.20-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.21-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,8 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.20` (2026-12-18)
+Current version: `v0.14.21` (2026-12-25)
 
+- Proactive prompts now include the current local time with its IANA timezone, readable local timestamps and relative ages for historical materials (such as "about 15 hours ago" or "two days ago"), and local timestamps for recent dialogue. The model uses them to tell the present from the past instead of treating last night's or older state as current.
 - When several image promises are waiting for adjustment and the user explicitly delegates the choice of which picture or new pose to the assistant (for example "你自己换一个摆法" / "你来挑"), the item passed by the tool can be resumed; if the user neither names an item nor authorizes the assistant to choose, explicit selection is still required so the model cannot pick an arbitrary item.
 - Settings layout unification: paired start/end time and min/max range fields (do-not-disturb, active hours, nap, overnight fatigue, weather fetch window, emotion quiet hours, snooze range, random wait range) merge into one setting with two inputs; cross-midnight windows are labelled "to next day", ranges spell out minimum/maximum. Booleans become switches, units become input suffixes, and explanations move into the "?" bubble.
 - Night settings switch to five tabs (schedule, energy, wake, catch-up, closing) in a fixed-height container: all panels render once and switching only toggles visibility, with no jump and the last tab remembered. Cards share one neutral surface, border and radius with 28px card padding, 18px above/below dividers, and dividers softened to 58% opacity.

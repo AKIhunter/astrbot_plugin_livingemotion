@@ -3,11 +3,15 @@
 import asyncio
 import json
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
-from astrbot_plugin_livingemotion.contracts import Context, NightState, SceneKind
-from astrbot_plugin_livingemotion.ports.memory import MemoryRequest
+from astrbot_plugin_livingemotion.contracts import (
+    BehaviorIntent, ContentKind, Context, EvidenceRef, NightState, SceneKind,
+)
+from astrbot_plugin_livingemotion.ports.memory import Material, MemoryRequest
 from astrbot_plugin_livingemotion.storage.proactivity import read_schedule
 from test_application import Message, generation_app
 
@@ -69,8 +73,12 @@ async def test_random_timer_uses_memory_relationship_mood_and_unknown_never_retr
         assert "initiating a natural conversation" in prompt
         assert data["motive"] == "记忆回访"
         assert data["materials"][0]["text"] == "hello"
+        assert data["materials"][0]["occurred_at_text"]
+        assert data["materials"][0]["age_text"]
+        assert data["current_time"].endswith("(UTC)")
         assert data["recent_dialogue"][-1]["role"] == "human"
         assert data["recent_dialogue"][-1]["text"] == "hello"
+        assert data["recent_dialogue"][-1]["occurred_at_text"]
         assert isinstance(data["recent_dialogue"][-1]["minutes_ago"], int)
         assert "closeness" in data["relationship"] and "social_need" in data["mood"]
         state = await read_schedule(app.store, context)
@@ -87,6 +95,58 @@ async def test_random_timer_uses_memory_relationship_mood_and_unknown_never_retr
         dto = await app.console_state(context.account_key)
         assert dto["behavior"]["next_check_at"] and dto["behavior"]["backoff"] == 1
         assert dto["behavior"]["last_motive"] == "记忆回访"
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.asyncio
+async def test_proactive_prompt_includes_local_time_and_readable_material_age(tmp_path):
+    app, _, native, context, binding, clock = await proactive_app(tmp_path)
+    native.update(timezone="Asia/Shanghai")
+    await app.refresh_config()
+    tz = timezone(timedelta(hours=8))
+    now = datetime(2026, 12, 23, 14, 16, 49, tzinfo=tz).timestamp()
+    clock[0] = now
+    try:
+        recent = Message("time-recent", "早安")
+        recent.message_obj.timestamp = datetime(
+            2026, 12, 23, 11, 55, 21, tzinfo=tz).timestamp()
+        await app.on_message(recent)
+        snapshot = await app.current_snapshot(context)
+        assert snapshot is not None
+
+        def material(source_id, text, at):
+            return Material(EvidenceRef(
+                "livingemotion", source_id, context, context.account_id, context.bot_id,
+                ContentKind.INTERACTION, at, expires_at=at + 7 * 86400,
+            ), text)
+
+        materials = (
+            material("old-1", "嗯  窝在被窝了",
+                     datetime(2026, 12, 22, 22, 47, 13, tzinfo=tz).timestamp()),
+            material("old-2", "没做多少  20kg卧推15*3 蹲姿划船30kg *15",
+                     datetime(2026, 12, 21, 12, 26, 31, tzinfo=tz).timestamp()),
+        )
+        request = SimpleNamespace(
+            intent=BehaviorIntent(
+                "time-prompt", context, "proactive:memory_followup", now, now + 60,
+                await app.store.get_generation(context),
+                human_watermark=await app.store.human_watermark(context),
+            ),
+            snapshot=snapshot, materials=materials,
+            max_output_tokens=256, max_output_chars=2000,
+        )
+        await app.behavior_model(request)
+        system, data, *_ = binding.calls[-1]
+        assert "current_time" in system and "occurred_at_text" in system
+        data = json.loads(data)
+        assert data["current_time"] == "2026-12-23 14:16:49 (Asia/Shanghai)"
+        assert data["recent_dialogue"][-1]["occurred_at_text"] == "2026-12-23 11:55:21"
+        assert data["recent_dialogue"][-1]["minutes_ago"] == 141
+        assert data["materials"][0]["occurred_at_text"] == "2026-12-22 22:47:13"
+        assert data["materials"][0]["age_text"] == "约 15 小时前"
+        assert data["materials"][1]["occurred_at_text"] == "2026-12-21 12:26:31"
+        assert data["materials"][1]["age_text"] == "两天前"
     finally:
         await app.terminate()
 
