@@ -106,41 +106,45 @@ def proposal(source="blouse", target="shirt", **changes):
     return json.dumps({"changes_scene": False, "substitutions": [{"from": source, "to": target}], **changes})
 
 
-@pytest.mark.parametrize("le_limit,lh_limit,expected", [
-    (0, 10, 0), (10, 0, 0), (3, 10, 3), (10, 2, 2), (10, 10, 10)])
-async def test_prompt_retry_budget_is_actual_configured_minimum(mapping, le_limit, lh_limit, expected):
+@pytest.mark.parametrize("le_limit,lh_limit,expected_calls", [
+    (0, 10, 1), (10, 0, 11), (3, 10, 7), (2, 2, 5), (10, 2, 21)])
+async def test_prompt_retry_budget_per_le_round(mapping, le_limit, lh_limit, expected_calls):
+    """每轮 LE 重调度重新起稿；LH 改词次数受剩余 LE 额度封顶（a+b 轮次模型）。"""
     s = mapping
     s.app.config.promise_retry_limit = le_limit
     s.image_values["prompt_guard_retry_limit"] = lh_limit
-    words = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta",
-             "eta", "theta", "iota", "kappa", "lambda"]
-    s.prompt_text.side_effect = [words[0]] + [
-        proposal(words[i], words[i+1]) for i in range(expected)]
+    s.prompt_text.side_effect = lambda *args, **kw: (
+        "blue blouse" if "把已约定的图片需求" in str(args[2] if len(args) > 2 else "") else proposal())
     pid = await add(s)
-    await s.service.run_due()
+    assert await s.service.run_due() == 0
+    for _ in range(le_limit):
+        s.clock[0] += 301
+        assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
-    assert row["status"] == "waiting"
-    assert s.peer.calls == expected + 1
-    assert json.loads(row["action_result_json"])["prompt_retry_count"] == expected
-    s.service = PromiseService(s.service.store, s.app)
-    s.clock[0] += 301
-    await s.service.run_due()
-    assert s.peer.calls == expected + 1
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.calls == expected_calls
+    s.app.send_promise_notice.assert_awaited_once()
 
 
-async def test_delay_retry_and_prompt_retry_share_le_budget(mapping):
+async def test_remaining_le_budget_caps_prompt_retry_round(mapping):
     s = mapping
     s.app.config.promise_retry_limit = 3
     s.image_values["prompt_guard_retry_limit"] = 10
     pid = await add(s)
     await s.service.store._run(lambda db: db.execute(
         "UPDATE promises SET retry_count=2 WHERE promise_id=?", (pid,)))
-    s.prompt_text.side_effect = ["alpha", proposal("alpha", "beta")]
+    s.prompt_text.side_effect = lambda *args, **kw: (
+        "blue blouse" if "把已约定的图片需求" in str(args[2] if len(args) > 2 else "") else proposal())
     await s.service.run_due()
     row = await s.service.promises.get(pid)
-    assert row["retry_count"] == 2
-    assert json.loads(row["action_result_json"])["prompt_retry_count"] == 1
     assert s.peer.calls == 2
+    assert row["status"] == "scheduled" and row["retry_count"] == 3
+    s.clock[0] += 301
+    await s.service.run_due()
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.calls == 3
+    s.app.send_promise_notice.assert_awaited_once()
 
 
 async def test_explicit_rejection_retries_same_scene_then_learns(mapping):
@@ -169,28 +173,30 @@ async def test_explicit_rejection_retries_same_scene_then_learns(mapping):
         "closing": "", "general": "", "fallback": "", "daily_limit": 48}
 
 
-async def test_retries_are_bounded_and_exhaustion_waits_for_user(mapping):
+async def test_rounds_are_bounded_and_exhaustion_waits_for_user(mapping):
     s = mapping
-    s.prompt_text.side_effect = ["blue blouse", proposal(), proposal("blue", "azure")]
+    s.app.config.promise_retry_limit = 2
+    s.image_values["prompt_guard_retry_limit"] = 2
+    s.prompt_text.side_effect = lambda *args, **kw: (
+        "blue blouse" if "把已约定的图片需求" in str(args[2] if len(args) > 2 else "") else proposal())
     pid = await add(s)
     assert await s.service.run_due() == 0
+    for _ in range(2):
+        s.clock[0] += 301
+        assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
-    artifact = json.loads(row["action_result_json"])
-    assert (row["status"], row["action_state"]) == ("waiting", "held")
-    assert row["dispatch_exhausted_at"] == s.clock[0]
-    assert artifact["prompt_retry_count"] == 2 and artifact["original_prompt"] == "blue blouse"
-    assert s.peer.calls == 3 and len({r[0] for r in s.generated}) == 3
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.calls == 5
     s.app.send_promise_notice.assert_awaited_once()
     assert s.guard.learned(s.guard.scope(s.image_values, s.connection)) == []
     s.clock[0] += 3600
     s.service = PromiseService(s.service.store, s.app)
-    assert await s.service.run_due() == 0 and s.peer.calls == 3
+    assert await s.service.run_due() == 0 and s.peer.calls == 5
     assert (await s.service.promises.get(pid))["status"] == "waiting"
     s.clock[0] += 3601
-    assert await s.service.run_due() == 0 and s.peer.calls == 3
+    assert await s.service.run_due() == 0 and s.peer.calls == 5
     row = await s.service.promises.get(pid)
-    assert (row["status"], row["last_error"]) == (
-        "cancelled", "dispatch_exhausted_timeout")
+    assert (row["status"], row["last_error"]) == ("cancelled", "dispatch_exhausted_timeout")
     s.app.send_promise_notice.assert_awaited_once()
 
 
@@ -216,8 +222,10 @@ async def test_non_repairable_failures_do_not_request_rewrite(mapping, kind):
 
 
 @pytest.mark.parametrize("cause", ["disabled", "zero", "noop", "invalid", "pose"])
-async def test_disabled_noop_or_scene_change_waits_without_second_image(mapping, cause):
+async def test_disabled_noop_or_scene_change_still_redrafts_until_budget(mapping, cause):
     s = mapping
+    s.app.config.promise_retry_limit = 1
+    s.image_values["prompt_guard_retry_limit"] = 1
     if cause == "disabled":
         s.image_values["prompt_guard_enabled"] = False
     elif cause == "zero":
@@ -225,14 +233,22 @@ async def test_disabled_noop_or_scene_change_waits_without_second_image(mapping,
     answer = {"noop": json.dumps({"changes_scene": False, "substitutions": []}),
               "invalid": "invalid",
               "pose": proposal(changes_scene=True, notice="建议改站姿，需要你确认。")}.get(cause, proposal())
-    # 被拒的提议会在预算内重新提议；通知生成有自己的模型调用。
-    s.prompt_text.side_effect = ["blue blouse", answer, answer]
+    def text(*args, **kw):
+        ins = str(args[2]) if len(args) > 2 else ""
+        return "blue blouse" if "把已约定的图片需求" in ins else answer
+    s.prompt_text.side_effect = text
     pid = await add(s)
     await s.service.run_due()
-    assert s.peer.calls == 1 and (await s.service.promises.get(pid))["status"] == "waiting"
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "scheduled"
     if cause == "pose":
-        artifact = json.loads((await s.service.promises.get(pid))["action_result_json"])
-        assert "站姿" in artifact["notice"]
+        assert "站姿" in json.dumps(json.loads(row["action_result_json"]), ensure_ascii=False)
+    s.clock[0] += 301
+    await s.service.run_due()
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.calls == 2
+    s.app.send_promise_notice.assert_awaited_once()
 
 
 async def test_cancel_during_rewrite_prevents_paid_retry(mapping):
@@ -258,11 +274,12 @@ async def test_handoff_schedules_only_authorized_content_retry(mapping):
     result = await s.service.promises.accept_image_handoff(
         s.context, request_id="handoff-image", source_event_id="source", failure=failure)
     assert result["task_status"] == "scheduled"
-    s.prompt_text.return_value = proposal()
+    s.prompt_text.side_effect = lambda *args, **kw: (
+        "blue blouse" if "把已约定的图片需求" in str(args[2] if len(args) > 2 else "") else proposal())
     s.reject = ""
     s.clock[0] += 301
     assert await s.service.run_due() == 1 and s.peer.calls == 1
-    assert s.generated[0][2]["prompt"] == "blue shirt"
+    assert s.generated[0][2]["prompt"] == "blue blouse"
 
 
 async def test_restart_with_prepared_repair_reuses_it_without_model_call(mapping):
@@ -295,29 +312,31 @@ async def test_user_adjustment_resets_budget_and_clears_old_candidate(mapping):
     assert "prompt_repair" not in artifact and "notice" not in artifact
 
 
-async def test_new_adjustment_round_can_return_to_old_prompt_without_reusing_quota(mapping):
-    """A→B→A is a new authorized round; historical reservations remain immutable."""
+async def test_user_adjustment_after_exhaustion_starts_fresh_round(mapping):
     s = mapping
-    s.image_values["prompt_guard_retry_limit"] = 1
-    s.app.config.promise_retry_limit = 1
+    s.app.config.promise_retry_limit = 0
+    s.image_values["prompt_guard_retry_limit"] = 0
     keys = []
 
     async def budgeted(_event, key, system, data, **_):
         keys.append(key)
-        return proposal() if "整理同一张图的提示词" in system else "blue blouse"
+        return "blue blouse"
 
     s.prompt_text.side_effect = budgeted
     pid = await add(s)
     await s.service.run_due()
-    for index, prompt in enumerate(("red blouse", "blue blouse"), 1):
-        assert (await s.service.promises.resume_image_handoff(
-            s.context, pid, prompt=prompt, source_event_id=f"new-source-{index}"))["status"] == "resumed"
-        s.service = PromiseService(s.service.store, s.app)
-        s.clock[0] += 301
-        await s.service.run_due()
-        assert (await s.service.promises.get(pid))["status"] == "waiting"
-    assert len(keys) == len(set(keys)) == 4
-    assert s.peer.calls == 6
+    row = await s.service.promises.get(pid)
+    assert row["status"] == "waiting" and row["last_error"] == "retry_exhausted"
+    assert s.peer.calls == 1 and len(keys) == 1
+    assert (await s.service.promises.resume_image_handoff(
+        s.context, pid, prompt="花园里的橙色猫", source_event_id="new-source"))["status"] == "resumed"
+    row = await s.service.promises.get(pid)
+    assert row["action_state"] == "retry_ready"
+    s.reject = ""
+    s.clock[0] += 301
+    assert await s.service.run_due() == 1
+    assert s.generated[-1][1] == "花园里的橙色猫"
+    assert len(keys) == 1
 
 
 async def test_rate_limit_after_repair_preserves_recipe_and_does_not_rewrite_again(mapping):

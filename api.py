@@ -458,6 +458,9 @@ class LivingEmotionAPI:
                 value = failure.get(key)
                 if isinstance(value, str) and len(value) <= (200 if key == "notice" else 4000):
                     metadata[key] = value
+            if "uses_character_card" in failure:
+                # 承诺重调度时沿用首发的“是否使用固定人物卡”判定
+                metadata["uses_character_card"] = bool(failure["uses_character_card"])
             count = failure.get("prompt_retry_count", 0)
             metadata["prompt_retry_count"] = count if type(count) is int and 0 <= count <= 10 else 10
             metadata["auto_prompt_retry"] = bool(
