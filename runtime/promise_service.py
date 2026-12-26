@@ -90,11 +90,10 @@ class PromiseService:
             from .promise_actions import needs_image
             request_kind = "image" if needs_image(description) else "promise"
             if event is not None:
-                marker = event.get_extra("livingemotion:request_decision")
-                permission = (marker.get("data") if isinstance(marker, dict)
-                              and isinstance(marker.get("data"), dict) else None)
+                # 统一入口复核来源与代际，再复用消息判定，不直接信任事件数据。
+                permission = None
                 policy = getattr(self.app, "request_action_policy", None)
-                if permission is None and callable(policy):
+                if callable(policy):
                     permission = await policy(context, event=event, kind=request_kind)
                 if permission is not None:
                     if permission.get("allowed") is not True:
