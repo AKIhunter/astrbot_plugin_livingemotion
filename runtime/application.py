@@ -784,7 +784,22 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             return {"allowed": False, "reason": "request_source_missing",
                     "decision": "refuse", "kind": request_kind, "strength": "hard"}
         generation = await self.store.get_generation(context)
-        key = stable_key(to_dict(context), generation, source_id, request_kind)
+        # 分类是本次调用的用途，不是消息身份。所有入口共享同一份许可。
+        key = stable_key(to_dict(context), generation, source_id)
+
+        def publish(decision, reused):
+            data = dict(decision, kind=request_kind)
+            names = ['livingemotion:request_decision']
+            if request_kind == 'image':
+                names.append('livingemotion:image_decision')
+            for name in names:
+                event.set_extra(name, {'key': key, 'owner': self._request_decision_owner,
+                                       'data': dict(data)})
+            logger.warning('[LE-gate] id=%s kind=%s reused=%s stage=%s refusal=%s allowed=%s reason=%s',
+                           key[:12], request_kind, reused, data['stage'], data['refusal_percent'],
+                           data['allowed'], data['reason'])
+            return data
+
         marker = event.get_extra("livingemotion:request_decision")
         if (isinstance(marker, dict) and marker.get("owner") is self._request_decision_owner
                 and marker.get("key") != key):
@@ -799,7 +814,11 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                   and marker.get("owner") is self._request_decision_owner
                   and marker.get("key") == key else self._request_decisions.get(key))
         if cached is not None:
-            return dict(cached)
+            if signal.hard_gate and cached['strength'] != 'hard':
+                cached = dict(cached, allowed=False, decision='refuse', strength='hard',
+                              refusal_percent=100, reason=f'hard_gate:{signal.hard_gate}')
+                self._request_decisions[key] = cached
+            return publish(cached, True)
         revision = self.revision
         relationship = await self.current_relationship(context)
         if relationship is None and is_cron_wakeup(event):
@@ -836,15 +855,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
             # 重建的同源事件也复用近期结果；原事件自身保存结果直到本轮结束。
             while len(self._request_decisions) > self.config.window_global:
                 self._request_decisions.popitem(last=False)
-            logger.info("[LE-gate] kind=%s stage=%s refusal=%d%% allowed=%s reason=%s",
-                        request_kind, value["stage"], cached["refusal_percent"],
-                        cached["allowed"], cached["reason"])
-        event.set_extra("livingemotion:request_decision", {
-            "key": key, "owner": self._request_decision_owner, "data": dict(cached)})
-        if request_kind == "image":
-            event.set_extra("livingemotion:image_decision", {
-                "key": key, "owner": self._request_decision_owner, "data": dict(cached)})
-        return dict(cached)
+            return publish(cached, False)
+        return publish(cached, True)
 
     async def image_action_policy(self, context, *, event=None):
         """兼容旧生图入口；实际判定统一走 request_action_policy。"""
@@ -1867,8 +1879,10 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 return
             from ..domain.request_gate import classify_request
             signal = classify_request(_event_body(event))
+            # 本地未命中不等于普通聊天。只在真实用户轮提前取意愿，不改普通查询和调度语义。
+            conditional = signal.kind == "none" and not is_cron_wakeup(event)
             request_data = await self.request_action_policy(
-                context, event=event, kind=signal.kind)
+                context, event=event, kind="unknown" if conditional else signal.kind)
             request_kind = str(request_data.get("kind") or "none")
             decision = str(request_data.get("decision") or "refuse")
             strength = str(request_data.get("strength") or "normal")
@@ -1879,7 +1893,12 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                 SUFFIX + "\n" + STATE_HEADER + context_note
                 + prompt_json(prompt_state(expression))
             ).mark_as_temp())
-            if request_kind != "none":
+            if conditional:
+                from ..prompt_injection import conditional_willingness
+                request.extra_user_content_parts.append(self.bridge.text_part(
+                    REQUEST_POLICY_SUFFIX + "\n" + conditional_willingness(decision, strength)
+                ).mark_as_temp())
+            elif request_kind != "none":
                 instruction = (REQUEST_ACCEPT if decision == "accept" else
                                REQUEST_HARD_REFUSE if strength == "hard" else
                                REQUEST_REFUSE)
