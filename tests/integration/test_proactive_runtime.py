@@ -73,6 +73,8 @@ async def test_random_timer_uses_memory_relationship_mood_and_unknown_never_retr
         assert "initiating a natural conversation" in prompt
         assert data["motive"] == "记忆回访"
         assert data["materials"][0]["text"] == "hello"
+        assert data["materials"][0]["说话方向"] == "用户对助手说"
+        assert "谁要动手，结果给谁" in data["guidance"]
         assert data["materials"][0]["occurred_at_text"]
         assert data["materials"][0]["age_text"]
         assert data["current_time"].endswith("(UTC)")
@@ -309,6 +311,8 @@ async def test_group_uses_latest_speaker_once_and_never_private_material(tmp_pat
         assert data["scene"] == "group"
         assert data["motive"] != "分享心情"
         assert [m["text"] for m in data["materials"]] == ["公开话题二"]
+        assert all("说话方向" not in m for m in data["materials"])
+        assert "谁要动手，结果给谁" not in data["guidance"]
         foreign = replace(group, scene_kind=SceneKind.PRIVATE, scene_id=context.scene_id,
                           account_id=context.account_id)
         assert not (await app.local_behavior_materials(
