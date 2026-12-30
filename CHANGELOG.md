@@ -1,5 +1,14 @@
 # 更新日志
 
+## 0.14.26 - 2026-12-31
+
+### 🔧 改进
+
+- **参考图生图失败也自动重排一次**：`api.py` 交接透传 `reference_asset`、`repair_history`、`rejected_prompts`，`auto_prompt_retry` 与 `accept_image_handoff` 的 `ready` 不再排除带暂存参考图的 `use_reference` 请求；交接排入的那次执行记为已用掉自动重排（`adjustment_round=1`）。
+- **自动重排最多一次**：`auto_redraft` 仅在 `adjustment_round == 0` 时重排，重排时保留 `use_reference`、`rejected_prompts`、`repair_history`、`reference_asset`；第二轮也失败后进入等待调整并只追问一次。
+- `resume_image_handoff` 允许带 `reference_asset` 的参考图任务在用户给出修改后恢复，保留原参考图并清空旧改词历史；没有暂存参考图的参考图任务仍拒绝恢复。
+- 测试：更新 `test_repeated_rejection_redrafts_until_le_budget_runs_out` 为「只重排一次后等待」，新增参考图交接排入、只重排一次、带/不带参考图恢复三项用例。
+
 ## 0.14.25 - 2026-12-27
 
 ### 🔧 改进

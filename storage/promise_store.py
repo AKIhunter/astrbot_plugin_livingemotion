@@ -277,7 +277,6 @@ class PromiseStore:
         now = self.store.clock()
         generation = await self.store.get_generation(context)
         pid = stable_key("image-followup", context.scope_key, request_id)
-        payload = json.dumps({**failure, "source_context": to_dict(context)}, ensure_ascii=False)
         notice = "sent" if failure.get("adjustment_asked") is True else ""
         description = "生图：" + failure["prompt"][:490]
         v2 = failure.get("handoff_version") == 2
@@ -300,7 +299,9 @@ class PromiseStore:
                 and failure["kind"] in {"content_rejected", "prompt_too_long",
                                         "prompt_adjustment_required"}
                 and failure.get("auto_prompt_retry") is True)
-            ready = (retry_limit > 0 and not failure.get("use_reference")
+            ready = (retry_limit > 0
+                     and (not failure.get("use_reference")
+                          or bool(failure.get("reference_asset")))
                      and retryable)
             exhausted = failure_class == "policy_rejected" or (retryable and not ready)
         else:
@@ -309,12 +310,18 @@ class PromiseStore:
                 "rate_limited", "provider_error", "quota_exhausted",
                 "image_unavailable", "image_rejected",
             }
-            ready = retry_limit > 0 and not failure.get("use_reference") and (
-                failure["kind"] == "rate_limited" or failure.get("auto_prompt_retry") is True
-                and failure["kind"] in {"content_rejected", "prompt_too_long"})
+            ready = retry_limit > 0 and (
+                not failure.get("use_reference") or bool(failure.get("reference_asset"))
+            ) and (failure["kind"] == "rate_limited" or failure.get("auto_prompt_retry") is True
+                   and failure["kind"] in {"content_rejected", "prompt_too_long"})
             exhausted = False
         status, action = ("scheduled", "retry_ready") if ready else (
             ("failed", "exhausted") if exhausted else ("waiting", "held"))
+        if ready:
+            # 交接排入的这次执行就是 LE 的自动重排（只允许一次）。
+            failure = {**failure, "adjustment_round": max(
+                1, int(failure.get("adjustment_round") or 0))}
+        payload = json.dumps({**failure, "source_context": to_dict(context)}, ensure_ascii=False)
         bucket = "马上" if ready else "额度用尽" if exhausted else "等待调整" if (
             failure_class == "policy_rejected" or failure["kind"] in {
                 "content_rejected", "prompt_too_long", "prompt_adjustment_required"}) else "等待核对"
@@ -432,7 +439,8 @@ class PromiseStore:
                 kind = str(failure.get("kind") or "")
                 if kind.startswith("image_"):
                     kind = kind[6:]
-                if (kind not in RESUMABLE_IMAGE_FAILURES or failure.get("use_reference")
+                if (kind not in RESUMABLE_IMAGE_FAILURES
+                        or (failure.get("use_reference") and not failure.get("reference_asset"))
                         or not source_event_id or not is_adjustment(prompt)
                         or source_event_id == row["source_event_id"]
                         or normalize(prompt) == normalize(failure["prompt"])):
@@ -444,6 +452,7 @@ class PromiseStore:
                 failure.pop("prompt_repair", None)
                 failure.pop("notice", None)
                 failure.pop("rejected_prompts", None)
+                failure.pop("repair_history", None)
                 description = "生图：" + prompt[:490]
                 db.execute(
                     """UPDATE promises SET status='scheduled',action_state='retry_ready',

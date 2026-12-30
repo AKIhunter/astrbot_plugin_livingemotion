@@ -461,6 +461,12 @@ class LivingEmotionAPI:
             if "uses_character_card" in failure:
                 # 承诺重调度时沿用首发的“是否使用固定人物卡”判定
                 metadata["uses_character_card"] = bool(failure["uses_character_card"])
+            if isinstance(failure.get("reference_asset"), str) and failure["reference_asset"]:
+                metadata["reference_asset"] = failure["reference_asset"][:128]
+            for key in ("repair_history", "rejected_prompts"):
+                value = failure.get(key)
+                if isinstance(value, list):
+                    metadata[key] = value[:12]
             count = failure.get("prompt_retry_count", 0)
             metadata["prompt_retry_count"] = count if type(count) is int and 0 <= count <= 10 else 10
             metadata["auto_prompt_retry"] = bool(
@@ -468,7 +474,7 @@ class LivingEmotionAPI:
                 and policy.get("enabled") and min(policy.get("retry_limit", 0),
                                               app._promises().retry_limit) > metadata["prompt_retry_count"]
                 and failure["kind"] in {"content_rejected", "prompt_too_long"}
-                and not failure["use_reference"])
+                and (not failure["use_reference"] or bool(failure.get("reference_asset"))))
             result = await app._promises().promises.accept_image_handoff(
                 scope, request_id=failure["request_id"], source_event_id=source_id,
                 failure={k: failure[k] for k in

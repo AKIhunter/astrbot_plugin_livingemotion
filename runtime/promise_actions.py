@@ -215,18 +215,20 @@ class ImagePromiseAction:
                     kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
                     and str(failure.get("failure_class") or "") != "policy_rejected"
                     and not reason_code.startswith("prompt_text_")
-                    and not failure.get("use_reference"))
+                    and (not failure.get("use_reference")
+                         or bool(failure.get("reference_asset")))
+                    and int(failure.get("adjustment_round") or 0) == 0)
                 if auto_redraft:
                     # 生图失败不打断用户：保留原 kind/prompt（耗尽后用户仍可调整恢复），
-                    # 但清空改写额度并标 v2，交给调度器后台重排一轮；
-                    # LH 侧收到 content_rejected 恢复态会丢弃旧稿、按需求重新起稿→生图。
+                    # 但清空改写额度并标 v2，交给调度器后台重排一轮（最多一次）；
+                    # LH 侧收到 content_rejected 恢复态会保留改词上下文，从最后被拒描述续写。
                     redraft = dict(failure)
                     redraft.pop("prompt_repair", None)
-                    redraft.pop("rejected_prompts", None)
                     redraft.update(
                         reason="自动重新调度：重新生成提示词",
                         adjustment_round=int(redraft.get("adjustment_round") or 0) + 1,
-                        prompt_retry_count=0, failure_class="", use_reference=False,
+                        prompt_retry_count=0, failure_class="",
+                        use_reference=bool(redraft.get("use_reference")),
                         handoff_version=2, adjustment_asked=False)
                     redraft.pop("exhausted", None)
                     if (not redraft.get("uses_character_card")

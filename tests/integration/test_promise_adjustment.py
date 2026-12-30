@@ -357,7 +357,7 @@ async def test_old_receipt_cannot_confirm_new_blocking_round(scenario):
     assert (await s.service.promises.get(pid))["adjustment_notice_state"] == "sending"
 
 
-async def test_repeated_rejection_redrafts_until_le_budget_runs_out(scenario):
+async def test_repeated_rejection_redrafts_once_then_waits_for_user(scenario):
     s = scenario
     notice = isolate_notice(s)
     s.app.config.promise_retry_limit = 1
@@ -373,11 +373,72 @@ async def test_repeated_rejection_redrafts_until_le_budget_runs_out(scenario):
     await s.service.run_due()
     row = await s.service.promises.get(pid)
     assert (row["status"], row["last_error"], row["bucket"]) == (
-        "waiting", "retry_exhausted", "等待调整")
+        "waiting", "content_rejected", "等待调整")
     assert s.peer.generate_deferred_image.await_count == 2
     notice.assert_awaited_once()
     text = notice.call_args.args[1]
     assert "没弄成" in text or "暂时" in text or "保留" in text
+
+
+async def test_reference_handoff_with_asset_is_scheduled_and_keeps_context(scenario):
+    s = scenario
+    data = failure(request_id="ref-one", use_reference=True, reference_asset="a" * 32,
+                   repair_history=[{"attempt": 1, "outcome": "applied",
+                                    "substitutions": [{"from": "x", "to": "y"}]}],
+                   rejected_prompts=["fp1"], notified=False, handoff_version=2,
+                   auto_prompt_retry=True)
+    result = await s.service.promises.accept_image_handoff(
+        s.context, request_id="ref-one", source_event_id="source-ref", failure=data)
+    pid = result["promise_id"]
+    row = await s.service.promises.get(pid)
+    saved = json.loads(row["action_result_json"])
+    assert (row["status"], row["action_state"]) == ("scheduled", "retry_ready")
+    assert saved["use_reference"] is True and saved["reference_asset"] == "a" * 32
+    assert saved["repair_history"] and saved["rejected_prompts"] == ["fp1"]
+    assert saved["adjustment_round"] == 1
+
+
+async def test_reference_redraft_only_once_then_waits(scenario):
+    s = scenario
+    notice = isolate_notice(s)
+    data = failure(request_id="ref-two", use_reference=True, reference_asset="b" * 32,
+                   notified=False, handoff_version=2, auto_prompt_retry=True)
+    result = await s.service.promises.accept_image_handoff(
+        s.context, request_id="ref-two", source_event_id="source-ref2", failure=data)
+    pid = result["promise_id"]
+    s.peer.generate_deferred_image = AsyncMock(return_value={
+        "status": "failed", "failure": failure(request_id="ref-two-2", use_reference=True,
+                                               reference_asset="b" * 32)})
+    assert await s.service.run_due() == 0
+    row = await s.service.promises.get(pid)
+    assert (row["status"], row["bucket"]) == ("waiting", "等待调整")
+    assert s.peer.generate_deferred_image.await_count == 1
+    notice.assert_awaited_once()
+
+
+async def test_reference_resume_allowed_only_with_asset(scenario):
+    s = scenario
+    data = failure(request_id="ref-three", use_reference=True, reference_asset="c" * 32,
+                   notified=False, handoff_version=2, auto_prompt_retry=False)
+    pid = (await s.service.promises.accept_image_handoff(
+        s.context, request_id="ref-three", source_event_id="source-ref3",
+        failure=data))["promise_id"]
+    assert (await s.service.promises.get(pid))["status"] == "waiting"
+    resumed = await s.service.promises.resume_image_handoff(
+        s.context, pid, prompt="把猫换成红色", source_event_id="new-source")
+    assert resumed["status"] == "resumed"
+    saved = json.loads((await s.service.promises.get(pid))["action_result_json"])
+    assert saved["use_reference"] is True and saved["reference_asset"] == "c" * 32
+    assert saved["kind"] == "adjusted_request" and "repair_history" not in saved
+
+    plain = failure(request_id="ref-four", use_reference=True, notified=False,
+                    handoff_version=2, auto_prompt_retry=False)
+    pid2 = (await s.service.promises.accept_image_handoff(
+        s.context, request_id="ref-four", source_event_id="source-ref4",
+        failure=plain))["promise_id"]
+    rejected = await s.service.promises.resume_image_handoff(
+        s.context, pid2, prompt="把猫换成蓝色", source_event_id="new-source-2")
+    assert rejected["status"] == "rejected"
 
 
 @pytest.mark.parametrize("text", [
