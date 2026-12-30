@@ -1,5 +1,13 @@
 # 更新日志
 
+## 0.14.27 - 2026-12-31
+
+### 🔧 改进
+
+- **参考图与承诺/待办衔接补齐**：`bind_image_promise` 允许 `use_reference=true` 的绑定（必须带合法 `reference_asset`，无资产或资产格式非法仍拒绝）；`resume_image_followup` / `resume_image_handoff` 支持传入新的 `reference_asset`，用于等待中的参考图任务在用户补图或换图后恢复，并保留原 `use_reference`。
+- 同步生产已有的私聊直接交付与主动等待改动（`adapters/private_dialogue.py`、`runtime/revisit_roles.py`、`runtime/models.py`、`services/behavior.py`、`storage/sqlite.py`）。
+- 测试：新增参考图绑定校验与带新参考图恢复两项用例。
+
 ## 0.14.26 - 2026-12-31
 
 ### 🔧 改进

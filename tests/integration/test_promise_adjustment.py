@@ -720,3 +720,105 @@ async def test_waiting_timeout_is_not_silent(scenario):
         (pid,)))
     await s.service.run_due()
     notice.assert_awaited_once()
+
+
+async def test_reference_bind_requires_valid_asset(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("bind-source", "按这张图拍")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        pid = (await app._promises().promises.create(
+            scope, description="拍一张参考图", note="参考图", bucket="马上",
+            due_at=app.store.clock() + 100))["promise_id"]
+        base = dict(promise_id=pid, request_id="req-ref", prompt="按这张拍", use_reference=True)
+        msg.set_extra("_livinghello_image_binding", dict(base, reference_asset="a" * 32))
+        assert (await app.api.bind_image_promise(scope, event=msg))["data"]["status"] == "bound"
+        msg.set_extra("_livinghello_image_binding", dict(base))
+        assert (await app.api.bind_image_promise(scope, event=msg))["reason_code"] == "invalid_image_binding"
+        msg.set_extra("_livinghello_image_binding", dict(base, reference_asset="../bad"))
+        assert (await app.api.bind_image_promise(scope, event=msg))["reason_code"] == "invalid_image_binding"
+    finally:
+        await app.terminate()
+
+
+async def test_resume_reference_task_accepts_new_reference_asset(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("source-ref", "按这张图拍")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        data = failure(request_id="ref-api", use_reference=True, reference_asset="a" * 32,
+                       notified=False, handoff_version=2, auto_prompt_retry=False)
+        msg.set_extra("_livinghello_image_failure", data)
+        receipt = await app.api.handoff_image_failure(scope, event=msg)
+        pid = receipt["data"]["promise_id"]
+        assert (await app._promises().promises.get(pid))["status"] == "waiting"
+
+        new_msg = Message("adjust-ref", "把背景换成卧室，按这张图改")
+        await app.on_message(new_msg)
+        resumed = await app.api.resume_image_followup(
+            scope, event=new_msg, promise_id=pid, prompt="卧室里的参考图", reference_asset="b" * 32)
+        assert resumed["data"]["status"] == "resumed"
+        saved = json.loads((await app._promises().promises.get(pid))["action_result_json"])
+        assert (saved["use_reference"], saved["reference_asset"]) == (True, "b" * 32)
+        assert saved["kind"] == "adjusted_request" and "repair_history" not in saved
+
+        bad = await app.api.resume_image_followup(
+            scope, event=new_msg, promise_id=pid, prompt="卧室里的参考图", reference_asset="../x")
+        assert bad["reason_code"] == "invalid_image_adjustment"
+    finally:
+        await app.terminate()
+
+
+async def test_reference_bind_requires_valid_asset(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("bind-source", "按这张图拍")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        pid = (await app._promises().promises.create(
+            scope, description="拍一张参考图", note="参考图", bucket="马上",
+            due_at=app.store.clock() + 100))["promise_id"]
+        base = dict(promise_id=pid, request_id="req-ref", prompt="按这张拍", use_reference=True)
+        msg.set_extra("_livinghello_image_binding", dict(base, reference_asset="a" * 32))
+        assert (await app.api.bind_image_promise(scope, event=msg))["data"]["status"] == "bound"
+        msg.set_extra("_livinghello_image_binding", dict(base))
+        assert (await app.api.bind_image_promise(scope, event=msg))["reason_code"] == "invalid_image_binding"
+        msg.set_extra("_livinghello_image_binding", dict(base, reference_asset="../bad"))
+        assert (await app.api.bind_image_promise(scope, event=msg))["reason_code"] == "invalid_image_binding"
+    finally:
+        await app.terminate()
+
+
+async def test_resume_reference_task_accepts_new_reference_asset(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("source-ref", "按这张图拍")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        data = failure(request_id="ref-api", use_reference=True, reference_asset="a" * 32,
+                       notified=False, handoff_version=2, auto_prompt_retry=False)
+        msg.set_extra("_livinghello_image_failure", data)
+        receipt = await app.api.handoff_image_failure(scope, event=msg)
+        pid = receipt["data"]["promise_id"]
+        assert (await app._promises().promises.get(pid))["status"] == "waiting"
+
+        new_msg = Message("adjust-ref", "把背景换成卧室，按这张图改")
+        await app.on_message(new_msg)
+        resumed = await app.api.resume_image_followup(
+            scope, event=new_msg, promise_id=pid, prompt="卧室里的参考图", reference_asset="b" * 32)
+        assert resumed["data"]["status"] == "resumed"
+        saved = json.loads((await app._promises().promises.get(pid))["action_result_json"])
+        assert (saved["use_reference"], saved["reference_asset"]) == (True, "b" * 32)
+        assert saved["kind"] == "adjusted_request" and "repair_history" not in saved
+
+        bad = await app.api.resume_image_followup(
+            scope, event=new_msg, promise_id=pid, prompt="卧室里的参考图", reference_asset="../x")
+        assert bad["reason_code"] == "invalid_image_adjustment"
+    finally:
+        await app.terminate()

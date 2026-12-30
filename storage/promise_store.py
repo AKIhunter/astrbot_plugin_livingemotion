@@ -415,7 +415,8 @@ class PromiseStore:
         return await self.store._run(write)
 
     async def resume_image_handoff(self, context: Context, promise_id: str, *,
-                                   prompt: str, source_event_id: str) -> dict:
+                                   prompt: str, source_event_id: str,
+                                   reference_asset: str | None = None) -> dict:
         """用户新一轮明确调整可重新调度；结果未知类仍不能由模型释放。"""
         await self.ensure()
         now = self.store.clock()
@@ -436,6 +437,12 @@ class PromiseStore:
                 if not recoverable:
                     return {"status": "conflict"}
                 failure = json.loads(row["action_result_json"])
+                if reference_asset is not None:
+                    if (not isinstance(reference_asset, str)
+                            or not re.fullmatch(r"[0-9a-f]{16,64}", reference_asset)):
+                        return {"status": "rejected", "reason": "adjustment_required"}
+                    failure["use_reference"] = True
+                    failure["reference_asset"] = reference_asset
                 kind = str(failure.get("kind") or "")
                 if kind.startswith("image_"):
                     kind = kind[6:]

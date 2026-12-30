@@ -28,6 +28,7 @@ from .output import public_text_allowed
 
 SEND_POOL = "send"
 SEND_PURPOSE = "behavior"
+PROACTIVE_WAIT = "[[LE_WAIT_FOR_USER]]"
 TERMINAL = frozenset(("succeeded", "failed", "cancelled", "unknown"))
 
 
@@ -882,6 +883,9 @@ class BehaviorService:
                 intent, snapshot, attempt.materials,
                 policy.max_output_tokens, policy.max_output_chars,
             )), timeout=policy.model_timeout_seconds)
+            if (purpose.startswith("proactive:") and isinstance(text, str)
+                    and PROACTIVE_WAIT in text):
+                return await self._settle(attempt, "cancelled", "wait_for_user")
             if not isinstance(text, str) or not text.strip() or len(text) > policy.max_output_chars:
                 return await self._settle(attempt, "failed", "model_output_invalid")
             if not public_text_allowed(text):

@@ -1001,7 +1001,7 @@ class SQLiteStore(ContextEmotionStore, StateScopeStore, NightStore, ExperienceSt
                 text = str(row["body"] or "").strip()
                 if not text:
                     continue
-                result.append({"role": row["actor_role"],
+                result.append({"role": row["actor_role"], "event_id": row["event_id"],
                                "at": row["occurred_at"], "text": text[:300]})
                 if len(result) >= limit:
                     break

@@ -498,14 +498,18 @@ class LivingEmotionAPI:
         except Exception:
             return self._result("unavailable", "image_prompt_retry_unavailable")
 
-    async def resume_image_followup(self, context, *, event, promise_id, prompt) -> dict[str, Any]:
+    async def resume_image_followup(self, context, *, event, promise_id, prompt,
+                                    reference_asset=None) -> dict[str, Any]:
         try:
             scope = await self._image_scope(context, event)
             app = self._application
             if not app.config.promise_enabled or not app.promise_actions_active():
                 return self._result("unavailable", "promise_actions_disabled")
             if (not isinstance(promise_id, str) or not 1 <= len(promise_id) <= 128
-                    or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000):
+                    or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000
+                    or (reference_asset is not None and not (
+                        isinstance(reference_asset, str)
+                        and re.fullmatch(r"[0-9a-f]{16,64}", reference_asset)))):
                 return self._result("rejected", "invalid_image_adjustment")
             from .storage.promise_store import is_adjustment
             getter = getattr(event, "get_message_str", None)
@@ -540,7 +544,9 @@ class LivingEmotionAPI:
                     if mentioned or not (chosen and AUTONOMOUS_IMAGE_CHOICE.search(adjustment_text)):
                         return self._result("rejected", "ambiguous_image_adjustment")
             result = await app._promises().promises.resume_image_handoff(
-                scope, promise_id, prompt=prompt.strip(), source_event_id=str(event.message_obj.message_id))
+                scope, promise_id, prompt=prompt.strip(),
+                source_event_id=str(event.message_obj.message_id),
+                reference_asset=reference_asset)
             return self._result("ok", "image_followup_resume",
                                 contract="livingemotion.image-followup.v1", data=result)
         except Exception:
@@ -551,10 +557,15 @@ class LivingEmotionAPI:
             scope = await self._image_scope(context, event)
             app = self._application
             binding = event.get_extra("_livinghello_image_binding")
+            reference_asset = binding.get("reference_asset") if isinstance(binding, dict) else None
             if (not app.config.promise_enabled or not app.promise_actions_active()
                     or is_cron_wakeup(event)
                     or not isinstance(binding, dict)
-                    or binding.get("use_reference") is not False
+                    or type(binding.get("use_reference")) is not bool
+                    or (binding.get("use_reference") is True and not (
+                        isinstance(reference_asset, str)
+                        and re.fullmatch(r"[0-9a-f]{16,64}", reference_asset)))
+                    or (binding.get("use_reference") is False and reference_asset is not None)
                     or any(not isinstance(binding.get(k), str) or not 1 <= len(binding[k]) <= n
                            for k, n in (("promise_id", 128), ("request_id", 128), ("prompt", 4000)))):
                 return self._result("rejected", "invalid_image_binding")
