@@ -23,7 +23,7 @@ def _private_route(event) -> str | None:
 
 
 @register("astrbot_plugin_livingemotion", "AKIhunter",
-          "Independent source-scoped bot state", "0.14.27")
+          "Independent source-scoped bot state", "0.14.28")
 class LivingEmotionPlugin(Star):
     api_version = 1
 

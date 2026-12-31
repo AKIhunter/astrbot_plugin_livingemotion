@@ -711,7 +711,8 @@ class PromiseService:
                      or artifact.get("failure_class") == "policy_rejected")
         kind = artifact.get("kind") or claimed.get("last_error")
         if claimed.get("last_error") == "waiting_timeout":
-            kind = kind if kind in {"result_unknown", "delivery_unknown"} else "result_unknown"
+            kind = kind if kind in {"result_unknown", "delivery_unknown",
+                                    "reference_missing"} else "result_unknown"
         prompt_text_stopped = str(artifact.get("reason_code") or "").startswith("prompt_text_")
         persona = await self.app.persona_style(
             context.persona_id, getattr(self.app.config, "persona_prompt", ""))
@@ -731,19 +732,30 @@ class PromiseService:
             if not exhausted and (prompt_text_stopped
                                   or kind in {"result_unknown", "delivery_unknown"}):
                 raise ValueError("non_retry_notice")
-            system = (
-                "你答应给对方生图，后台自动重试已经全部失败，这次确实没成。不要承诺稍后补上，"
-                "也不要说「先保留」，不要追问或要求对方改画面。"
-                "请用你的人设、当前情绪和聊天上下文，用一两句生活化的口语告诉对方这次没拍成。"
-                "只输出这句话本身，不要固定模板，不要解释内部重试或额度细节。"
-            ) if exhausted else (
-                "你正在和关系亲密的人聊天。刚才答应给对方拍一张图片，但后台出了点小状况，"
-                "一时半会儿出不来。请按你的人设和当前情绪，用一两句生活化的口语告诉对方"
-                "「晚点才能给」，可以找个自然的借口（手机卡了、网络抽了、拍到一半出问题等），"
-                "语气要符合你们当下的关系和你的情绪状态。"
-                "只输出这句话本身，不要解释原因细节，不要承诺具体时间。"
-                "不要重复对方的消息，不要问对方该怎么办。"
-            )
+            if exhausted:
+                system = (
+                    "你答应给对方生图，后台自动重试已经全部失败，这次确实没成。不要承诺稍后补上，"
+                    "也不要说「先保留」，不要追问或要求对方改画面。"
+                    "请用你的人设、当前情绪和聊天上下文，用一两句生活化的口语告诉对方这次没拍成。"
+                    "用「拍」的说法，不要说「生成」这个词。"
+                    "只输出这句话本身，不要固定模板，不要解释内部重试或额度细节。"
+                )
+            elif kind == "reference_missing":
+                system = (
+                    "你答应给对方拍一张照片，但对方引用的那张原图你这边没打开、没拿到。"
+                    "请按你的人设和当前情绪，用一两句生活化的口语告诉对方这张图你没看到，"
+                    "请对方重新发一下那张原图，你再拍。用「拍」的说法，不要说「生成」这个词，"
+                    "不要解释内部细节，不要追问别的，不要重复对方的消息。"
+                )
+            else:
+                system = (
+                    "你正在和关系亲密的人聊天。刚才答应给对方拍一张图片，但后台出了点小状况，"
+                    "一时半会儿出不来。请按你的人设和当前情绪，用一两句生活化的口语告诉对方"
+                    "「晚点才能给」，可以找个自然的借口（手机卡了、网络抽了、拍到一半出问题等），"
+                    "语气要符合你们当下的关系和你的情绪状态。用「拍」的说法，不要说「生成」这个词。"
+                    "只输出这句话本身，不要解释原因细节，不要承诺具体时间。"
+                    "不要重复对方的消息，不要问对方该怎么办。"
+                )
             text = await self.app.purpose_model(
                 context, "closing", system,
                 prompt_json({"persona": persona[:800], "mood": mood_desc,
@@ -759,8 +771,9 @@ class PromiseService:
             text = "这张的画面描述还没准备好。你可以补一句想要的画面，我再试。"
         if not text:
             text = "这次没弄成，先不折腾了。" if exhausted else {
-                "result_unknown": "这张还没拿到结果，我先核对一下，暂时不重复生成。",
+                "result_unknown": "这张照片我这边还没拿到结果，我先核对一下，别急。",
                 "delivery_unknown": "图片已经做好了，不过还不确定你有没有收到，我先核对一下。",
+                "reference_missing": "这张照片我这边没打开，你重新发我一下原图，我再拍。",
             }.get(kind, "这张暂时还没弄好，我先保留着。")
         if context.scene_kind.value == "group":
             text = f"@{context.account_id} " + text

@@ -822,3 +822,55 @@ async def test_resume_reference_task_accepts_new_reference_asset(tmp_path):
         assert bad["reason_code"] == "invalid_image_adjustment"
     finally:
         await app.terminate()
+
+
+async def test_reference_missing_waits_for_new_reference_and_asks_to_resend(scenario):
+    s = scenario
+    notice = isolate_notice(s)
+    pid = await handoff(s, kind="reference_missing", request_id="ref-miss",
+                        notified=False, handoff_version=2, use_reference=True,
+                        failure_class="reference_missing")
+    row = await s.service.promises.get(pid)
+    assert (row["status"], row["bucket"], row["last_error"]) == (
+        "waiting", "等待调整", "reference_missing")
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    text = notice.call_args.args[1]
+    assert "重新发" in text and "拍" in text and "生成" not in text
+    assert (await s.service.promises.get(pid))["adjustment_notice_state"] == "sent"
+    assert s.peer.calls == 0
+
+
+async def test_reference_missing_notice_uses_persona_and_resume_accepts_new_asset(scenario):
+    s = scenario
+    s.app.purpose_model = AsyncMock(return_value="这张图我这边没打开，你重新发一下那张原图。")
+    notice = AsyncMock(return_value="sent")
+    s.app.send_promise_notice = notice
+    pid = await handoff(s, kind="reference_missing", request_id="ref-miss-2",
+                        notified=False, handoff_version=2, use_reference=True,
+                        failure_class="reference_missing")
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    system = s.app.purpose_model.await_args.args[2]
+    assert "重新发" in system and "生成" in system
+    assert notice.call_args.args[1] == "这张图我这边没打开，你重新发一下那张原图。"
+
+    resumed = await s.service.promises.resume_image_handoff(
+        s.context, pid, prompt="卧室里的参考图", source_event_id="new-source",
+        reference_asset="c" * 32)
+    assert resumed["status"] == "resumed"
+    row = await s.service.promises.get(pid)
+    saved = json.loads(row["action_result_json"])
+    assert (row["status"], saved["use_reference"], saved["reference_asset"]) == (
+        "scheduled", True, "c" * 32)
+
+
+async def test_result_unknown_fallback_avoids_generation_word(scenario):
+    s = scenario
+    notice = isolate_notice(s)
+    await handoff(s, kind="result_unknown", request_id="unknown-fallback",
+                  notified=False, handoff_version=2)
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    text = notice.call_args.args[1]
+    assert "核对" in text and "照片" in text and "生成" not in text

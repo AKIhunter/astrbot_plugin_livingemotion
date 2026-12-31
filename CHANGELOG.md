@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.14.28 - 2027-01-01
+
+### 🐛 修复
+
+- **参考图缺失进入等待调整并追问**：`reference_missing` 加入 `NOTICE_KINDS`、`pending_adjustment_notices` 与 `RESUMABLE_IMAGE_FAILURES`；承诺交接/回执结算把 `reference_missing` 归入「等待调整」桶，等待用户重新发原图后带新的 `reference_asset` 恢复（`resume_image_handoff`）。
+- **失败追问话术去掉「生成」**：`result_unknown` 固定兜底改为「这张照片我这边还没拿到结果，我先核对一下，别急。」；新增 `reference_missing` 专用提示词与兜底「这张照片我这边没打开，你重新发我一下原图，我再拍。」；其余追问提示词明确用「拍」的说法、不要说「生成」。
+- 待交付提示词「调用生图工具生成并发出去」改为「拍出来并发出去」。
+
+### 🧪 测试
+
+- 新增 `reference_missing` 等待调整+追问、带新参考图恢复、`result_unknown` 兜底不含「生成」三项用例。
+
 ## 0.14.27 - 2026-12-31
 
 ### 🔧 改进

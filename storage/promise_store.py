@@ -106,12 +106,12 @@ NOTICE_KINDS = (
     "content_rejected", "prompt_too_long", "prompt_adjustment_required",
     "provider_error", "result_unknown", "delivery_unknown", "quota_exhausted",
     "rate_limited", "image_action_unknown", "action_interrupted",
-    "image_rejected", "image_unavailable", "waiting_timeout",
+    "image_rejected", "image_unavailable", "waiting_timeout", "reference_missing",
 )
 # 明确未开始的失败可在用户给出新画面或具体修改后恢复；未知结果类仍禁止。
 RESUMABLE_IMAGE_FAILURES = {
     "content_rejected", "prompt_too_long", "prompt_adjustment_required",
-    "provider_error", "rate_limited", "quota_exhausted",
+    "provider_error", "rate_limited", "quota_exhausted", "reference_missing",
 }
 
 # 「刚发过就别再建」的判定窗口（秒）。
@@ -291,6 +291,7 @@ class PromiseStore:
                 "quota_exhausted": "quota_exhausted",
                 "prompt_too_long": "prompt_too_long",
                 "prompt_adjustment_required": "prompt_adjustment_required",
+                "reference_missing": "reference_missing",
             }.get(failure["kind"], "")
         fp = str(failure.get("image_fingerprint") or fingerprint(context.scope_key, description))
         if v2:
@@ -324,7 +325,8 @@ class PromiseStore:
         payload = json.dumps({**failure, "source_context": to_dict(context)}, ensure_ascii=False)
         bucket = "马上" if ready else "额度用尽" if exhausted else "等待调整" if (
             failure_class == "policy_rejected" or failure["kind"] in {
-                "content_rejected", "prompt_too_long", "prompt_adjustment_required"}) else "等待核对"
+                "content_rejected", "prompt_too_long", "prompt_adjustment_required",
+                "reference_missing"}) else "等待核对"
         last_error = "retry_exhausted" if exhausted else failure["kind"]
         due = now
         for key in ("next_generation_at", "retry_at", "due_at"):
@@ -347,7 +349,8 @@ class PromiseStore:
                             """UPDATE promises SET adjustment_notice_state='sent'
                                WHERE promise_id=? AND status='waiting'
                                AND last_error IN ('content_rejected','prompt_too_long',
-                                                  'prompt_adjustment_required')""", (row["promise_id"],))
+                                                  'prompt_adjustment_required',
+                                                  'reference_missing')""", (row["promise_id"],))
                     return {"status": "duplicate", "promise_id": row["promise_id"],
                             "task_status": row["status"]}
                 if v2 and source_event_id:
@@ -577,7 +580,7 @@ class PromiseStore:
                      row["bucket"] if sent else "等待重试" if ready else (
                          "等待调整" if failure_class == "policy_rejected" or kind in {
                              "content_rejected", "prompt_too_long",
-                             "prompt_adjustment_required"} else "等待核对"),
+                             "prompt_adjustment_required", "reference_missing"} else "等待核对"),
                      row["handoff_key"] or receipt["request_id"],
                      "sent" if receipt.get("adjustment_asked") is True else row["adjustment_notice_state"],
                      now, now + 300 if ready else row["due_at"],
@@ -1027,7 +1030,7 @@ class PromiseStore:
                                            'result_unknown','delivery_unknown','quota_exhausted',
                                            'rate_limited','image_action_unknown','action_interrupted',
                                            'image_rejected','image_unavailable','waiting_timeout',
-                                           'retry_exhausted'))
+                                           'reference_missing','retry_exhausted'))
                        OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout')
                            AND handoff_key!='')
                      )

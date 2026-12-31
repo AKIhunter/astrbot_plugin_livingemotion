@@ -1747,8 +1747,8 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
         lines = ["- " + str(row.get("description") or "") for row in rows]
         request.extra_user_content_parts.append(self.bridge.text_part(
             PENDING_SUFFIX + "\n以下这些事已经到点，这一轮必须给出结果。\n"
-            "需要图片、照片、自拍的，现在就调用生图工具生成并发出去——"
-            "此前「只记账、先别生成」的限制，此刻已经解除。\n"
+            "需要图片、照片、自拍的，现在就调用生图工具拍出来并发出去——"
+            "此前「只记账、先别拍」的限制，此刻已经解除。\n"
             "不许说「还没做」「还没拍」「还没到」「回头再说」：到点了，就是你该给的时候。\n"
             "给完用一句口语交代已经给到；不要另起一条消息，不要解释流程或后台。\n"
             "这些事已经在待办里，这一轮不要再为它们写记账指令。\n"

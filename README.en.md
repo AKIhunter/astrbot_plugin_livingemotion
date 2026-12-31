@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.27-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.28-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,7 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.27` (2026-12-31)
+Current version: `v0.14.28` (2027-01-01)
+
+- Missing-reference failures (`reference_missing`) now wait for adjustment and ask once, telling the user to resend the original image; a new `reference_asset` can resume the same promise. Failure notices no longer say “generate”: the fallback is a plain “I haven't got the photo back yet, let me check” line, and the notice prompts ask to speak in terms of taking photos.
 
 - Reference-image promises are now wired through binding and follow-up: `bind_image_promise` accepts `use_reference` with a valid `reference_asset`, and `resume_image_followup` accepts a new `reference_asset` to resume a waiting reference task with a fresh image; production private-dialogue and proactive-wait changes are synced as well.\n- Reference-image failures are now redrafted once too: LH stores the uploaded reference image and keeps rewrite history (`reference_asset` / `repair_history` / `rejected_prompts`), and LE no longer excludes reference images from handoff, auto-redraft or user-adjustment resume; after both rounds fail the promise waits for user adjustment and asks once, and the resumed task keeps using the original reference image.\n- Permission is now decided once per message: lookup, image, promise and task entries reuse the same relationship willingness result, and ordinary messages without a recognized request pre-fetch it as a conditional willingness in conditional wording, so normal chat is not refused and real image requests are not missed. Accepted requests cannot be vetoed again by past refusals, mood or persona preference; promise bookkeeping only registers accepted and explicitly deferred items.
 - The promise panel now counts rescheduled attempts separately from prompt edits within a round. It shows when a retry is in progress and when you can revise or cancel the request.
