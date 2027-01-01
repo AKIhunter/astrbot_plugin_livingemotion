@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -437,7 +438,15 @@ class LivingEmotionAPI:
                         or not 0 <= failure["provider_status"] <= 599))
                     or ("image_fingerprint" in failure and (
                         not isinstance(failure["image_fingerprint"], str)
-                        or not 1 <= len(failure["image_fingerprint"]) <= 256))):
+                        or not 1 <= len(failure["image_fingerprint"]) <= 256))
+                    or ("lh_attempts" in failure and (
+                        type(failure["lh_attempts"]) is not int
+                        or not 0 <= failure["lh_attempts"] <= 50))
+                    or ("reference_fallbacks" in failure and (
+                        type(failure["reference_fallbacks"]) is not int
+                        or not 0 <= failure["reference_fallbacks"] <= 2))
+                    or ("auto_reference_retry" in failure and (
+                        type(failure["auto_reference_retry"]) is not bool))):
                 return self._result("rejected", "invalid_image_failure")
             source_id = str(event.message_obj.message_id)
             # 自动改词权限由 LH 当前契约决定，不能信任事件里自报的布尔开关。
@@ -454,6 +463,14 @@ class LivingEmotionAPI:
                         "error_type": failure.get("error_type", "")}
             if isinstance(failure.get("image_fingerprint"), str):
                 metadata["image_fingerprint"] = failure["image_fingerprint"]
+            for key in ("lh_attempts", "reference_fallbacks"):
+                if key in failure:
+                    metadata[key] = failure[key]
+            # 只认 LH 明确做了降级重试仍失败；不能由模型或文本自行声明。
+            metadata["auto_reference_retry"] = bool(
+                failure.get("kind") == "provider_error"
+                and failure.get("failure_class") == "provider_error"
+                and failure.get("auto_reference_retry") is True)
             for key in ("original_prompt", "attempted_prompt", "notice"):
                 value = failure.get(key)
                 if isinstance(value, str) and len(value) <= (200 if key == "notice" else 4000):
@@ -514,8 +531,7 @@ class LivingEmotionAPI:
             from .storage.promise_store import is_adjustment
             getter = getattr(event, "get_message_str", None)
             user_text = getter() if callable(getter) else getattr(event, "message_str", "")
-            if (is_cron_wakeup(event) or event.get_extra("livingemotion:promise_id")
-                    or not is_adjustment(user_text)):
+            if is_cron_wakeup(event) or event.get_extra("livingemotion:promise_id"):
                 return self._result("rejected", "user_adjustment_required")
             rows = list(await app._promises().active(scope))
             rows += await app._promises().promises.failed_retry_exhausted(scope.scope_key)
@@ -543,10 +559,23 @@ class LivingEmotionAPI:
                     chosen = any(r["promise_id"] == promise_id for r in waiting)
                     if mentioned or not (chosen and AUTONOMOUS_IMAGE_CHOICE.search(adjustment_text)):
                         return self._result("rejected", "ambiguous_image_adjustment")
+            # 画面和原待办完全一致 ⇒ 用户只是追问进度（没有新要求）：
+            # 走原样恢复通道，由 store 限制为明确未开始的失败且只允许一次。
+            from .storage.promise_store import normalize
+            target = next((r for r in waiting if r["promise_id"] == promise_id), None)
+            verbatim = False
+            if target is not None and reference_asset is None:
+                try:
+                    stored = json.loads(target.get("action_result_json") or "{}")
+                except (ValueError, TypeError):
+                    stored = {}
+                if (isinstance(stored, dict) and stored.get("prompt")
+                        and normalize(prompt.strip()) == normalize(str(stored["prompt"]))):
+                    verbatim = True
             result = await app._promises().promises.resume_image_handoff(
                 scope, promise_id, prompt=prompt.strip(),
                 source_event_id=str(event.message_obj.message_id),
-                reference_asset=reference_asset)
+                reference_asset=reference_asset, verbatim=verbatim)
             return self._result("ok", "image_followup_resume",
                                 contract="livingemotion.image-followup.v1", data=result)
         except Exception:

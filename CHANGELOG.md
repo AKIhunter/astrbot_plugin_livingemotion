@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.14.29 - 2027-01-01
+
+### ✨ 改进
+
+- **带原图被拒且 LH 已换办法重试仍失败的待办，自动调度**：`accept_image_handoff` 与 `settle_image_request` 把 `provider_error` + `auto_reference_retry=True` 视为可调度；`PromiseService` 调度时这类失败单独上限 2 次（`REFERENCE_RETRY_LIMIT`，限流/临时故障仍用 `promise_retry_limit=5`），用完转「等待调整」并追问一次。
+- **交接字段**：`handoff_image_failure` 校验并透传 `lh_attempts`（0–50）、`reference_fallbacks`（0–2），`auto_reference_retry` 只认 LH 在 `kind=failure_class=provider_error` 下的明确标记，不能由模型或文本自报。
+- **追问进度时按原画面原样恢复**：`resume_image_followup` 发现传入画面与原待办完全一致（用户没有新要求）时走原样恢复；只允许明确未开始（`provider_error`/`rate_limited`/`quota_exhausted`/`reference_missing`）的等待中待办、只允许一次（`VERBATIM_RESTORE_LIMIT=1`，记入 `verbatim_restores` 并消耗一次处理次数）。
+
+### 🧪 测试
+
+- `tests/integration/test_promise_adjustment.py` 新增：带原图被拒失败的自动调度与 2 次上限、普通请求无效不调度、追问原样恢复只一次且未知结果被拒。
+
 ## 0.14.28 - 2027-01-01
 
 ### 🐛 修复

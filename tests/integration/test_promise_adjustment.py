@@ -33,6 +33,70 @@ def isolate_notice(s, result="sent"):
     return s.app.send_promise_notice
 
 
+async def test_reference_rejected_failure_is_scheduled_with_own_limit(scenario):
+    s = scenario
+    data = {**failure(kind="provider_error", request_id="ref-reject-1", use_reference=True,
+                      reference_asset="d" * 32, notified=False, handoff_version=2),
+            "failure_class": "provider_error", "auto_reference_retry": True,
+            "lh_attempts": 3, "reference_fallbacks": 2}
+    result = await s.service.promises.accept_image_handoff(
+        s.context, request_id="ref-reject-1", source_event_id="src-rr", failure=data)
+    pid = result["promise_id"]
+    assert (result["task_status"], (await s.service.promises.get(pid))["bucket"]) == ("scheduled", "马上")
+
+    # 每次调度都由 LH 返回同一类失败（LH 已降级重试）：自动调度 2 次后用尽。
+    s.peer.generate_deferred_image = AsyncMock(return_value={
+        "status": "failed", "failure": {"kind": "provider_error", "failure_class": "provider_error",
+                                        "auto_reference_retry": True, "reason": "受控原因",
+                                        "handoff_version": 2,
+                                        "use_reference": True, "reference_asset": "d" * 32}})
+    for _ in range(3):
+        s.clock[0] += 400
+        await s.service.run_due()
+    row = await s.service.promises.get(pid)
+    # 初次 + 2 次自动调度（retry_count 到 2）后不再执行。
+    assert row["status"] == "waiting" and row["retry_count"] == 2
+    assert s.peer.generate_deferred_image.await_count == 3
+    s.clock[0] += 800
+    await s.service.run_due()
+    assert s.peer.generate_deferred_image.await_count == 3
+
+
+async def test_plain_provider_error_without_reference_retry_stays_held(scenario):
+    s = scenario
+    data = {**failure(kind="provider_error", request_id="plain-pe", notified=False,
+                      handoff_version=2), "failure_class": "provider_error"}
+    result = await s.service.promises.accept_image_handoff(
+        s.context, request_id="plain-pe", source_event_id="src-pe", failure=data)
+    assert result["task_status"] == "waiting"
+
+
+async def test_verbatim_resume_restores_unstarted_failure_only_once(scenario):
+    s = scenario
+    data = failure(kind="provider_error", request_id="v-provider", notified=False,
+                   handoff_version=2, failure_class="provider_error")
+    pid = (await s.service.promises.accept_image_handoff(
+        s.context, request_id="v-provider", source_event_id="src-v1", failure=data))["promise_id"]
+    resumed = await s.service.promises.resume_image_handoff(
+        s.context, pid, prompt="窗边的猫", source_event_id="src-v2", verbatim=True)
+    assert resumed["status"] == "resumed"
+    saved = json.loads((await s.service.promises.get(pid))["action_result_json"])
+    assert saved["verbatim_restore"] is True and saved["verbatim_restores"] == 1
+    assert saved["kind"] == "adjusted_request"
+    # 恢复后已是排期状态；未知结果的待办不能原样恢复。
+    second = await s.service.promises.resume_image_handoff(
+        s.context, pid, prompt="窗边的猫", source_event_id="src-v3", verbatim=True)
+    assert second["status"] == "conflict"
+    unknown = failure(kind="result_unknown", request_id="v-unknown", notified=False,
+                      handoff_version=2, failure_class="result_unknown")
+    pid2 = (await s.service.promises.accept_image_handoff(
+        s.context, request_id="v-unknown", source_event_id="src-u1",
+        failure=unknown))["promise_id"]
+    rejected = await s.service.promises.resume_image_handoff(
+        s.context, pid2, prompt="窗边的猫", source_event_id="src-u2", verbatim=True)
+    assert rejected["status"] == "rejected"
+
+
 async def test_legacy_waiting_is_asked_once_across_restart(scenario):
     s = scenario
     notice = isolate_notice(s)

@@ -551,10 +551,16 @@ class PromiseService:
                 reason = str(outcome.get("reason") or "")
                 v2 = artifact.get("handoff_version") == 2
                 failure_class = str(artifact.get("failure_class") or "")
-                retryable = reason in {
+                # 带原图被拒、LH 已换办法重试仍失败：单独上限 2 次自动调度。
+                reference_retry = (reason == "provider_error"
+                                   and failure_class == "provider_error"
+                                   and artifact.get("auto_reference_retry") is True)
+                retryable = reference_retry or reason in {
                     "content_rejected", "prompt_too_long", "prompt_adjustment_required",
                     "rate_limited", "provider_transient"} or failure_class in {
                     "rate_limited", "provider_transient"}
+                from ..storage.promise_store import REFERENCE_RETRY_LIMIT
+                limit = REFERENCE_RETRY_LIMIT if reference_retry else self.retry_limit
                 if failure_class == "policy_rejected":
                     # 451/内容安全不自动重画；保留等待态并进入 2h 静默期。
                     await self.promises.fail_retry_exhausted(promise_id)
@@ -562,13 +568,13 @@ class PromiseService:
                     await self._ask_adjustment(current)
                     return False
                 if v2 and retryable:
-                    if self.retry_limit > int(current.get("retry_count") or 0):
+                    if limit > int(current.get("retry_count") or 0):
                         moved = await self.promises.move(
                             promise_id, status="scheduled", expect=("waiting",))
                         if moved.get("status") == "ok":
                             await self.promises.defer(
                                 promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,
-                                error=reason, max_retry=self.retry_limit)
+                                error=reason, max_retry=limit)
                     else:
                         await self.promises.fail_retry_exhausted(promise_id)
                     return False

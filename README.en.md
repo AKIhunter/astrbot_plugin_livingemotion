@@ -136,7 +136,7 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.28` (2027-01-01)
+Current version: `v0.14.29` (2027-01-01)\n\n- Image handoffs rejected as invalid with a reference, where LH already retried with fallbacks, are now scheduled automatically with a separate limit of 2 (rate limits and transient faults keep `promise_retry_limit`); exhausting it moves the promise to waiting-for-adjustment. The handoff API validates and forwards `lh_attempts`, `reference_fallbacks` and `auto_reference_retry` (only when LH marks it explicitly). When the user only asks about progress, clearly-unstarted promises can be restored once verbatim with the original prompt (counted as a handling attempt); unknown-result promises still cannot.
 
 - Missing-reference failures (`reference_missing`) now wait for adjustment and ask once, telling the user to resend the original image; a new `reference_asset` can resume the same promise. Failure notices no longer say “generate”: the fallback is a plain “I haven't got the photo back yet, let me check” line, and the notice prompts ask to speak in terms of taking photos.
 

@@ -108,9 +108,17 @@ NOTICE_KINDS = (
     "rate_limited", "image_action_unknown", "action_interrupted",
     "image_rejected", "image_unavailable", "waiting_timeout", "reference_missing",
 )
+# 「带原图被拒、LH 已做降级重试仍失败」的自动调度上限（限流/临时故障仍用 promise_retry_limit）。
+REFERENCE_RETRY_LIMIT = 2
+# 用户只是追问进度、没有新画面要求时，明确未开始的待办可按原画面原样恢复的次数上限。
+VERBATIM_RESTORE_LIMIT = 1
 # 明确未开始的失败可在用户给出新画面或具体修改后恢复；未知结果类仍禁止。
 RESUMABLE_IMAGE_FAILURES = {
     "content_rejected", "prompt_too_long", "prompt_adjustment_required",
+    "provider_error", "rate_limited", "quota_exhausted", "reference_missing",
+}
+# 用户只是追问进度时允许按原画面原样恢复一次的失败（明确未开始；未知结果类仍禁止）。
+VERBATIM_RESTORABLE_IMAGE_FAILURES = {
     "provider_error", "rate_limited", "quota_exhausted", "reference_missing",
 }
 
@@ -299,7 +307,9 @@ class PromiseStore:
                 failure_class in {"", "content_rejected"}
                 and failure["kind"] in {"content_rejected", "prompt_too_long",
                                         "prompt_adjustment_required"}
-                and failure.get("auto_prompt_retry") is True)
+                and failure.get("auto_prompt_retry") is True) or (
+                failure["kind"] == "provider_error" and failure_class == "provider_error"
+                and failure.get("auto_reference_retry") is True)
             ready = (retry_limit > 0
                      and (not failure.get("use_reference")
                           or bool(failure.get("reference_asset")))
@@ -419,7 +429,8 @@ class PromiseStore:
 
     async def resume_image_handoff(self, context: Context, promise_id: str, *,
                                    prompt: str, source_event_id: str,
-                                   reference_asset: str | None = None) -> dict:
+                                   reference_asset: str | None = None,
+                                   verbatim: bool = False) -> dict:
         """用户新一轮明确调整可重新调度；结果未知类仍不能由模型释放。"""
         await self.ensure()
         now = self.store.clock()
@@ -449,7 +460,20 @@ class PromiseStore:
                 kind = str(failure.get("kind") or "")
                 if kind.startswith("image_"):
                     kind = kind[6:]
-                if (kind not in RESUMABLE_IMAGE_FAILURES
+                if verbatim:
+                    # 用户只是追问进度、没有新的画面要求：只对明确未开始的失败按原画面恢复一次，
+                    # 计入处理次数，不能反复重拍。
+                    restores = int(failure.get("verbatim_restores") or 0)
+                    if (kind not in VERBATIM_RESTORABLE_IMAGE_FAILURES
+                            or (failure.get("use_reference") and not failure.get("reference_asset"))
+                            or not source_event_id or not failure.get("prompt")
+                            or normalize(prompt) != normalize(failure["prompt"])
+                            or source_event_id == row["source_event_id"]
+                            or restores >= VERBATIM_RESTORE_LIMIT
+                            or row["status"] != "waiting"):
+                        return {"status": "rejected", "reason": "adjustment_required"}
+                    failure = {**failure, "verbatim_restores": restores + 1}
+                elif (kind not in RESUMABLE_IMAGE_FAILURES
                         or (failure.get("use_reference") and not failure.get("reference_asset"))
                         or not source_event_id or not is_adjustment(prompt)
                         or source_event_id == row["source_event_id"]
@@ -459,6 +483,9 @@ class PromiseStore:
                                adjustment_round=int(failure.get("adjustment_round") or 0) + 1,
                                original_prompt=prompt, attempted_prompt=prompt, prompt_retry_count=0,
                                failure_class="", handoff_version=2)
+                if verbatim:
+                    failure["reason"] = "用户追问进度，按原画面重拍"
+                    failure["verbatim_restore"] = True
                 failure.pop("prompt_repair", None)
                 failure.pop("notice", None)
                 failure.pop("rejected_prompts", None)
@@ -467,7 +494,8 @@ class PromiseStore:
                 db.execute(
                     """UPDATE promises SET status='scheduled',action_state='retry_ready',
                        action_result_json=?,description=?,note=?,fingerprint=?,due_at=?,
-                       bucket='马上',updated_at=?,generation=?,last_error='',retry_count=0,
+                       bucket='马上',updated_at=?,generation=?,last_error='',
+                       retry_count=CASE WHEN ? THEN retry_count+1 ELSE 0 END,
                        source_event_id=?,adjustment_notice_state='',adjustment_notice_attempt=0,
                        adjustment_notice_retry_at=0,waiting_since=0,failure_class='',
                        handoff_version=2,notification_lease_until=0,final_notice_state='',
@@ -476,7 +504,7 @@ class PromiseStore:
                        AND (status='waiting' OR (status='failed' AND last_error='retry_exhausted'))""",
                     (json.dumps(failure, ensure_ascii=False), description, prompt,
                      fingerprint(context.scope_key, description), now, now, generation,
-                     source_event_id, promise_id))
+                     bool(verbatim), source_event_id, promise_id))
                 return {"status": "resumed", "promise_id": promise_id}
             return self.store._transaction(db, mutate)
         return await self.store._run(write)
@@ -555,10 +583,14 @@ class PromiseStore:
                 kind = str(receipt.get("kind") or "result_unknown")
                 failure_class = str(receipt.get("failure_class") or "")
                 # 新映射可重试的确定失败仍走原调度链路；未知结果始终暂停。
+                reference_retry = (receipt.get("kind") == "provider_error"
+                                   and failure_class == "provider_error"
+                                   and receipt.get("auto_reference_retry") is True)
                 ready = retry_limit > 0 and not sent and receipt["status"] == "failed" and (
                     failure_class in {"rate_limited", "provider_transient"}
                     or kind == "rate_limited" or receipt.get("auto_prompt_retry") is True
-                    and kind in {"content_rejected", "prompt_too_long"})
+                    and kind in {"content_rejected", "prompt_too_long"}
+                    or reference_retry)
                 status = "sent" if sent else "scheduled" if ready else "waiting"
                 action = "sent" if sent else "retry_ready" if ready else "held"
                 if ready:
