@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.28-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.33-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,7 +136,7 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.32` (2027-01-01)
+Current version: `v0.14.33` (2027-01-01)
 
 - Reschedule image work by batch, retain the request and repair history, defer rate limits and ask once when retries run out.
 - When the user only asks about progress and the main model leaves the prompt missing or blank, the promise is still restored once verbatim from the original picture; the injected promise contract now tells the model to call the image tool with `followup_id` and an empty `prompt` instead of asking the user to describe or change the picture.

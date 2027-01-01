@@ -535,7 +535,7 @@ class LivingEmotionAPI:
             return self._result("unavailable", "image_prompt_retry_unavailable")
 
     async def resume_image_followup(self, context, *, event, promise_id, prompt,
-                                    reference_asset=None) -> dict[str, Any]:
+                                    reference_asset=None, followup_action=None) -> dict[str, Any]:
         try:
             scope = await self._image_scope(context, event)
             app = self._application
@@ -545,6 +545,7 @@ class LivingEmotionAPI:
             # 此时由下面按待办原画面走 verbatim 通道，不能当成非法调整直接拒掉。
             incoming = prompt.strip() if isinstance(prompt, str) else ""
             if (not isinstance(promise_id, str) or not 1 <= len(promise_id) <= 128
+                    or followup_action not in (None, "retry_original", "adjust", "status")
                     or len(incoming) > 4000
                     or (reference_asset is not None and not (
                         isinstance(reference_asset, str)
@@ -586,7 +587,11 @@ class LivingEmotionAPI:
             adjustment_text = re.sub(ordinal, "", adjustment_text)
             scene = target["description"].removeprefix("生图：")
             intent_text = adjustment_text.replace(scene, "") if scene else adjustment_text
-            retry = is_retry_request(intent_text)
+            if followup_action == "status":
+                return self._result("rejected", "status_only")
+            retry = is_retry_request(intent_text, explicit=followup_action == "retry_original")
+            if followup_action == "retry_original" and not retry:
+                return self._result("rejected", "user_adjustment_required")
             progress = _pure_progress_question(intent_text)
             if not retry and not is_adjustment(intent_text):
                 return self._result("rejected", "user_adjustment_required")
@@ -596,6 +601,8 @@ class LivingEmotionAPI:
             same = bool(original and normalize(incoming) == normalize(original))
             copied = normalize(incoming) == normalize(user_text)
             if retry or progress:
+                if followup_action == "adjust":
+                    return self._result("rejected", "user_adjustment_required")
                 if reference_asset is not None or (incoming and not (same or copied)):
                     return self._result("rejected", "user_adjustment_required")
                 if not original:

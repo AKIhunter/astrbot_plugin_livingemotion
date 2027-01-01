@@ -145,9 +145,26 @@ def fingerprint(scope_key: str, description: str) -> str:
 _RETRY = r"(?:再试(?:一次|试)?|重试(?:一次)?|再来(?:一次)?|试试|retry|tryagain)"
 
 
-def is_retry_request(text: str) -> bool:
-    return bool(re.fullmatch(r"(?:请)?(?:你)?" + _RETRY + r"(?:看)?(?:吧)?",
-                             normalize(text).replace(" ", "")))
+def is_retry_request(text: str, *, explicit=False) -> bool:
+    """旧调用兼容独立口令。新调用要求模型选择原样重试，且原话有重试动作。"""
+    value = normalize(text)
+    if not value or any(x in value for x in (
+            "不", "别", "取消", "算了", "停止", "暂停", "等等", "稍后", "以后", "如果", "假如", "为什么")):
+        return False
+    # 称呼和标点不属于画面。不截取长句中的任意片段，也不把后续修改吃掉。
+    command = r"(?:请)?(?:你)?" + _RETRY + r"(?:看)?(?:吧)?"
+    if re.fullmatch(command, value.replace(" ", "")):
+        return True
+    parts = value.split()
+    if len(parts) == 2 and re.fullmatch(command, parts[0]) and len(parts[1]) <= 4:
+        if not any(x in parts[1] for x in ("换", "改", "加", "去掉", "等", "先", "再", "明天")):
+            return True
+    if not explicit or any(x in value for x in ("换成", "改成", "换衣", "加上", "去掉", "明天", "下次", "等会")):
+        return False
+    # 结构化意图不能单独授权，原话还要有再次执行的明确证据。
+    return any(action in value.replace(" ", "") for action in (
+        "再试", "重试", "重拍", "重画", "再拍", "再画", "再来一", "重新拍", "重新画",
+        "重新生成", "再生成", "retry", "tryagain"))
 
 
 def image_resume_blocker(row, *, verbatim, new_reference=False):

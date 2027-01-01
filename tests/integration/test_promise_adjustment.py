@@ -560,13 +560,13 @@ async def test_cancel_invalidates_pending_notice_authorization(scenario):
     assert (await s.service.promises.get(pid))["status"] == "cancelled"
 
 
-async def api_app(tmp_path):
+async def api_app(tmp_path, kind="content_rejected"):
     app, host, _ = await application(tmp_path, {"timezone": "UTC"})
     app.promise_actions_active = lambda: True
     msg = Message("source", "请画窗边的猫")
     await app.on_message(msg)
     scope = Context.from_dict(msg.get_extra("livingemotion:context"))
-    data = {**failure(), "notified": True}
+    data = {**failure(kind), "notified": True}
     msg.set_extra("_livinghello_image_failure", data)
     receipt = await app.api.handoff_image_failure(scope, event=msg)
     return app, host, scope, receipt["data"]["promise_id"]
@@ -1146,6 +1146,9 @@ async def test_followup_without_prompt_with_missing_stored_prompt_is_rejected(tm
 
 @pytest.mark.parametrize("text,other_kind,choose_other,expected", [
     ("你再试试看", "result_unknown", False, "resumed"),
+    ("你再试试看 小伙伴", "result_unknown", False, "resumed"),
+    ("再试试，取消", "result_unknown", False, "user_adjustment_required"),
+    ("再试试，换衣服", "result_unknown", False, "adjustment_required"),
     ("再试一次", "delivery_unknown", False, "resumed"),
     ("拍的照片呢", "result_unknown", False, "resumed"),
     ("你再试试看", "provider_error", False, "ambiguous_image_adjustment"),
@@ -1197,6 +1200,32 @@ async def test_only_eligible_original_can_resume(tmp_path, text, other_kind, cho
             assert saved["verbatim_restores"] == 1
         else:
             assert (row["status"], row["retry_count"]) == ("waiting", 0)
+        assert host.sends == 0
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.parametrize("text,action,expected", [
+    ("请按刚刚的要求重新拍一次", "retry_original", "resumed"),
+    ("我已经换了图片模型", "retry_original", "user_adjustment_required"),
+    ("今天风很大", "retry_original", "user_adjustment_required"),
+    ("先别重拍了", "retry_original", "user_adjustment_required"),
+    ("重新拍，换成日落", "retry_original", "user_adjustment_required"),
+    ("明天再拍", "retry_original", "user_adjustment_required"),
+    ("取消，明天再试", "retry_original", "user_adjustment_required"),
+    ("照片呢", "status", "status_only"),
+    ("再试一次", "adjust", "user_adjustment_required"),
+    ("再试一次", "unsupported", "invalid_image_adjustment"),
+])
+async def test_structured_followup_requires_user_intent(tmp_path, text, action, expected):
+    app, host, scope, pid = await api_app(tmp_path, "provider_error")
+    try:
+        msg = Message("new", text)
+        await app.on_message(msg)
+        result = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt="", followup_action=action)
+        data = result.get("data", {})
+        assert (data.get("detail") or data.get("status") or result["reason_code"]) == expected
         assert host.sends == 0
     finally:
         await app.terminate()
