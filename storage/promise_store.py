@@ -378,6 +378,8 @@ class PromiseStore:
                 failure_class in {"", "content_rejected", "prompt_too_long", "prompt_adjustment_required"}
                 and failure["kind"] in {"content_rejected", "prompt_too_long",
                                         "prompt_adjustment_required"}
+                and failure.get("auto_prompt_retry") is True) or (
+                failure["kind"] == "provider_error" and failure_class == "provider_error"
                 and failure.get("auto_prompt_retry") is True)
             retryable = (retryable and failure["kind"] not in
                          {"result_unknown", "delivery_unknown", "timeout", "reference_missing"}
@@ -675,8 +677,9 @@ class PromiseStore:
                          and not str(receipt.get("reason_code") or "").startswith("prompt_text_")
                          and (not artifact.get("use_reference") or artifact.get("reference_asset"))
                          and (kind == "rate_limited" or failure_class in {"rate_limited", "provider_transient"}
-                              or (receipt.get("auto_prompt_retry") is True and kind in {
-                                  "content_rejected", "prompt_too_long", "prompt_adjustment_required"})))
+                              or (receipt.get("auto_prompt_retry") is True and (
+                                  kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
+                                  or (kind == "provider_error" and failure_class == "provider_error")))))
                 blocked = not sent and failure_class == "policy_rejected"
                 status = "sent" if sent else "failed" if blocked else "scheduled" if ready else "waiting"
                 action = "sent" if sent else "retry_ready" if ready else "held"

@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.35-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.36-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,7 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.35` (2027-01-02)
+Current version: `v0.14.36` (2027-01-02)
+
+- Promises whose provider error explicitly says the prompt is invalid (`provider_error` with `invalid_request_error`/`invalid_parameter`) are now scheduled automatically; batches exhausted in promise rounds are rescheduled by round too, while auth errors, missing models and unidentified 4xx still wait for review.
 
 - An explicit image safety rejection produces one factual notice. Legacy paused jobs use the original receipt to identify the failure.
 

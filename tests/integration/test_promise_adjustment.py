@@ -2,6 +2,7 @@
 import asyncio
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -1272,5 +1273,50 @@ async def test_structured_followup_requires_user_intent(tmp_path, text, action, 
         data = result.get("data", {})
         assert (data.get("detail") or data.get("status") or result["reason_code"]) == expected
         assert host.sends == 0
+    finally:
+        await app.terminate()
+
+
+async def repair_handoff(tmp_path, identifier):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    peer = SimpleNamespace(get_image_prompt_mapping_contract=lambda: {
+        "contract": "livinghello.image-prompt-mapping.v1",
+        "enabled": True, "retry_limit": 2})
+    app.bridge.discover = lambda _: peer
+    msg = Message("source-repair", "请画窗边的猫")
+    await app.on_message(msg)
+    scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+    data = {**failure(kind="provider_error", request_id="repair-" + identifier),
+            "notified": False, "handoff_version": 2, "failure_class": "provider_error",
+            "provider_status": 200, "provider_code": identifier, "error_type": identifier,
+            "prompt_retry_count": 1}
+    msg.set_extra("_livinghello_image_failure", data)
+    receipt = await app.api.handoff_image_failure(scope, event=msg)
+    return app, receipt
+
+
+async def test_provider_error_prompt_repair_handoff_is_scheduled(tmp_path):
+    """上游明确说描述无效（invalid_request_error）的 provider_error 属明确未开始，可重排。"""
+    app, receipt = await repair_handoff(tmp_path, "invalid_request_error")
+    try:
+        assert receipt["status"] == "ok"
+        assert receipt["data"]["task_status"] == "scheduled"
+        row = await app._promises().promises.get(receipt["data"]["promise_id"])
+        assert row["bucket"] == "马上"
+        assert json.loads(row["action_result_json"])["auto_prompt_retry"] is True
+    finally:
+        await app.terminate()
+
+
+async def test_provider_error_auth_failure_handoff_stays_held(tmp_path):
+    """鉴权类 provider_error 改词也解决不了，仍按等待核对保留，不自动重排。"""
+    app, receipt = await repair_handoff(tmp_path, "invalid_api_key")
+    try:
+        assert receipt["status"] == "ok"
+        assert receipt["data"]["task_status"] == "waiting"
+        row = await app._promises().promises.get(receipt["data"]["promise_id"])
+        assert row["bucket"] == "等待核对"
+        assert json.loads(row["action_result_json"]).get("auto_prompt_retry") is False
     finally:
         await app.terminate()

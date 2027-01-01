@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.35-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.36-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,7 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.35`（2027-01-02）
+当前版本：`v0.14.36`（2027-01-02）
+
+- 上游明确说画面描述无效（`provider_error` + `invalid_request_error`/`invalid_parameter`）的待办纳入自动调度：LH 用满改写机会仍失败交给 LE 后，LE 按关系允许度立刻重排，承诺图批次用尽也按批续排；鉴权、模型不存在与无标识 4xx 仍等待核对。
 
 - 图片安全拒绝单独记录并直接通知一次，避免误报重试耗尽。旧版暂停记录按原始失败回执解释。
 

@@ -1,5 +1,15 @@
 # 更新日志
 
+## 0.14.36 - 2027-01-02
+
+### 🐛 修复
+
+- **上游判描述无效的 `provider_error` 可自动重排**：交接接口识别 LH 带来的 `provider_code`/`error_type`——上游明确要求「请修改提示词后重试」（`invalid_request_error`、`invalid_parameter`）的 `provider_error` 属明确未开始，`auto_prompt_retry` 与内容拒绝同样放行；`accept_image_handoff` 与 `settle_image_request` 的 v2 可重排判定接受这类失败的 `auto_prompt_retry`，交接即入自动调度（`bucket=马上`）。承诺图轮次中 LH 批次数用尽返回 `exhausted` 时同样按批重排，用完进入等待。鉴权、权限、模型不存在与无错误标识的 4xx 仍按等待核对保留。
+
+### 🧪 测试
+
+- `tests/integration/test_promise_adjustment.py` 新增 2 例：`invalid_request_error` 的 `provider_error` 交接被排为 `scheduled`（`bucket=马上`、`auto_prompt_retry=True`）；`invalid_api_key` 的 `provider_error` 保持 `waiting`、`bucket=等待核对`。
+
 ## 0.14.35 - 2027-01-02
 
 - 图片安全拒绝单独记录并直接通知一次，避免误报重试耗尽。旧版暂停记录按原始失败回执解释。
