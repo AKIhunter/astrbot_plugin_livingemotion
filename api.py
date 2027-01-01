@@ -495,17 +495,21 @@ class LivingEmotionAPI:
                 metadata["uses_character_card"] = bool(failure["uses_character_card"])
             if isinstance(failure.get("reference_asset"), str) and failure["reference_asset"]:
                 metadata["reference_asset"] = failure["reference_asset"][:128]
-            for key in ("repair_history", "rejected_prompts"):
+            for key, size in (("user_request", 4000), ("reference_baseline", 800), ("reason_code", 120)):
+                if isinstance(failure.get(key), str):
+                    metadata[key] = failure[key][:size]
+            for key in ("repair_history", "rejected_prompts", "attempt_history"):
                 value = failure.get(key)
                 if isinstance(value, list):
-                    metadata[key] = value[:12]
+                    metadata[key] = value[-111:]
             count = failure.get("prompt_retry_count", 0)
             metadata["prompt_retry_count"] = count if type(count) is int and 0 <= count <= 10 else 10
             metadata["auto_prompt_retry"] = bool(
                 metadata["failure_class"] != "policy_rejected"
-                and policy.get("enabled") and min(policy.get("retry_limit", 0),
-                                              app._promises().retry_limit) > metadata["prompt_retry_count"]
-                and failure["kind"] in {"content_rejected", "prompt_too_long"}
+                and not str(metadata.get("reason_code") or "").startswith("prompt_text_")
+                and policy.get("enabled") and policy.get("retry_limit", 0) > 0
+                and app._promises().retry_limit > 0
+                and failure["kind"] in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
                 and (not failure["use_reference"] or bool(failure.get("reference_asset"))))
             result = await app._promises().promises.accept_image_handoff(
                 scope, request_id=failure["request_id"], source_event_id=source_id,

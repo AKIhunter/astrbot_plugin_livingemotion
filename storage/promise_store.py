@@ -108,8 +108,6 @@ NOTICE_KINDS = (
     "rate_limited", "image_action_unknown", "action_interrupted",
     "image_rejected", "image_unavailable", "waiting_timeout", "reference_missing",
 )
-# 「带原图被拒、LH 已做降级重试仍失败」的自动调度上限（限流/临时故障仍用 promise_retry_limit）。
-REFERENCE_RETRY_LIMIT = 2
 # 用户只是追问进度、没有新画面要求时，明确未开始的待办可按原画面原样恢复的次数上限。
 VERBATIM_RESTORE_LIMIT = 1
 # 明确未开始的失败可在用户给出新画面或具体修改后恢复；未知结果类仍禁止。
@@ -304,12 +302,13 @@ class PromiseStore:
         fp = str(failure.get("image_fingerprint") or fingerprint(context.scope_key, description))
         if v2:
             retryable = failure_class in {"rate_limited", "provider_transient"} or (
-                failure_class in {"", "content_rejected"}
+                failure_class in {"", "content_rejected", "prompt_too_long", "prompt_adjustment_required"}
                 and failure["kind"] in {"content_rejected", "prompt_too_long",
                                         "prompt_adjustment_required"}
-                and failure.get("auto_prompt_retry") is True) or (
-                failure["kind"] == "provider_error" and failure_class == "provider_error"
-                and failure.get("auto_reference_retry") is True)
+                and failure.get("auto_prompt_retry") is True)
+            retryable = (retryable and failure["kind"] not in
+                         {"result_unknown", "delivery_unknown", "timeout", "reference_missing"}
+                         and failure_class != "policy_rejected")
             ready = (retry_limit > 0
                      and (not failure.get("use_reference")
                           or bool(failure.get("reference_asset")))
@@ -329,7 +328,7 @@ class PromiseStore:
         status, action = ("scheduled", "retry_ready") if ready else (
             ("failed", "exhausted") if exhausted else ("waiting", "held"))
         if ready:
-            # 交接排入的这次执行就是 LE 的自动重排（只允许一次）。
+            # 首次入队即占用一次 LE 自动调度名额。
             failure = {**failure, "adjustment_round": max(
                 1, int(failure.get("adjustment_round") or 0))}
         payload = json.dumps({**failure, "source_context": to_dict(context)}, ensure_ascii=False)
@@ -343,8 +342,9 @@ class PromiseStore:
             value = failure.get(key)
             if type(value) in (int, float) and not isinstance(value, bool) and value > due:
                 due = float(value)
-        if not v2:
-            due = now + 300
+        if not v2 or failure["kind"] == "rate_limited" or failure_class == "provider_transient":
+            due = max(due, now + 300)
+        first_batch = int(v2 and ready)
 
         def write(db):
             def mutate():
@@ -394,13 +394,13 @@ class PromiseStore:
                            adjustment_notice_attempt=0,adjustment_notice_retry_at=0,
                            waiting_since=?,handoff_version=?,failure_class=?,
                            notification_lease_until=0,final_notice_state='',
-                           dispatch_exhausted_at=0
+                           dispatch_exhausted_at=0,retry_count=?
                            WHERE promise_id=? AND status='scheduled'""",
                         (status, bucket, fp, description,
                          failure["prompt"], due, due, bucket, now, failure["reason"],
                          action, payload, request_id, last_error, context.account_key,
                          notice, now if status == "waiting" else 0,
-                         2 if v2 else 1, failure_class, original["promise_id"]))
+                         2 if v2 else 1, failure_class, first_batch, original["promise_id"]))
                     return {"status": "accepted", "promise_id": original["promise_id"],
                             "task_status": status}
                 active = db.execute(
@@ -415,14 +415,14 @@ class PromiseStore:
                         due_at,original_due_at,original_bucket,depth,created_at,updated_at,
                         context_summary,source_event_id,action_state,action_result_json,handoff_key,
                         last_error,handoff_account_key,adjustment_notice_state,waiting_since,
-                        handoff_version,failure_class,notification_lease_until,final_notice_state)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'')""",
+                        handoff_version,failure_class,notification_lease_until,final_notice_state,retry_count)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'',?)""",
                     (pid, context.scope_key, generation, status, bucket,
                      fp, description, failure["prompt"],
                      due, due, bucket, now, now,
                      failure["reason"], source_event_id, action, payload, request_id, last_error,
                      context.account_key, notice, now if status == "waiting" else 0,
-                     2 if v2 else 1, failure_class))
+                     2 if v2 else 1, failure_class, first_batch))
                 return {"status": "accepted", "promise_id": pid, "task_status": status}
             return self.store._transaction(db, mutate)
         return await self.store._run(write)
@@ -488,8 +488,11 @@ class PromiseStore:
                     failure["verbatim_restore"] = True
                 failure.pop("prompt_repair", None)
                 failure.pop("notice", None)
-                failure.pop("rejected_prompts", None)
-                failure.pop("repair_history", None)
+                if not verbatim:
+                    for key in ("rejected_prompts", "repair_history", "attempt_history", "user_request"):
+                        failure.pop(key, None)
+                if reference_asset is not None:
+                    failure.pop("reference_baseline", None)
                 description = "生图：" + prompt[:490]
                 db.execute(
                     """UPDATE promises SET status='scheduled',action_state='retry_ready',
@@ -583,14 +586,15 @@ class PromiseStore:
                 kind = str(receipt.get("kind") or "result_unknown")
                 failure_class = str(receipt.get("failure_class") or "")
                 # 新映射可重试的确定失败仍走原调度链路；未知结果始终暂停。
-                reference_retry = (receipt.get("kind") == "provider_error"
-                                   and failure_class == "provider_error"
-                                   and receipt.get("auto_reference_retry") is True)
-                ready = retry_limit > 0 and not sent and receipt["status"] == "failed" and (
-                    failure_class in {"rate_limited", "provider_transient"}
-                    or kind == "rate_limited" or receipt.get("auto_prompt_retry") is True
-                    and kind in {"content_rejected", "prompt_too_long"}
-                    or reference_retry)
+                ready = (int(row["retry_count"] or 0) < retry_limit and not sent
+                         and receipt["status"] == "failed"
+                         and kind not in {"result_unknown", "delivery_unknown", "timeout"}
+                         and failure_class != "policy_rejected"
+                         and not str(receipt.get("reason_code") or "").startswith("prompt_text_")
+                         and (not artifact.get("use_reference") or artifact.get("reference_asset"))
+                         and (kind == "rate_limited" or failure_class in {"rate_limited", "provider_transient"}
+                              or (receipt.get("auto_prompt_retry") is True and kind in {
+                                  "content_rejected", "prompt_too_long", "prompt_adjustment_required"})))
                 status = "sent" if sent else "scheduled" if ready else "waiting"
                 action = "sent" if sent else "retry_ready" if ready else "held"
                 if ready:
@@ -601,7 +605,7 @@ class PromiseStore:
                     """UPDATE promises SET status=?,action_state=?,action_result_json=?,
                        delivered_text=?,sent_at=?,last_error=?,bucket=?,handoff_key=?,
                        adjustment_notice_state=?,updated_at=?,due_at=?,waiting_since=?,
-                       failure_class=?,handoff_version=?,
+                       failure_class=?,handoff_version=?,retry_count=retry_count+?,
                        dispatch_exhausted_at=CASE
                          WHEN ?='waiting' THEN
                            CASE WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END
@@ -615,9 +619,9 @@ class PromiseStore:
                              "prompt_adjustment_required", "reference_missing"} else "等待核对"),
                      row["handoff_key"] or receipt["request_id"],
                      "sent" if receipt.get("adjustment_asked") is True else row["adjustment_notice_state"],
-                     now, now + 300 if ready else row["due_at"],
+                     now, (now + 300 if kind == "rate_limited" or failure_class in {"rate_limited", "provider_transient"} else now) if ready else row["due_at"],
                      (row["waiting_since"] or now) if status == "waiting" else 0,
-                     failure_class or row["failure_class"], 2, status, now, pid))
+                     failure_class or row["failure_class"], 2, int(ready), status, now, pid))
                 if sent:
                     db.execute(
                         """INSERT INTO promise_traces(trace_id,scope_key,promise_id,kind,summary,
@@ -868,7 +872,8 @@ class PromiseStore:
                     return {"status": "exhausted", "retry_count": tries}
                 db.execute(
                     """UPDATE promises SET status='scheduled', due_at=?, updated_at=?,
-                       retry_count=retry_count+1, last_error=?,dispatch_exhausted_at=0
+                       retry_count=retry_count+1, last_error=?,dispatch_exhausted_at=0,
+                       bucket=CASE WHEN action_state='retry_ready' THEN '自动重试' ELSE bucket END
                        WHERE promise_id=?""",
                     (retry_at, now, str(error or "")[:300], promise_id))
                 return {"status": "deferred", "retry_count": tries + 1}
@@ -916,6 +921,7 @@ class PromiseStore:
         error = str(last_error or "")
         changed = await self.store._run(lambda db: db.execute(
             """UPDATE promises SET
+                 bucket=CASE WHEN status='waiting' THEN '等待调整' ELSE bucket END,
                  updated_at=CASE WHEN dispatch_exhausted_at>0 THEN updated_at ELSE ? END,
                  dispatch_exhausted_at=CASE
                    WHEN dispatch_exhausted_at>0 THEN dispatch_exhausted_at ELSE ? END,

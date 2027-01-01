@@ -34,6 +34,14 @@ class ImagePromiseAction:
         peer = discover(self.app.bridge.discover)
         return peer if callable(getattr(peer, "get_deferred_image_contract", None)) else None
 
+    def deadline(self):
+        peer = self.peer()
+        contract = peer.get_deferred_image_contract() if peer else {}
+        seconds = contract.get("batch_timeout_seconds") if isinstance(contract, dict) else None
+        if type(seconds) in (float, int) and 0 < seconds <= 10000:
+            return max(DEADLINE_SECONDS, seconds + 60)
+        return DEADLINE_SECONDS
+
     async def run(self, context, row):
         pid = row["promise_id"]
         if row.get("last_error") == "retry_exhausted":
@@ -160,7 +168,9 @@ class ImagePromiseAction:
         persona = getattr(getattr(source, "persona", None), "prompt", "")
         intent = {
             "promise_id": pid, "attempt": attempt,
-            "retry_budget": max(0, self.service.retry_limit - attempt),
+            "retry_budget": self.service.retry_limit,
+            "retry_batch": bool(attempt or (row.get("handoff_version") == 2 and resume
+                                           and resume.get("kind") != "adjusted_request")),
             "description": str(row.get("description") or "")[:500],
             "detail": str(row.get("note") or "")[:4000],
             "context": str(row.get("context_summary") or "")[:1200],
@@ -209,41 +219,27 @@ class ImagePromiseAction:
                 return {"status": "unknown"}
             if status in {"waiting", "exhausted"}:
                 reason_code = str(failure.get("reason_code") or "")
-                # 只有普通内容拒绝才静默重新起稿；策略拒绝(451)、参考图生图、
-                # 以及提示词模型自身不可用/额度耗尽（prompt_text_*）仍走暂停告知。
-                auto_redraft = (
-                    kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
-                    and str(failure.get("failure_class") or "") != "policy_rejected"
-                    and not reason_code.startswith("prompt_text_")
-                    and (not failure.get("use_reference")
-                         or bool(failure.get("reference_asset")))
-                    and int(failure.get("adjustment_round") or 0) == 0)
-                if auto_redraft:
-                    # 生图失败不打断用户：保留原 kind/prompt（耗尽后用户仍可调整恢复），
-                    # 但清空改写额度并标 v2，交给调度器后台重排一轮（最多一次）；
-                    # LH 侧收到 content_rejected 恢复态会保留改词上下文，从最后被拒描述续写。
-                    redraft = dict(failure)
-                    redraft.pop("prompt_repair", None)
-                    redraft.update(
-                        reason="自动重新调度：重新生成提示词",
-                        adjustment_round=int(redraft.get("adjustment_round") or 0) + 1,
-                        prompt_retry_count=0, failure_class="",
-                        use_reference=bool(redraft.get("use_reference")),
-                        handoff_version=2, adjustment_asked=False)
-                    redraft.pop("exhausted", None)
-                    if (not redraft.get("uses_character_card")
-                            and isinstance(prior, dict) and prior.get("uses_character_card")):
-                        # 沿用首发“是否使用固定人物卡”的判定，避免重调度丢人物卡
-                        redraft["uses_character_card"] = True
-                    saved = await store.hold_image_request(
-                        context, pid, redraft, state="retry_ready", bucket="自动重试")
-                    reason = kind
-                elif kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}:
-                    saved = await store.hold_image_request(context, pid, failure)
-                    reason = "prompt_retry_exhausted" if status == "exhausted" else kind
-                else:
-                    saved = await store.checkpoint_action(pid, "held", failure)
-                    reason = "prompt_retry_exhausted" if status == "exhausted" else kind
+                repairable = kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
+                blocked = failure.get("failure_class") == "policy_rejected"
+                policy = self.mapping_policy(peer)
+                if (status == "exhausted" and repairable and not blocked
+                        and not reason_code.startswith("prompt_text_")
+                        and (not failure.get("use_reference") or failure.get("reference_asset"))
+                        and policy.get("enabled") and policy.get("retry_limit", 0) > 0):
+                    # 保留第一次交接的幂等键，不为新一轮另建待办。
+                    progress = {**failure, "handoff_version": 2, "prompt_retry_count": 0,
+                                "adjustment_asked": False}
+                    progress.pop("prompt_repair", None)
+                    progress.pop("exhausted", None)
+                    if not await store.checkpoint_action(pid, "retry_ready", progress):
+                        return {"status": "unknown"}
+                    return {"status": "retry_batch", "reason": kind}
+                if status == "exhausted" and repairable and not blocked and not reason_code.startswith("prompt_text_"):
+                    if not await store.checkpoint_action(pid, "held", failure):
+                        return {"status": "unknown"}
+                    return {"status": "retry_batch", "reason": kind, "stop": True}
+                saved = await store.checkpoint_action(pid, "held", failure)
+                reason = kind
                 return {"status": "waiting", "reason": reason} if saved else {"status": "unknown"}
         if status == "unknown" and isinstance(outcome.get("reason"), str):
             await store.checkpoint_action(pid, "unknown", {"reason_code": outcome["reason"][:120]})

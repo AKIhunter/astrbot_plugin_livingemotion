@@ -71,6 +71,10 @@ async def scenario(le_store, le_context, tmp_path, monkeypatch):
         hold = None
         draft = "窗边的橙色猫自拍"
 
+        def get_image_prompt_mapping_contract(self):
+            return {"contract": "livinghello.image-prompt-mapping.v1",
+                    "enabled": True, "retry_limit": 2}
+
         def get_deferred_image_contract(self):
             return {"contract": "livinghello.deferred-image.v1", "available": self.available,
                     "promise_contract": PROMISE_IMAGE_CONTRACT}

@@ -136,7 +136,10 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.30` (2027-01-01)\n\n- When the user only asks about progress and the main model leaves the prompt missing or blank, the promise is still restored once verbatim from the original picture; the injected promise contract now tells the model to call the image tool with `followup_id` and an empty `prompt` instead of asking the user to describe or change the picture.\n\n- Image handoffs rejected as invalid with a reference, where LH already retried with fallbacks, are now scheduled automatically with a separate limit of 2 (rate limits and transient faults keep `promise_retry_limit`); exhausting it moves the promise to waiting-for-adjustment. The handoff API validates and forwards `lh_attempts`, `reference_fallbacks` and `auto_reference_retry` (only when LH marks it explicitly). When the user only asks about progress, clearly-unstarted promises can be restored once verbatim with the original prompt (counted as a handling attempt); unknown-result promises still cannot.
+Current version: `v0.14.31` (2027-01-01)
+
+- Reschedule image work by batch, retain the request and repair history, defer rate limits and ask once when retries run out.
+- When the user only asks about progress and the main model leaves the prompt missing or blank, the promise is still restored once verbatim from the original picture; the injected promise contract now tells the model to call the image tool with `followup_id` and an empty `prompt` instead of asking the user to describe or change the picture.
 
 - Missing-reference failures (`reference_missing`) now wait for adjustment and ask once, telling the user to resend the original image; a new `reference_asset` can resume the same promise. Failure notices no longer say “generate”: the fallback is a plain “I haven't got the photo back yet, let me check” line, and the notice prompts ask to speak in terms of taking photos.
 

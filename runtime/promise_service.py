@@ -460,7 +460,7 @@ class PromiseService:
             logger.warning("[LE-promise] 会话不在内存 推迟承诺 %s -> %s",
                            promise_id[:8], outcome.get("status"))
             return False
-        from .promise_actions import DEADLINE_SECONDS, ImagePromiseAction, needs_image
+        from .promise_actions import ImagePromiseAction, needs_image
         is_image = needs_image(row["description"])
         # 生图承诺是用户此刻正在等的回应，不受免打扰/深睡窗口或主动行为额度顺延；
         # 其他承诺到点若在免打扰、午休或深睡，先不吵人，顺延到下一个可发送时刻。
@@ -492,8 +492,9 @@ class PromiseService:
             return False
         if is_image:
             try:
-                outcome = await asyncio.wait_for(
-                    ImagePromiseAction(self).run(context, row), DEADLINE_SECONDS)
+                action = ImagePromiseAction(self)
+                deadline = action.deadline()
+                outcome = await asyncio.wait_for(action.run(context, row), deadline)
             except Exception as exc:
                 current = await self.promises.get(promise_id) or {}
                 phase = current.get("action_state")
@@ -537,6 +538,12 @@ class PromiseService:
                 await self.promises.hold_image_failure(context, promise_id, artifact, state="unknown")
                 await self.promises.mark_dispatch_exhausted(promise_id)
                 return False
+            if status == "retry_batch":
+                # 等下一次调度检查授权，避免递归和阻塞其他任务。
+                await self.promises.defer(
+                    promise_id, retry_at=self.store.clock(), error=outcome["reason"],
+                    max_retry=0 if outcome.get("stop") else self.retry_limit, keep_waiting=True)
+                return False
             if status == "waiting":
                 await self.promises.move(
                     promise_id, status="waiting", expect=("running",),
@@ -551,16 +558,9 @@ class PromiseService:
                 reason = str(outcome.get("reason") or "")
                 v2 = artifact.get("handoff_version") == 2
                 failure_class = str(artifact.get("failure_class") or "")
-                # 带原图被拒、LH 已换办法重试仍失败：单独上限 2 次自动调度。
-                reference_retry = (reason == "provider_error"
-                                   and failure_class == "provider_error"
-                                   and artifact.get("auto_reference_retry") is True)
-                retryable = reference_retry or reason in {
-                    "content_rejected", "prompt_too_long", "prompt_adjustment_required",
-                    "rate_limited", "provider_transient"} or failure_class in {
-                    "rate_limited", "provider_transient"}
-                from ..storage.promise_store import REFERENCE_RETRY_LIMIT
-                limit = REFERENCE_RETRY_LIMIT if reference_retry else self.retry_limit
+                retryable = (reason in {"rate_limited", "provider_transient"}
+                             and artifact.get("kind") not in {"result_unknown", "delivery_unknown", "timeout"})
+                limit = self.retry_limit
                 if failure_class == "policy_rejected":
                     # 451/内容安全不自动重画；保留等待态并进入 2h 静默期。
                     await self.promises.fail_retry_exhausted(promise_id)
@@ -590,8 +590,7 @@ class PromiseService:
                     artifact = {}
             except (ValueError, TypeError):
                 artifact = {}
-            max_retry = (self.retry_limit if artifact.get("handoff_version") == 2 else
-                         max(0, self.retry_limit - int(artifact.get("prompt_retry_count") or 0)))
+            max_retry = self.retry_limit
             # keep_waiting：次数用尽后保留可恢复等待态并写入 2h 起点，不再直接落 failed。
             await self.promises.defer(
                 promise_id, retry_at=self.store.clock() + RETRY_BACKOFF,

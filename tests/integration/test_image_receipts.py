@@ -68,7 +68,8 @@ async def test_new_mapping_retry_reuses_original_without_external_owner(scenario
     row = await s.service.promises.get(pid)
     assert row["status"] == "scheduled" and row["action_state"] == "retry_ready"
     assert not json.loads(row["action_result_json"]).get("external_image")
-    assert row["due_at"] == s.clock[0] + 300
+    assert row["due_at"] == s.clock[0] + (300 if kind == "rate_limited" else 0)
+    assert row["retry_count"] == 1
     assert [r["promise_id"] for r in await s.service.promises.active()] == [pid]
 
 

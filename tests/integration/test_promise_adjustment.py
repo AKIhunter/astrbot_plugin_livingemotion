@@ -33,7 +33,7 @@ def isolate_notice(s, result="sent"):
     return s.app.send_promise_notice
 
 
-async def test_reference_rejected_failure_is_scheduled_with_own_limit(scenario):
+async def test_reference_fallback_does_not_authorize_provider_error_replay(scenario):
     s = scenario
     data = {**failure(kind="provider_error", request_id="ref-reject-1", use_reference=True,
                       reference_asset="d" * 32, notified=False, handoff_version=2),
@@ -42,24 +42,11 @@ async def test_reference_rejected_failure_is_scheduled_with_own_limit(scenario):
     result = await s.service.promises.accept_image_handoff(
         s.context, request_id="ref-reject-1", source_event_id="src-rr", failure=data)
     pid = result["promise_id"]
-    assert (result["task_status"], (await s.service.promises.get(pid))["bucket"]) == ("scheduled", "马上")
-
-    # 每次调度都由 LH 返回同一类失败（LH 已降级重试）：自动调度 2 次后用尽。
-    s.peer.generate_deferred_image = AsyncMock(return_value={
-        "status": "failed", "failure": {"kind": "provider_error", "failure_class": "provider_error",
-                                        "auto_reference_retry": True, "reason": "受控原因",
-                                        "handoff_version": 2,
-                                        "use_reference": True, "reference_asset": "d" * 32}})
-    for _ in range(3):
-        s.clock[0] += 400
-        await s.service.run_due()
-    row = await s.service.promises.get(pid)
-    # 初次 + 2 次自动调度（retry_count 到 2）后不再执行。
-    assert row["status"] == "waiting" and row["retry_count"] == 2
-    assert s.peer.generate_deferred_image.await_count == 3
+    assert result["task_status"] == "waiting"
     s.clock[0] += 800
     await s.service.run_due()
-    assert s.peer.generate_deferred_image.await_count == 3
+    assert (await s.service.promises.get(pid))["retry_count"] == 0
+    assert not s.peer.calls
 
 
 async def test_plain_provider_error_without_reference_retry_stays_held(scenario):
@@ -113,7 +100,7 @@ async def test_legacy_waiting_is_asked_once_across_restart(scenario):
     assert s.peer.calls == 0 and not s.sends
 
 
-async def test_v2_handoff_is_immediate_and_deduped(scenario):
+async def test_v2_rate_limit_is_delayed_and_deduped(scenario):
     s = scenario
     base = failure(request_id="v2-one", kind="rate_limited")
     base.update(notified=False, handoff_version=2, image_fingerprint="img-abc")
@@ -121,7 +108,8 @@ async def test_v2_handoff_is_immediate_and_deduped(scenario):
         s.context, request_id="v2-one", source_event_id="source-v2", failure=base)
     assert first["status"] == "accepted" and first["task_status"] == "scheduled"
     row = await s.service.promises.get(first["promise_id"])
-    assert row["due_at"] == s.service.store.clock()
+    assert row["due_at"] == s.service.store.clock() + 300
+    assert row["retry_count"] == 1
     assert row["fingerprint"] == "img-abc"
 
     same_request = await s.service.promises.accept_image_handoff(
@@ -139,7 +127,7 @@ async def test_v2_handoff_is_immediate_and_deduped(scenario):
 async def test_exhausted_task_waits_for_user_before_silent_cancel(scenario):
     s = scenario
     pid = await handoff(s, kind="rate_limited", notified=False, handoff_version=2)
-    await s.service.promises.defer(pid, retry_at=s.service.store.clock(), max_retry=1)
+    assert (await s.service.promises.get(pid))["retry_count"] == 1
     await s.service.promises.defer(
         pid, retry_at=s.service.store.clock(), max_retry=1, keep_waiting=True)
     row = await s.service.promises.get(pid)
@@ -221,7 +209,7 @@ async def test_due_rejection_redrafts_without_asking(scenario):
     pid = await add(s)
     notice = isolate_notice(s)
     s.peer.generate_deferred_image = AsyncMock(return_value={
-        "status": "failed", "failure": failure()})
+        "status": "exhausted", "failure": failure()})
     assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
     saved = json.loads(row["action_result_json"])
@@ -427,7 +415,7 @@ async def test_repeated_rejection_redrafts_once_then_waits_for_user(scenario):
     s.app.config.promise_retry_limit = 1
     pid = await add(s)
     s.peer.generate_deferred_image = AsyncMock(return_value={
-        "status": "failed", "failure": failure()})
+        "status": "exhausted", "failure": failure()})
     assert await s.service.run_due() == 0
     row = await s.service.promises.get(pid)
     assert (row["status"], row["action_state"], row["retry_count"], row["bucket"]) == (
@@ -437,7 +425,7 @@ async def test_repeated_rejection_redrafts_once_then_waits_for_user(scenario):
     await s.service.run_due()
     row = await s.service.promises.get(pid)
     assert (row["status"], row["last_error"], row["bucket"]) == (
-        "waiting", "content_rejected", "等待调整")
+        "waiting", "retry_exhausted", "等待调整")
     assert s.peer.generate_deferred_image.await_count == 2
     notice.assert_awaited_once()
     text = notice.call_args.args[1]
@@ -522,7 +510,7 @@ async def test_user_can_cancel_picture_after_auto_redraft(scenario):
     pid = await add(s)
     notice = isolate_notice(s)
     s.peer.generate_deferred_image = AsyncMock(return_value={
-        "status": "failed", "failure": failure()})
+        "status": "exhausted", "failure": failure()})
     await s.service.run_due()
     assert (await s.service.promises.get(pid))["status"] == "scheduled"
     assert (await s.service.cancel(s.context))["status"] == "cancelled"
@@ -541,7 +529,7 @@ async def test_photo_selfie_and_drawing_auto_redraft_and_cancel(scenario, descri
     pid = await add(s, description)
     notice = isolate_notice(s)
     s.peer.generate_deferred_image = AsyncMock(return_value={
-        "status": "failed", "failure": {**failure(), "prompt": "窗边的自拍"}})
+        "status": "exhausted", "failure": {**failure(), "prompt": "窗边的自拍"}})
     await s.service.run_due()
     row = await s.service.promises.get(pid)
     assert (row["status"], row["action_state"]) == ("scheduled", "retry_ready")
