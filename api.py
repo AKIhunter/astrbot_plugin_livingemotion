@@ -550,61 +550,73 @@ class LivingEmotionAPI:
                         isinstance(reference_asset, str)
                         and re.fullmatch(r"[0-9a-f]{16,64}", reference_asset)))):
                 return self._result("rejected", "invalid_image_adjustment")
-            from .storage.promise_store import is_adjustment
+            from .storage.promise_store import (
+                image_resume_blocker, is_adjustment, is_retry_request, normalize)
             getter = getattr(event, "get_message_str", None)
-            user_text = getter() if callable(getter) else getattr(event, "message_str", "")
+            user_text = str((getter() if callable(getter) else getattr(event, "message_str", "")) or "")
             if is_cron_wakeup(event) or event.get_extra("livingemotion:promise_id"):
                 return self._result("rejected", "user_adjustment_required")
             rows = list(await app._promises().active(scope))
-            rows += await app._promises().promises.failed_retry_exhausted(scope.scope_key)
-            waiting = [r for r in rows
-                       if r["status"] == "waiting" or (
-                           r["status"] == "failed" and r["last_error"] == "retry_exhausted")]
-            adjustment_text = str(user_text)
-            for row in waiting:
-                adjustment_text = adjustment_text.replace(row["promise_id"], "")
-                adjustment_text = adjustment_text.replace(row["promise_id"][:8], "")
-            adjustment_text = re.sub(r"第[一二三123](?:条|张|个|件)", "", adjustment_text)
-            if not is_adjustment(adjustment_text):
-                return self._result("rejected", "user_adjustment_required")
-            if len(waiting) > 1:
-                # 多任务须有明确的 ID、编号或原画面；不能让模型任意挑一个。
-                mentioned = [r for r in waiting if r["promise_id"][:8] in user_text
-                             or r["description"].removeprefix("生图：") in user_text]
-                numbered = re.search(r"第([一二三123])(?:条|张|个|件)", user_text)
-                if numbered:
-                    number = (int(numbered[1]) if numbered[1].isdigit()
-                              else "一二三".find(numbered[1]) + 1)
-                    if number <= len(rows):
-                        mentioned.append(rows[number - 1])
-                if {r["promise_id"] for r in mentioned} != {promise_id}:
-                    chosen = any(r["promise_id"] == promise_id for r in waiting)
-                    if mentioned or not (chosen and AUTONOMOUS_IMAGE_CHOICE.search(adjustment_text)):
-                        return self._result("rejected", "ambiguous_image_adjustment")
-            # 画面和原待办完全一致 ⇒ 用户只是追问进度（没有新要求）：
-            # 走原样恢复通道，由 store 限制为明确未开始的失败且只允许一次。
-            from .storage.promise_store import normalize
+            rows.extend(r for r in await app._promises().promises.failed_retry_exhausted(scope.scope_key)
+                        if r["handoff_account_key"] == scope.account_key)
+            waiting = [r for r in rows if r["handoff_account_key"] == scope.account_key and (
+                r["status"] == "waiting" or (
+                    r["status"] == "failed" and r["last_error"] == "retry_exhausted"))]
             target = next((r for r in waiting if r["promise_id"] == promise_id), None)
-            verbatim = False
-            resume_prompt = incoming
-            if target is not None and reference_asset is None:
-                try:
-                    stored = json.loads(target.get("action_result_json") or "{}")
-                except (ValueError, TypeError):
-                    stored = {}
-                stored_prompt = str(stored.get("prompt") or "") if isinstance(stored, dict) else ""
-                # 模型没填 prompt、填的就是原画面、或照抄了用户那句纯追问
-                # ⇒ 用户只是追问进度，按原画面原样恢复一次。
-                copied_question = bool(
-                    incoming and user_text
-                    and normalize(incoming) == normalize(str(user_text))
-                    and _pure_progress_question(str(user_text)))
-                if stored_prompt and (not incoming or copied_question
-                                      or normalize(incoming) == normalize(stored_prompt)):
-                    verbatim = True
-                    resume_prompt = stored_prompt
-            if not resume_prompt:
+            if target is None:
                 return self._result("rejected", "adjustment_required")
+
+            # 序号始终对应展示时的完整列表，不能过滤后重新编号或偷偷换目标。
+            mentioned = set()
+            adjustment_text = user_text
+            for row in rows:
+                pid = row["promise_id"]
+                scene = row["description"].removeprefix("生图：")
+                if pid[:8] in user_text or (scene and scene in user_text):
+                    mentioned.add(pid)
+                adjustment_text = adjustment_text.replace(pid, "").replace(pid[:8], "")
+            ordinal = r"第([一二三123])(?:条|张|个|件)"
+            for number in re.findall(ordinal, user_text):
+                index = int(number) if number.isdigit() else "一二三".index(number) + 1
+                if index > len(rows):
+                    return self._result("rejected", "ambiguous_image_adjustment")
+                mentioned.add(rows[index - 1]["promise_id"])
+            if mentioned and mentioned != {promise_id}:
+                return self._result("rejected", "ambiguous_image_adjustment")
+            adjustment_text = re.sub(ordinal, "", adjustment_text)
+            scene = target["description"].removeprefix("生图：")
+            intent_text = adjustment_text.replace(scene, "") if scene else adjustment_text
+            retry = is_retry_request(intent_text)
+            progress = _pure_progress_question(intent_text)
+            if not retry and not is_adjustment(intent_text):
+                return self._result("rejected", "user_adjustment_required")
+
+            stored = json.loads(target["action_result_json"] or "{}")
+            original = str(stored.get("prompt") or "")
+            same = bool(original and normalize(incoming) == normalize(original))
+            copied = normalize(incoming) == normalize(user_text)
+            if retry or progress:
+                if reference_asset is not None or (incoming and not (same or copied)):
+                    return self._result("rejected", "user_adjustment_required")
+                if not original:
+                    return self._result("rejected", "adjustment_required")
+                verbatim, resume_prompt = True, original
+            else:
+                if not incoming or same:
+                    return self._result("rejected", "adjustment_required")
+                verbatim, resume_prompt = False, incoming
+
+            # 先按本轮操作筛选，再判断歧义。只核准模型提交的 ID，绝不替换它。
+            blockers = {r["promise_id"]: image_resume_blocker(
+                r, verbatim=verbatim, new_reference=reference_asset is not None) for r in waiting}
+            if blockers[promise_id]:
+                return self._result("ok", "image_followup_resume",
+                                    contract="livingemotion.image-followup.v1",
+                                    data={"status": "rejected", "reason": "adjustment_required",
+                                          "detail": blockers[promise_id]})
+            if (sum(not reason for reason in blockers.values()) > 1 and not mentioned
+                    and not AUTONOMOUS_IMAGE_CHOICE.search(adjustment_text)):
+                return self._result("rejected", "ambiguous_image_adjustment")
             result = await app._promises().promises.resume_image_handoff(
                 scope, promise_id, prompt=resume_prompt,
                 source_event_id=str(event.message_obj.message_id),

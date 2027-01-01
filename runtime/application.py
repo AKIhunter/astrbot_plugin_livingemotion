@@ -718,21 +718,25 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                     reason = str(row.get("last_error", ""))[:32]
                     if row.get("dispatch_exhausted_at"):
                         reason = (reason + "，本轮调度次数已用完，等待用户调整").strip("，")
+                    from ..storage.promise_store import image_resume_blocker
+                    can_repeat = bool(row.get("handoff_account_key")) and not image_resume_blocker(
+                        row, verbatim=True)
+                    repeat = "可按原画面恢复一次" if can_repeat else "不可按原画面重试"
                     lines.append(f"暂停 ID={str(row['promise_id'])[:64]}，"
-                                 f"原因={reason}。")
+                                 f"原因={reason}。{repeat}。")
             if any(row["status"] == "waiting" for row in rows):
                 lines.append("暂停项不能自动重试或另建重复承诺。用户给出新画面或具体修改后，"
                              "用生图工具 followup_id 恢复同一项并重新计算调度次数；"
                              "嗯、好的、再试一次不算调整。内容拒绝、接口失败、限流或额度不足等"
                              "明确未开始的失败可以这样恢复；结果未知、发送未知及无法确认是否"
                              "已开始的结果仍须核对，不能强行恢复。"
-                             "对方只是追问进度（如“拍的照片呢”）而没有新画面要求时，"
+                             "用户重试或追问进度且没有新要求时，"
                              "同样调用生图工具 followup_id，prompt 留空即可，插件会按原画面原样"
                              "恢复一次；不要让对方重新描述或改画面。无关回复不催问。"
                              "算了、不拍了、不画了、不要了或取消"
                              "表示放弃，不是新画面；明确失败可取消，未知结果须核对。"
-                             "多张未指明时问清画面，不自行挑选。回应跟随聊天内容，说这张照片或图片，"
-                             "不把拍照、自拍一律说成画图；询问再调整一下还是这次就算了，"
+                             "原样重试仅选可恢复项，多项先问哪张，指定目标不能换。"
+                             "拍照称照片，"
                              "不得提任务、待办、接口、服务、状态、ID或内部编号。")
             lines.append("对方要取消其中一件时，末尾加 <!--promise-cancel:编号或关键词-->，"
                          "多个目标以|分隔；只选已明确定位的目标，不猜未列出项的编号。")

@@ -141,12 +141,50 @@ def fingerprint(scope_key: str, description: str) -> str:
     return stable_key("promise", scope_key, normalize(description))
 
 
+# 明确重试只允许取回原画面，不能让模型凭空改写需求。
+_RETRY = r"(?:再试(?:一次|试)?|重试(?:一次)?|再来(?:一次)?|试试|retry|tryagain)"
+
+
+def is_retry_request(text: str) -> bool:
+    return bool(re.fullmatch(r"(?:请)?(?:你)?" + _RETRY + r"(?:看)?(?:吧)?",
+                             normalize(text).replace(" ", "")))
+
+
+def image_resume_blocker(row, *, verbatim, new_reference=False):
+    """候选筛选和落库前共用同一套恢复条件。空串表示可选。"""
+    try:
+        data = json.loads(row["action_result_json"] or "{}")
+        if not isinstance(data, dict):
+            return "adjustment_required"
+        restores = int(data.get("verbatim_restores") or 0)
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return "adjustment_required"
+    kind = str(data.get("kind") or "").removeprefix("image_")
+    classes = {kind, str(data.get("failure_class")), str(row["failure_class"])}
+    if classes & {"result_unknown", "delivery_unknown", "image_action_unknown",
+                  "action_interrupted", "action_unknown", "timeout", "unknown"}:
+        return "result_unknown"
+    if "policy_rejected" in classes:
+        return "policy_rejected"
+    if kind not in RESUMABLE_IMAGE_FAILURES or not data.get("prompt"):
+        return "adjustment_required"
+    if data.get("use_reference") and not (data.get("reference_asset") or new_reference):
+        return "reference_missing"
+    if verbatim:
+        if (row["status"] != "waiting" or row["dispatch_exhausted_at"]
+                or kind not in VERBATIM_RESTORABLE_IMAGE_FAILURES or new_reference):
+            return "adjustment_required"
+        if restores >= VERBATIM_RESTORE_LIMIT:
+            return "restore_used"
+    return ""
+
+
 def is_adjustment(text: str) -> bool:
     """只挡住纯确认/重试口令；不能把“嗯”当成用户已改变画面。"""
     value = normalize(text).replace(" ", "")
     return bool(value) and not re.fullmatch(
         r"(?:(?:嗯+|哦+|好+|好的|行|可以|知道了|收到|ok|yes|继续|"
-        r"再试(?:一次|试)?|重试(?:一次)?|再来(?:一次)?|试试|retry|tryagain|"
+        rf"{_RETRY}|"
         r"算了(?:吧)?|不用(?:拍|画)?了|别(?:拍|画)了|"
         r"取消(?:这张(?:照片|图片|图)?|这次)?(?:吧)?|"
         r"(?:这张(?:照片|图片|图)?|这次)?(?:就)?(?:先)?(?:不(?:拍|画)了|不要了)))+",
@@ -450,6 +488,10 @@ class PromiseStore:
                     row["status"] == "failed" and row["last_error"] == "retry_exhausted")
                 if not recoverable:
                     return {"status": "conflict"}
+                blocker = image_resume_blocker(
+                    row, verbatim=verbatim, new_reference=reference_asset is not None)
+                if blocker or not source_event_id or source_event_id == row["source_event_id"]:
+                    return {"status": "rejected", "reason": "adjustment_required"}
                 failure = json.loads(row["action_result_json"])
                 if reference_asset is not None:
                     if (not isinstance(reference_asset, str)
@@ -457,35 +499,24 @@ class PromiseStore:
                         return {"status": "rejected", "reason": "adjustment_required"}
                     failure["use_reference"] = True
                     failure["reference_asset"] = reference_asset
-                kind = str(failure.get("kind") or "")
-                if kind.startswith("image_"):
-                    kind = kind[6:]
+                same = normalize(prompt) == normalize(failure["prompt"])
                 if verbatim:
-                    # 用户只是追问进度、没有新的画面要求：只对明确未开始的失败按原画面恢复一次，
-                    # 计入处理次数，不能反复重拍。
-                    restores = int(failure.get("verbatim_restores") or 0)
-                    if (kind not in VERBATIM_RESTORABLE_IMAGE_FAILURES
-                            or (failure.get("use_reference") and not failure.get("reference_asset"))
-                            or not source_event_id or not failure.get("prompt")
-                            or normalize(prompt) != normalize(failure["prompt"])
-                            or source_event_id == row["source_event_id"]
-                            or restores >= VERBATIM_RESTORE_LIMIT
-                            or row["status"] != "waiting"):
+                    if not same:
                         return {"status": "rejected", "reason": "adjustment_required"}
-                    failure = {**failure, "verbatim_restores": restores + 1}
-                elif (kind not in RESUMABLE_IMAGE_FAILURES
-                        or (failure.get("use_reference") and not failure.get("reference_asset"))
-                        or not source_event_id or not is_adjustment(prompt)
-                        or source_event_id == row["source_event_id"]
-                        or normalize(prompt) == normalize(failure["prompt"])):
+                    failure["verbatim_restores"] = int(failure.get("verbatim_restores") or 0) + 1
+                elif same or not is_adjustment(prompt):
                     return {"status": "rejected", "reason": "adjustment_required"}
                 failure.update(prompt=prompt, kind="adjusted_request", reason="用户已调整画面需求",
                                adjustment_round=int(failure.get("adjustment_round") or 0) + 1,
-                               original_prompt=prompt, attempted_prompt=prompt, prompt_retry_count=0,
+                               prompt_retry_count=0,
                                failure_class="", handoff_version=2)
                 if verbatim:
                     failure["reason"] = "用户追问进度，按原画面重拍"
                     failure["verbatim_restore"] = True
+                    failure.setdefault("original_prompt", prompt)
+                    failure.setdefault("attempted_prompt", prompt)
+                else:
+                    failure.update(original_prompt=prompt, attempted_prompt=prompt)
                 failure.pop("prompt_repair", None)
                 failure.pop("notice", None)
                 if not verbatim:

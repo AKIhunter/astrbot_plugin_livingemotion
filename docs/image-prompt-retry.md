@@ -1,6 +1,6 @@
 # 图片承诺的提示词调整
 
-适用 LivingEmotion 0.14.31 与 LivingHello 2.11.62。
+适用 LivingEmotion 0.14.32 与 LivingHello 2.11.63。
 
 LE 管承诺、到期、取消、等待和结案。LH 从承诺意图起草图片描述，负责映射、调整、生成和投递回执。
 LE 通过 `livinghello.promise-image.v2` 传递原需求、会话上下文和重试预算，并保存 LH 返回的执行进度。

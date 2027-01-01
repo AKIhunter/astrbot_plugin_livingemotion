@@ -1142,3 +1142,61 @@ async def test_followup_without_prompt_with_missing_stored_prompt_is_rejected(tm
         assert (await app._promises().promises.get(pid))["status"] == "waiting"
     finally:
         await app.terminate()
+
+
+@pytest.mark.parametrize("text,other_kind,choose_other,expected", [
+    ("你再试试看", "result_unknown", False, "resumed"),
+    ("再试一次", "delivery_unknown", False, "resumed"),
+    ("拍的照片呢", "result_unknown", False, "resumed"),
+    ("你再试试看", "provider_error", False, "ambiguous_image_adjustment"),
+    ("第一张再试一次", "result_unknown", False, "ambiguous_image_adjustment"),
+    ("第一张再试一次", "result_unknown", True, "result_unknown"),
+    ("第二张再试一次", "result_unknown", False, "resumed"),
+    ("第三张再试一次", "result_unknown", False, "ambiguous_image_adjustment"),
+    ("你再试试看", "result_unknown", True, "result_unknown"),
+    ("取消", "result_unknown", False, "user_adjustment_required"),
+    ("嗯", "result_unknown", False, "user_adjustment_required"),
+    ("今天天气不错", "result_unknown", False, "adjustment_required"),
+])
+async def test_only_eligible_original_can_resume(tmp_path, text, other_kind, choose_other, expected):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        service = app._promises()
+        msg = Message("original", "请画窗边的猫")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        async def put(key, kind, prompt, **extra):
+            data = failure(kind, request_id=key, prompt=prompt, notified=True,
+                           handoff_version=2, failure_class=kind, **extra)
+            result = await service.promises.accept_image_handoff(
+                scope, request_id=key, source_event_id=key, failure=data)
+            return result["promise_id"]
+
+        now = app.store.clock()
+        app.store.clock = lambda: now
+        other = await put("older", other_kind, "草地上的狗")
+        now += 1
+        state = dict(use_reference=True, reference_asset="a" * 32, original_prompt="小猫",
+                     attempted_prompt="窗边的猫", repair_history=[{"prompt": "小猫"}],
+                     user_request="请画一只小猫")
+        pid = await put("current", "provider_error", "窗边的猫", **state)
+        assert [r["promise_id"] for r in await service.active(scope)] == [other, pid]
+        msg = Message("new", text)
+        await app.on_message(msg)
+        result = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=other if choose_other else pid, prompt=None)
+        data = result.get("data", {})
+        assert (data.get("detail") or data.get("status") or result["reason_code"]) == expected
+        assert (await service.promises.get(other))["status"] == "waiting"
+        row = await service.promises.get(pid)
+        if expected == "resumed":
+            assert (row["status"], row["retry_count"]) == ("scheduled", 1)
+            saved = json.loads(row["action_result_json"])
+            assert all(saved[k] == value for k, value in state.items())
+            assert saved["verbatim_restores"] == 1
+        else:
+            assert (row["status"], row["retry_count"]) == ("waiting", 0)
+        assert host.sends == 0
+    finally:
+        await app.terminate()
