@@ -10,6 +10,7 @@ from typing import Any
 
 from .config import Config
 from .cron_compat import is_cron_wakeup
+from .domain.image_failure import auto_prompt_retry
 from .domain.relationship import initial_relationship
 from .contracts import (
     API_VERSION,
@@ -507,20 +508,11 @@ class LivingEmotionAPI:
             # 上游明确「描述无效、请修改后重试」（如 200/400 invalid_request_error、
             # invalid_parameter）的 provider_error 是明确未开始、可换等义写法再试；
             # 鉴权、权限、模型不存在等没有这类标识，仍按等待核对保留。
-            identifier = (str(metadata.get("provider_code") or "")
-                          or str(metadata.get("error_type") or "")).lower()
-            prompt_repairable = (
-                failure["kind"] == "provider_error"
-                and metadata["failure_class"] == "provider_error"
-                and identifier in {"invalid_request_error", "invalid_parameter"})
-            metadata["auto_prompt_retry"] = bool(
-                metadata["failure_class"] != "policy_rejected"
-                and not str(metadata.get("reason_code") or "").startswith("prompt_text_")
-                and policy.get("enabled") and policy.get("retry_limit", 0) > 0
-                and app._promises().retry_limit > 0
-                and (failure["kind"] in {"content_rejected", "prompt_too_long",
-                                         "prompt_adjustment_required"} or prompt_repairable)
-                and (not failure["use_reference"] or bool(failure.get("reference_asset"))))
+            metadata["auto_prompt_retry"] = auto_prompt_retry(
+                {**failure, **metadata},
+                policy_enabled=bool(policy.get("enabled")),
+                policy_limit=policy.get("retry_limit", 0),
+                retry_limit=app._promises().retry_limit)
             result = await app._promises().promises.accept_image_handoff(
                 scope, request_id=failure["request_id"], source_event_id=source_id,
                 failure={k: failure[k] for k in

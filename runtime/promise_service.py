@@ -16,6 +16,7 @@ from dataclasses import replace
 from astrbot.api import logger
 
 from ..contracts import Context, rebuild_route, stable_key
+from ..domain.image_failure import transient_retryable
 from ..services.behavior import next_allowed_at
 from ..storage.promise_store import (
     PromiseStore, bucket_label, fingerprint, parse_bucket,
@@ -565,8 +566,7 @@ class PromiseService:
                 reason = str(outcome.get("reason") or "")
                 v2 = artifact.get("handoff_version") == 2
                 failure_class = str(artifact.get("failure_class") or "")
-                retryable = (reason in {"rate_limited", "provider_transient"}
-                             and artifact.get("kind") not in {"result_unknown", "delivery_unknown", "timeout"})
+                retryable = transient_retryable(artifact, reason)
                 limit = self.retry_limit
                 if failure_class == "policy_rejected":
                     if await self.promises.stop_policy_rejected(promise_id):

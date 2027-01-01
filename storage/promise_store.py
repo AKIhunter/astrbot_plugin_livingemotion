@@ -12,6 +12,9 @@ import time
 from typing import Any
 
 from ..contracts import Context, stable_key, to_dict
+from ..domain.image_failure import (
+    normalized_failure_class, retryable_failure, waiting_bucket,
+)
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS promises (
@@ -359,31 +362,11 @@ class PromiseStore:
         notice = "sent" if failure.get("adjustment_asked") is True else ""
         description = "生图：" + failure["prompt"][:490]
         v2 = failure.get("handoff_version") == 2
-        failure_class = str(failure.get("failure_class") or "")
-        if v2 and not failure_class:
-            failure_class = {
-                "content_rejected": "content_rejected",
-                "rate_limited": "rate_limited",
-                "provider_error": "provider_error",
-                "result_unknown": "result_unknown",
-                "delivery_unknown": "delivery_unknown",
-                "quota_exhausted": "quota_exhausted",
-                "prompt_too_long": "prompt_too_long",
-                "prompt_adjustment_required": "prompt_adjustment_required",
-                "reference_missing": "reference_missing",
-            }.get(failure["kind"], "")
+        failure_class = normalized_failure_class(failure) if v2 else str(
+            failure.get("failure_class") or "")
         fp = str(failure.get("image_fingerprint") or fingerprint(context.scope_key, description))
         if v2:
-            retryable = failure_class in {"rate_limited", "provider_transient"} or (
-                failure_class in {"", "content_rejected", "prompt_too_long", "prompt_adjustment_required"}
-                and failure["kind"] in {"content_rejected", "prompt_too_long",
-                                        "prompt_adjustment_required"}
-                and failure.get("auto_prompt_retry") is True) or (
-                failure["kind"] == "provider_error" and failure_class == "provider_error"
-                and failure.get("auto_prompt_retry") is True)
-            retryable = (retryable and failure["kind"] not in
-                         {"result_unknown", "delivery_unknown", "timeout", "reference_missing"}
-                         and failure_class != "policy_rejected")
+            retryable = retryable_failure({**failure, "failure_class": failure_class})
             ready = (retry_limit > 0
                      and (not failure.get("use_reference")
                           or bool(failure.get("reference_asset")))
@@ -410,10 +393,8 @@ class PromiseStore:
             failure = {**failure, "adjustment_round": max(
                 1, int(failure.get("adjustment_round") or 0))}
         payload = json.dumps({**failure, "source_context": to_dict(context)}, ensure_ascii=False)
-        bucket = "马上" if ready else "额度用尽" if exhausted else "等待调整" if (
-            failure_class == "policy_rejected" or failure["kind"] in {
-                "content_rejected", "prompt_too_long", "prompt_adjustment_required",
-                "reference_missing"}) else "等待核对"
+        bucket = waiting_bucket(failure_class, failure["kind"], ready=ready,
+                                exhausted=exhausted)
         last_error = "retry_exhausted" if exhausted else failure["kind"]
         if blocked:
             bucket, last_error = "内容限制", "policy_rejected"
@@ -668,18 +649,13 @@ class PromiseStore:
                 artifact = {**prior, **receipt}
                 sent = receipt["status"] == "sent"
                 kind = str(receipt.get("kind") or "result_unknown")
-                failure_class = str(receipt.get("failure_class") or "")
+                failure_view = {**receipt, "kind": kind}
+                failure_class = normalized_failure_class(failure_view)
                 # 新映射可重试的确定失败仍走原调度链路；未知结果始终暂停。
                 ready = (int(row["retry_count"] or 0) < retry_limit and not sent
                          and receipt["status"] == "failed"
-                         and kind not in {"result_unknown", "delivery_unknown", "timeout"}
-                         and failure_class != "policy_rejected"
-                         and not str(receipt.get("reason_code") or "").startswith("prompt_text_")
-                         and (not artifact.get("use_reference") or artifact.get("reference_asset"))
-                         and (kind == "rate_limited" or failure_class in {"rate_limited", "provider_transient"}
-                              or (receipt.get("auto_prompt_retry") is True and (
-                                  kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
-                                  or (kind == "provider_error" and failure_class == "provider_error")))))
+                         and retryable_failure(failure_view)
+                         and (not artifact.get("use_reference") or artifact.get("reference_asset")))
                 blocked = not sent and failure_class == "policy_rejected"
                 status = "sent" if sent else "failed" if blocked else "scheduled" if ready else "waiting"
                 action = "sent" if sent else "retry_ready" if ready else "held"
@@ -700,13 +676,11 @@ class PromiseStore:
                     (status, action, json.dumps(artifact, ensure_ascii=False),
                      text if sent else "", now if sent else None,
                      "" if sent else "policy_rejected" if blocked else kind,
-                     row["bucket"] if sent else "内容限制" if blocked else "等待重试" if ready else (
-                         "等待调整" if failure_class == "policy_rejected" or kind in {
-                             "content_rejected", "prompt_too_long",
-                             "prompt_adjustment_required", "reference_missing"} else "等待核对"),
+                     row["bucket"] if sent else waiting_bucket(
+                         failure_class, kind, ready=ready, ready_label="等待重试"),
                      row["handoff_key"] or receipt["request_id"],
                      "sent" if receipt.get("adjustment_asked") is True else row["adjustment_notice_state"],
-                     now, (now + 300 if kind == "rate_limited" or failure_class in {"rate_limited", "provider_transient"} else now) if ready else row["due_at"],
+                     now, (now + 300 if failure_class in {"rate_limited", "provider_transient"} else now) if ready else row["due_at"],
                      (row["waiting_since"] or now) if status == "waiting" else 0,
                      failure_class or row["failure_class"], 2, int(ready), status, now, pid))
                 if sent:

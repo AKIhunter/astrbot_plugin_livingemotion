@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.36-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.37-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,7 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.36`（2027-01-02）
+当前版本：`v0.14.37`（2027-01-02）
+
+- 生图失败判定（可改写重试/可自动重排/等待桶）统一收拢到 `domain/image_failure.py`，交接、结算、执行、调度共用同一份口径，并补齐绑定承诺时描述无效 `provider_error` 的自动重试标记。
 
 - 上游明确说画面描述无效（`provider_error` + `invalid_request_error`/`invalid_parameter`）的待办纳入自动调度：LH 用满改写机会仍失败交给 LE 后，LE 按关系允许度立刻重排，承诺图批次用尽也按批续排；鉴权、模型不存在与无标识 4xx 仍等待核对。
 

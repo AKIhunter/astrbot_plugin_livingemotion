@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.14.37 - 2027-01-02
+
+### ♻️ 优化
+
+- **生图失败判定收拢到一处**：新增 `domain/image_failure.py`，把「哪些失败可改写重试、哪些可自动重排、未排期进哪个桶」的规则从交接（`api.py`）、存储（`promise_store.accept_image_handoff` / `settle_image_request`）、执行（`promise_actions`）与调度（`promise_service`）五处重复实现中提取为同一份纯函数，各层只调用不各写集合。`provider_error` 的描述无效判定统一按错误标识（`invalid_request_error` / `invalid_parameter`），不再依赖单一自报开关，避免各层口径漂移。
+- 梳理过程中发现并修正一处口径不一致：绑定已有承诺（`owned_promise`）时 LH 本地标记 `auto_prompt_retry` 只覆盖内容类失败，漏了描述无效的 `provider_error`；现与 LE 同口径放行。
+
+### 🧪 测试
+
+- 新增 `tests/domain/test_image_failure.py`（33 例）：描述无效标识矩阵、`auto_prompt_retry` 需预算与参考图资产、可重排失败矩阵、瞬时故障不放行结果未知、归一化 `failure_class`、等待桶矩阵。
+- 既有 `tests/integration` 与 `tests/domain` 全部通过（1738 passed；102 errors 与本改动无关，已在未改动 HEAD 上复跑确认同为环境基线）。
+
 ## 0.14.36 - 2027-01-02
 
 ### 🐛 修复

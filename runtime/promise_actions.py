@@ -8,6 +8,7 @@ from pathlib import Path
 
 from astrbot.api import logger
 
+from ..domain.image_failure import repairable_failure
 from ..livinghello_coupling import discover, note_outbound
 
 IMAGE = re.compile(
@@ -16,17 +17,6 @@ IMAGE = re.compile(
 DEADLINE_SECONDS = 600.0
 DELIVERY_CONTRACT = "livinghello.deferred-image-delivery.v1"
 PROMISE_IMAGE_CONTRACT = "livinghello.promise-image.v2"
-
-
-def prompt_repairable_failure(failure) -> bool:
-    """上游明确说描述/参数无效的 provider_error：与内容拒绝一样可改词、按轮重排。"""
-    if not isinstance(failure, dict) or failure.get("kind") != "provider_error":
-        return False
-    if str(failure.get("failure_class") or "provider_error") != "provider_error":
-        return False
-    ident = (str(failure.get("provider_code") or "")
-             or str(failure.get("error_type") or "")).lower()
-    return ident in {"invalid_request_error", "invalid_parameter"}
 
 
 def needs_image(description: str) -> bool:
@@ -230,8 +220,7 @@ class ImagePromiseAction:
                 return {"status": "unknown"}
             if status in {"waiting", "exhausted"}:
                 reason_code = str(failure.get("reason_code") or "")
-                repairable = (kind in {"content_rejected", "prompt_too_long", "prompt_adjustment_required"}
-                              or prompt_repairable_failure(failure))
+                repairable = repairable_failure(failure)
                 blocked = failure.get("failure_class") == "policy_rejected"
                 policy = self.mapping_policy(peer)
                 if (status == "exhausted" and repairable and not blocked
