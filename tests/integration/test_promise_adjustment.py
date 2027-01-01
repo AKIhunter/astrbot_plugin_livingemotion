@@ -938,3 +938,219 @@ async def test_result_unknown_fallback_avoids_generation_word(scenario):
     notice.assert_awaited_once()
     text = notice.call_args.args[1]
     assert "核对" in text and "照片" in text and "生成" not in text
+
+
+async def waiting_provider_error_app(tmp_path):
+    """线上 2027-01-01 14:06 同类场景：接口失败、尚未开始，等待用户。"""
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    msg = Message("source", "请画窗边的猫")
+    await app.on_message(msg)
+    scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+    data = {**failure(kind="provider_error", request_id="req-provider"), "notified": False,
+            "handoff_version": 2, "failure_class": "provider_error"}
+    msg.set_extra("_livinghello_image_failure", data)
+    receipt = await app.api.handoff_image_failure(scope, event=msg)
+    return app, host, scope, receipt["data"]["promise_id"]
+
+
+async def test_waiting_contract_tells_model_to_call_tool_with_empty_prompt(tmp_path):
+    """注入给主模型的等待说明必须让它知道：追问进度也要调工具、prompt 留空。"""
+    app, host, scope, pid = await waiting_provider_error_app(tmp_path)
+    try:
+        from types import SimpleNamespace
+        request = SimpleNamespace(extra_user_content_parts=[])
+        await app._inject_promise_contract(request, scope)
+        text = request.extra_user_content_parts[0].text
+        assert "同样调用生图工具 followup_id" in text
+        assert "prompt 留空" in text
+        assert "不要让对方重新描述或改画面" in text
+        assert "追问由执行器处理" not in text
+    finally:
+        await app.terminate()
+
+
+async def test_followup_without_prompt_restores_original_picture_once(tmp_path):
+    """主模型追问进度时没填 prompt，也要按原画面原样恢复一次（2027-01-01 线上事故）。"""
+    app, host, scope, pid = await waiting_provider_error_app(tmp_path)
+    try:
+        assert (await app._promises().promises.get(pid))["status"] == "waiting"
+        msg = Message("ask-photo", "宝  拍给我的照片呢")
+        await app.on_message(msg)
+        receipt = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt=None)
+        assert receipt["data"]["status"] == "resumed"
+        row = await app._promises().promises.get(pid)
+        assert row["status"] == "scheduled" and row["retry_count"] == 1
+        saved = json.loads(row["action_result_json"])
+        assert saved["verbatim_restore"] is True and saved["verbatim_restores"] == 1
+        # 恢复的是原画面，不是用户那句追问。
+        assert saved["prompt"] == "窗边的猫"
+        assert saved["reason"] == "用户追问进度，按原画面重拍"
+
+        # 恢复后再次追问不会再次重拍：接口直接拒绝，待办仍只有这一次排期。
+        again = Message("ask-photo-2", "拍的照片呢宝宝")
+        await app.on_message(again)
+        second = await app.api.resume_image_followup(
+            scope, event=again, promise_id=pid, prompt=None)
+        assert second["status"] == "rejected"
+        assert second["reason_code"] == "adjustment_required"
+        row = await app._promises().promises.get(pid)
+        assert row["status"] == "scheduled" and row["retry_count"] == 1
+        assert host.sends == 0
+        saved = json.loads((await app._promises().promises.get(pid))["action_result_json"])
+        assert saved["verbatim_restores"] == 1
+    finally:
+        await app.terminate()
+
+
+async def test_followup_model_copied_progress_question_restores_original(tmp_path):
+    """模型照抄了用户那句追问当 prompt，也应按原画面恢复，不能拿去当新画面。"""
+    app, host, scope, pid = await waiting_provider_error_app(tmp_path)
+    try:
+        msg = Message("ask-copied", "拍的照片呢宝宝")
+        await app.on_message(msg)
+        receipt = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt="拍的照片呢宝宝")
+        assert receipt["data"]["status"] == "resumed"
+        saved = json.loads((await app._promises().promises.get(pid))["action_result_json"])
+        assert saved["verbatim_restore"] is True
+        assert saved["prompt"] == "窗边的猫"
+    finally:
+        await app.terminate()
+
+
+async def test_followup_question_with_new_requirement_is_not_verbatim(tmp_path):
+    """追问里带了新要求（加个帽子）就不是纯追问，按新画面普通调整。"""
+    app, host, scope, pid = await waiting_provider_error_app(tmp_path)
+    try:
+        msg = Message("ask-extra", "拍的照片呢，顺便加个帽子")
+        await app.on_message(msg)
+        receipt = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt="拍的照片呢，顺便加个帽子")
+        assert receipt["data"]["status"] == "resumed"
+        saved = json.loads((await app._promises().promises.get(pid))["action_result_json"])
+        assert "verbatim_restore" not in saved
+        assert saved["prompt"] == "拍的照片呢，顺便加个帽子"
+    finally:
+        await app.terminate()
+
+
+@pytest.mark.parametrize("prompt", ["", "   ", None])
+async def test_followup_blank_prompt_uses_stored_picture(tmp_path, prompt):
+    app, host, scope, pid = await waiting_provider_error_app(tmp_path)
+    try:
+        msg = Message("ask-blank", "照片呢")
+        await app.on_message(msg)
+        receipt = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt=prompt)
+        assert receipt["data"]["status"] == "resumed"
+        saved = json.loads((await app._promises().promises.get(pid))["action_result_json"])
+        assert saved["verbatim_restore"] is True and saved["prompt"] == "窗边的猫"
+    finally:
+        await app.terminate()
+
+
+async def test_followup_with_new_picture_is_normal_adjustment_not_verbatim(tmp_path):
+    app, host, scope, pid = await api_app(tmp_path)
+    try:
+        msg = Message("adjust-new", "改成花园里的猫")
+        await app.on_message(msg)
+        receipt = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt="花园里的猫")
+        assert receipt["data"]["status"] == "resumed"
+        row = await app._promises().promises.get(pid)
+        saved = json.loads(row["action_result_json"])
+        assert "verbatim_restore" not in saved and saved["prompt"] == "花园里的猫"
+        assert row["retry_count"] == 0
+    finally:
+        await app.terminate()
+
+
+async def test_followup_without_prompt_cannot_restore_content_rejected(tmp_path):
+    """内容拒绝不属于明确未开始：LH 已改词用尽，追问不能原样重拍。"""
+    app, host, scope, pid = await api_app(tmp_path)
+    try:
+        ask = Message("content-ask", "拍的照片呢")
+        await app.on_message(ask)
+        result = await app.api.resume_image_followup(
+            scope, event=ask, promise_id=pid, prompt=None)
+        assert result["data"]["status"] == "rejected"
+        assert result["data"]["reason"] == "adjustment_required"
+        row = await app._promises().promises.get(pid)
+        assert row["status"] == "waiting" and row["retry_count"] == 0
+    finally:
+        await app.terminate()
+
+
+async def test_followup_without_prompt_cannot_restore_result_unknown(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("unknown-src", "请画窗边的猫")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        data = failure(kind="result_unknown", request_id="unknown-api",
+                       notified=False, handoff_version=2,
+                       failure_class="result_unknown")
+        msg.set_extra("_livinghello_image_failure", data)
+        receipt = await app.api.handoff_image_failure(scope, event=msg)
+        pid = receipt["data"]["promise_id"]
+        ask = Message("unknown-ask", "拍的照片呢")
+        await app.on_message(ask)
+        result = await app.api.resume_image_followup(
+            scope, event=ask, promise_id=pid, prompt=None)
+        assert result["data"]["status"] == "rejected"
+        assert result["data"]["reason"] == "adjustment_required"
+        row = await app._promises().promises.get(pid)
+        assert row["status"] == "waiting" and row["retry_count"] == 0
+        assert host.sends == 0
+    finally:
+        await app.terminate()
+
+
+async def test_followup_with_reference_cannot_use_verbatim(tmp_path):
+    app, host, _ = await application(tmp_path, {"timezone": "UTC"})
+    app.promise_actions_active = lambda: True
+    try:
+        msg = Message("ref-src", "按这张图拍")
+        await app.on_message(msg)
+        scope = Context.from_dict(msg.get_extra("livingemotion:context"))
+        data = failure(request_id="ref-follow", use_reference=True,
+                       reference_asset="a" * 32, notified=False,
+                       handoff_version=2, auto_prompt_retry=False)
+        msg.set_extra("_livinghello_image_failure", data)
+        receipt = await app.api.handoff_image_failure(scope, event=msg)
+        pid = receipt["data"]["promise_id"]
+        assert (await app._promises().promises.get(pid))["status"] == "waiting"
+        ask = Message("ref-ask", "拍的照片呢")
+        await app.on_message(ask)
+        result = await app.api.resume_image_followup(
+            scope, event=ask, promise_id=pid, prompt=None)
+        assert result["data"]["status"] == "rejected"
+        assert result["data"]["reason"] == "adjustment_required"
+    finally:
+        await app.terminate()
+
+
+async def test_followup_without_prompt_with_missing_stored_prompt_is_rejected(tmp_path):
+    """待办没有留存原画面时不能瞎恢复，按需要明确调整拒掉。"""
+    app, host, scope, pid = await waiting_provider_error_app(tmp_path)
+    try:
+        def strip_prompt(db):
+            row = db.execute("SELECT action_result_json FROM promises WHERE promise_id=?",
+                             (pid,)).fetchone()
+            saved = json.loads(row["action_result_json"])
+            saved.pop("prompt", None)
+            db.execute("UPDATE promises SET action_result_json=? WHERE promise_id=?",
+                       (json.dumps(saved, ensure_ascii=False), pid))
+        await app._promises().store._run(strip_prompt)
+        msg = Message("ask-empty", "拍的照片呢")
+        await app.on_message(msg)
+        result = await app.api.resume_image_followup(
+            scope, event=msg, promise_id=pid, prompt=None)
+        assert result["status"] == "rejected"
+        assert result["reason_code"] == "adjustment_required"
+        assert (await app._promises().promises.get(pid))["status"] == "waiting"
+    finally:
+        await app.terminate()

@@ -37,6 +37,21 @@ ProjectEvent = Callable[
 AUTONOMOUS_IMAGE_CHOICE = re.compile(
     r"你自己|你来(?:选|挑|定|换)|你(?:选|挑|决定)|随便(?:拍|画|选|挑)?|看着办"
 )
+# 只是追问进度的话语（「拍的照片呢」「好了吗」），去掉这些词后什么都不剩才算纯追问；
+# 模型若把用户原话照抄进 prompt，也按原画面原样恢复，不能当成新画面去重拍。
+PROGRESS_FILLER = re.compile(
+    r"拍的照片|拍的那张|画的图|照片|图片|自拍|拍的怎么样|拍的咋样|怎么样了|怎么样|咋样|好了没|好了吗|拍好了吗|"
+    r"画好了吗|还没|那个|这张|那张|宝宝|宝|拍|画|发|看|给|我|的|呢|吗|嘛|啊|呀|吧|啦|了"
+)
+
+
+def _pure_progress_question(text: str) -> bool:
+    """去掉「照片/呢/吗/宝宝」这类追问用词后不剩任何新要求，才算纯追问。"""
+    from .storage.promise_store import normalize
+    value = normalize(text)
+    if not value or not re.search(r"[呢吗嘛?？]|好了没|拍好了吗|画好了吗|怎么样|咋样", value):
+        return False
+    return not PROGRESS_FILLER.sub("", value).strip()
 
 
 class LivingEmotionAPI:
@@ -522,8 +537,11 @@ class LivingEmotionAPI:
             app = self._application
             if not app.config.promise_enabled or not app.promise_actions_active():
                 return self._result("unavailable", "promise_actions_disabled")
+            # 追问进度时模型可能不填 prompt（或只复述用户那句“照片呢”）：
+            # 此时由下面按待办原画面走 verbatim 通道，不能当成非法调整直接拒掉。
+            incoming = prompt.strip() if isinstance(prompt, str) else ""
             if (not isinstance(promise_id, str) or not 1 <= len(promise_id) <= 128
-                    or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000
+                    or len(incoming) > 4000
                     or (reference_asset is not None and not (
                         isinstance(reference_asset, str)
                         and re.fullmatch(r"[0-9a-f]{16,64}", reference_asset)))):
@@ -564,16 +582,27 @@ class LivingEmotionAPI:
             from .storage.promise_store import normalize
             target = next((r for r in waiting if r["promise_id"] == promise_id), None)
             verbatim = False
+            resume_prompt = incoming
             if target is not None and reference_asset is None:
                 try:
                     stored = json.loads(target.get("action_result_json") or "{}")
                 except (ValueError, TypeError):
                     stored = {}
-                if (isinstance(stored, dict) and stored.get("prompt")
-                        and normalize(prompt.strip()) == normalize(str(stored["prompt"]))):
+                stored_prompt = str(stored.get("prompt") or "") if isinstance(stored, dict) else ""
+                # 模型没填 prompt、填的就是原画面、或照抄了用户那句纯追问
+                # ⇒ 用户只是追问进度，按原画面原样恢复一次。
+                copied_question = bool(
+                    incoming and user_text
+                    and normalize(incoming) == normalize(str(user_text))
+                    and _pure_progress_question(str(user_text)))
+                if stored_prompt and (not incoming or copied_question
+                                      or normalize(incoming) == normalize(stored_prompt)):
                     verbatim = True
+                    resume_prompt = stored_prompt
+            if not resume_prompt:
+                return self._result("rejected", "adjustment_required")
             result = await app._promises().promises.resume_image_handoff(
-                scope, promise_id, prompt=prompt.strip(),
+                scope, promise_id, prompt=resume_prompt,
                 source_event_id=str(event.message_obj.message_id),
                 reference_asset=reference_asset, verbatim=verbatim)
             return self._result("ok", "image_followup_resume",
