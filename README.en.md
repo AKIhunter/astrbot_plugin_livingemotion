@@ -5,7 +5,7 @@
 ![livingEmotion wordmark and state lines](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.37-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.38-3a8060)](CHANGELOG.md)
 
 [简体中文](README.md) · **English**
 
@@ -136,7 +136,9 @@ Platform declarations cover basic message intake. QQ OneBot has isolated-host ac
 
 ## 📜 Changelog
 
-Current version: `v0.14.37` (2027-01-02)
+Current version: `v0.14.38` (2027-01-02)
+
+- When the prompt adjustment model is unavailable or out of quota, the promise notice no longer asks the user to supply a new description; it explains the backend model issue was logged and reported to admins.
 
 - Image failure classification (repairable / auto-reschedulable / waiting bucket) is unified in `domain/image_failure.py` across handoff, settlement, execution and dispatch, and bound promises now mark repairable prompt-invalid `provider_error` consistently.
 

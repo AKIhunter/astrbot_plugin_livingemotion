@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.37-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.38-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,7 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.37`（2027-01-02）
+当前版本：`v0.14.38`（2027-01-02）
+
+- 提示词调整模型不可用/额度用尽时的待办提示不再要求用户补充画面描述，改为说明后台异常并已通知管理员处理。
 
 - 生图失败判定（可改写重试/可自动重排/等待桶）统一收拢到 `domain/image_failure.py`，交接、结算、执行、调度共用同一份口径，并补齐绑定承诺时描述无效 `provider_error` 的自动重试标记。
 

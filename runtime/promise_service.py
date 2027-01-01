@@ -789,7 +789,8 @@ class PromiseService:
         if blocked:
             text = "这张没通过图片服务的安全检查，没出图，我就停下了。你想改拍别的，还是这次就算了？"
         elif prompt_text_stopped and not exhausted:
-            text = "这张的画面描述还没准备好。你可以补一句想要的画面，我再试。"
+            # 提示词调整模型不可用/额度用尽是后台问题，不把补描述的工作推给用户。
+            text = "这张还没拍成：后台的提示词调整模型暂时不可用或额度用尽，不需要你补画面描述；若持续异常会通知管理员处理。"
         if not text:
             text = "这次没弄成，先不折腾了。" if exhausted else {
                 "result_unknown": "这张照片我这边还没拿到结果，我先核对一下，别急。",

@@ -389,7 +389,8 @@ async def test_prompt_text_stop_keeps_promise_and_sends_notice_without_le_model(
     assert saved["reason_code"] == reason
     assert s.peer.calls == (1 if phase == "repair" else 0)
     s.app.purpose_model.assert_not_awaited()
-    assert "补一句" in s.app.send_promise_notice.await_args.args[1]
+    notice = s.app.send_promise_notice.await_args.args[1]
+    assert "不需要你补画面描述" in notice and "补一句" not in notice
     assert (await s.service.promises.resume_image_handoff(
         s.context, pid, prompt="花园里的橙色猫", source_event_id="new-user"))["status"] == "resumed"
 
