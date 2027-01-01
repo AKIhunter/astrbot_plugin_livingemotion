@@ -84,6 +84,47 @@ async def test_verbatim_resume_restores_unstarted_failure_only_once(scenario):
     assert rejected["status"] == "rejected"
 
 
+async def test_legacy_preflight_requires_explicit_retry_and_preserves_claim(scenario):
+    s = scenario
+    store = s.service.promises
+    rid = "c" * 64
+    pid = await handoff(s, kind="provider_error", request_id=rid, use_reference=True,
+                        reference_asset=rid, failure_class="provider_error", handoff_version=2)
+    async def retry(mid, explicit):
+        return await store.resume_image_handoff(s.context, pid, prompt="窗边的猫",
+            source_event_id=mid, verbatim=True, explicit_retry=explicit)
+
+    assert (await retry("initial", True))["status"] == "resumed"
+    saved = json.loads((await store.get(pid))["action_result_json"])
+    saved.update(kind="adjusted_request", prompt_retry_count=0)
+    for k in ("reason_code", "attempt_history"):
+        saved.pop(k, None)
+    assert await store.hold_image_failure(s.context, pid, saved, expect=("scheduled",))
+    assert await store.mark_dispatch_exhausted(pid)
+    prior = await store.get(pid)
+    assert (await retry("status", False))["status"] == "rejected"
+    assert (await retry("initial", True))["status"] == "rejected"
+    assert (await retry("confirmed", True))["status"] == "resumed"
+    assert (await retry("duplicate", True))["status"] == "conflict"
+    now = await store.get(pid)
+    assert now["retry_count"] == prior["retry_count"] == 1
+    assert now["action_result_json"] == prior["action_result_json"]
+
+
+async def test_unverified_image_context_notifies_once_without_model(scenario):
+    s = scenario
+    notice = isolate_notice(s)
+    pid = await handoff(s, kind="provider_error")
+    assert await s.service.promises.hold_image_failure(
+        s.context, pid, failure("image_unavailable", reason_code="receipt_scope_mismatch"),
+        expect=("waiting",))
+    await s.service.run_due()
+    await s.service.run_due()
+    notice.assert_awaited_once()
+    assert "没开始拍" in notice.await_args.args[1]
+    s.app.purpose_model.assert_not_awaited()
+
+
 async def test_legacy_waiting_is_asked_once_across_restart(scenario):
     s = scenario
     notice = isolate_notice(s)

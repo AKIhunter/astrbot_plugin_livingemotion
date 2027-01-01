@@ -615,7 +615,8 @@ class LivingEmotionAPI:
 
             # 先按本轮操作筛选，再判断歧义。只核准模型提交的 ID，绝不替换它。
             blockers = {r["promise_id"]: image_resume_blocker(
-                r, verbatim=verbatim, new_reference=reference_asset is not None) for r in waiting}
+                r, verbatim=verbatim, new_reference=reference_asset is not None,
+                explicit_retry=retry) for r in waiting}
             if blockers[promise_id]:
                 return self._result("ok", "image_followup_resume",
                                     contract="livingemotion.image-followup.v1",
@@ -627,7 +628,7 @@ class LivingEmotionAPI:
             result = await app._promises().promises.resume_image_handoff(
                 scope, promise_id, prompt=resume_prompt,
                 source_event_id=str(event.message_obj.message_id),
-                reference_asset=reference_asset, verbatim=verbatim)
+                reference_asset=reference_asset, verbatim=verbatim, explicit_retry=retry)
             return self._result("ok", "image_followup_resume",
                                 contract="livingemotion.image-followup.v1", data=result)
         except Exception:

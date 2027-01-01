@@ -729,8 +729,12 @@ class PromiseService:
         except Exception:
             mood_desc = "平静"
         text = None
+        unverified = kind == "image_unavailable" and artifact.get("reason_code") in {
+            "conversation_changed", "conversation_lookup_failed", "receipt_scope_mismatch"}
         try:
             from ..contracts import prompt_json
+            if unverified:
+                raise ValueError("unverified_image_context")
             if attempt >= 4:
                 # 最后一次固定兜底，不再依赖模型或上游。
                 raise ValueError("final_fallback")
@@ -772,6 +776,8 @@ class PromiseService:
             text = (text or "").strip().strip('"')[:120]
         except Exception:
             text = None
+        if unverified:
+            text = "这次没能核对上之前的图片任务，没开始拍。请把原图和要求一起再发我一次。"
         if prompt_text_stopped and not exhausted:
             text = "这张的画面描述还没准备好。你可以补一句想要的画面，我再试。"
         if not text:

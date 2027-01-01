@@ -716,11 +716,15 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                                  "执行中事项不要重复领取。")
                 if row["status"] == "waiting":
                     reason = str(row.get("last_error", ""))[:32]
-                    if row.get("dispatch_exhausted_at"):
-                        reason = (reason + "，本轮调度次数已用完，等待用户调整").strip("，")
                     from ..storage.promise_store import image_resume_blocker
                     can_repeat = bool(row.get("handoff_account_key")) and not image_resume_blocker(
-                        row, verbatim=True)
+                        row, verbatim=True, explicit_retry=True)
+                    if can_repeat and reason == "adjusted_request":
+                        reason = "上次恢复停在执行前，只在用户明确要求重试时继续"
+                    elif reason == "image_unavailable":
+                        reason = "未能恢复图片任务"
+                    elif row.get("dispatch_exhausted_at"):
+                        reason = (reason + "，本轮调度次数已用完，等待用户调整").strip("，")
                     repeat = "可按原画面恢复一次" if can_repeat else "不可按原画面重试"
                     lines.append(f"暂停 ID={str(row['promise_id'])[:64]}，"
                                  f"原因={reason}。{repeat}。")

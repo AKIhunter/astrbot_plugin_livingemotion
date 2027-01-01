@@ -167,7 +167,22 @@ def is_retry_request(text: str, *, explicit=False) -> bool:
         "重新生成", "再生成", "retry", "tryagain"))
 
 
-def image_resume_blocker(row, *, verbatim, new_reference=False):
+def _legacy_unstarted_restore(row, data):
+    """旧版在执行前退回了调整指令。只允许继续同一次已确认的原图重试。"""
+    return (row["status"] == "waiting" and row["action_state"] == "held"
+            and row["last_error"] == "adjusted_request" and row["dispatch_exhausted_at"] > 0
+            and row["retry_count"] == 1 and not row["failure_class"]
+            and data.get("kind") == "adjusted_request" and not data.get("failure_class")
+            and data.get("verbatim_restore") is True and data.get("verbatim_restores") == 1
+            and data.get("adjustment_round") == 1 and data.get("prompt_retry_count") == 0
+            and data.get("prompt") and data.get("prompt") == data.get("original_prompt")
+            and data.get("use_reference") is True and row["handoff_key"]
+            and row["handoff_key"] == data.get("request_id") == data.get("reference_asset")
+            and not any(k in data for k in ("batch_progress", "attempt_history", "reason_code",
+                                           "upstream_requested", "generated", "sending_started")))
+
+
+def image_resume_blocker(row, *, verbatim, new_reference=False, explicit_retry=False):
     """候选筛选和落库前共用同一套恢复条件。空串表示可选。"""
     try:
         data = json.loads(row["action_result_json"] or "{}")
@@ -183,6 +198,9 @@ def image_resume_blocker(row, *, verbatim, new_reference=False):
         return "result_unknown"
     if "policy_rejected" in classes:
         return "policy_rejected"
+    if (kind == "adjusted_request" and explicit_retry and verbatim and not new_reference
+            and _legacy_unstarted_restore(row, data)):
+        return ""
     if kind not in RESUMABLE_IMAGE_FAILURES or not data.get("prompt"):
         return "adjustment_required"
     if data.get("use_reference") and not (data.get("reference_asset") or new_reference):
@@ -485,7 +503,7 @@ class PromiseStore:
     async def resume_image_handoff(self, context: Context, promise_id: str, *,
                                    prompt: str, source_event_id: str,
                                    reference_asset: str | None = None,
-                                   verbatim: bool = False) -> dict:
+                                   verbatim: bool = False, explicit_retry: bool = False) -> dict:
         """用户新一轮明确调整可重新调度；结果未知类仍不能由模型释放。"""
         await self.ensure()
         now = self.store.clock()
@@ -506,10 +524,21 @@ class PromiseStore:
                 if not recoverable:
                     return {"status": "conflict"}
                 blocker = image_resume_blocker(
-                    row, verbatim=verbatim, new_reference=reference_asset is not None)
+                    row, verbatim=verbatim, new_reference=reference_asset is not None,
+                    explicit_retry=explicit_retry)
                 if blocker or not source_event_id or source_event_id == row["source_event_id"]:
                     return {"status": "rejected", "reason": "adjustment_required"}
                 failure = json.loads(row["action_result_json"])
+                if failure.get("kind") == "adjusted_request":
+                    # 沿用原有尝试编号和幂等键。不能增加调度额度或重置已执行的批次。
+                    if prompt != failure["prompt"] or row["generation"] != generation:
+                        return {"status": "rejected", "reason": "adjustment_required"}
+                    db.execute(
+                        """UPDATE promises SET status='scheduled',action_state='retry_ready',
+                           due_at=?,bucket='马上',updated_at=?,last_error='',source_event_id=?,
+                           adjustment_notice_retry_at=0,waiting_since=0,dispatch_exhausted_at=0
+                           WHERE promise_id=?""", (now, now, source_event_id, promise_id))
+                    return {"status": "resumed", "promise_id": promise_id}
                 if reference_asset is not None:
                     if (not isinstance(reference_asset, str)
                             or not re.fullmatch(r"[0-9a-f]{16,64}", reference_asset)):

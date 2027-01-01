@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.33-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.34-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,7 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.33`（2027-01-01）
+当前版本：`v0.14.34`（2027-01-01）
+
+- 用户明确重试时可继续旧版在发起请求前挂起的原图任务。身份核对失败时明确说明尚未开始拍摄。
 
 - 图片任务按轮重新调度，保留原始需求和修正历史。可修正失败立即入队，限流退避，次数耗尽后只追问一次。
 - 追问进度时主模型没填画面描述（`prompt` 缺失或为空）也能按原画面原样恢复一次：接口不再当成非法调整拒掉；契约文案改为明确让主模型在追问时也调用生图工具 `followup_id`、`prompt` 留空，不再让用户重新描述或改画面。
