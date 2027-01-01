@@ -5,7 +5,7 @@
 ![livingEmotion 原创字标与状态线](.github/img/Banner.png)
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.29.1–4.31.x-3a8060)](https://docs.astrbot.app/)
-[![Version](https://img.shields.io/badge/version-0.14.34-3a8060)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.14.35-3a8060)](CHANGELOG.md)
 
 **简体中文** · [English](README.en.md)
 
@@ -136,7 +136,9 @@
 
 ## 📜 更新日志
 
-当前版本：`v0.14.34`（2027-01-01）
+当前版本：`v0.14.35`（2027-01-02）
+
+- 图片安全拒绝单独记录并直接通知一次，避免误报重试耗尽。旧版暂停记录按原始失败回执解释。
 
 - 用户明确重试时可继续旧版在发起请求前挂起的原图任务。身份核对失败时明确说明尚未开始拍摄。
 

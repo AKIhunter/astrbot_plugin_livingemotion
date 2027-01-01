@@ -719,7 +719,9 @@ class Application(Console, NightRuntime, Generation, Materials, Refinement, Proa
                     from ..storage.promise_store import image_resume_blocker
                     can_repeat = bool(row.get("handoff_account_key")) and not image_resume_blocker(
                         row, verbatim=True, explicit_retry=True)
-                    if can_repeat and reason == "adjusted_request":
+                    if reason == "policy_rejected":
+                        reason = "图片服务明确拒绝，未出图，不得称次数耗尽或恢复原单。用户另提新画面时独立处理"
+                    elif can_repeat and reason == "adjusted_request":
                         reason = "上次恢复停在执行前，只在用户明确要求重试时继续"
                     elif reason == "image_unavailable":
                         reason = "未能恢复图片任务"

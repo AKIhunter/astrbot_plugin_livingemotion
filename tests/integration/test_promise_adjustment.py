@@ -777,13 +777,17 @@ async def test_policy_rejected_is_terminal_and_asks_adjust_or_cancel(scenario):
         failure=data)
     assert result["status"] == "accepted" and result["task_status"] == "failed"
     row = await s.service.promises.get(result["promise_id"])
-    assert (row["status"], row["last_error"]) == ("failed", "retry_exhausted")
-    s.app.purpose_model = AsyncMock(return_value="你啊，想改改画面，还是这次就算了？")
+    assert (row["status"], row["last_error"]) == ("failed", "policy_rejected")
+    s.app.purpose_model = AsyncMock(return_value="后台重试全挂了")
     notice = AsyncMock(return_value="sent")
     s.app.send_promise_notice = notice
     await s.service.run_due()
     notice.assert_awaited_once()
     assert "改" in notice.call_args.args[1] and "算了" in notice.call_args.args[1]
+    assert "安全" in notice.call_args.args[1] and "重试" not in notice.call_args.args[1]
+    s.app.purpose_model.assert_not_awaited()
+    await s.service.run_due()
+    notice.assert_awaited_once()
     assert s.peer.calls == 0
 
 

@@ -103,7 +103,7 @@ TRANSITIONS = {
 
 ACTIVE = ("scheduled", "running", "waiting", "awaiting", "unknown")
 NOTICE_KINDS = (
-    "content_rejected", "prompt_too_long", "prompt_adjustment_required",
+    "policy_rejected", "content_rejected", "prompt_too_long", "prompt_adjustment_required",
     "provider_error", "result_unknown", "delivery_unknown", "quota_exhausted",
     "rate_limited", "image_action_unknown", "action_interrupted",
     "image_rejected", "image_unavailable", "waiting_timeout", "reference_missing",
@@ -386,7 +386,7 @@ class PromiseStore:
                      and (not failure.get("use_reference")
                           or bool(failure.get("reference_asset")))
                      and retryable)
-            exhausted = failure_class == "policy_rejected" or (retryable and not ready)
+            exhausted = retryable and not ready
         else:
             retryable = failure["kind"] in {
                 "content_rejected", "prompt_too_long", "prompt_adjustment_required",
@@ -400,6 +400,9 @@ class PromiseStore:
             exhausted = False
         status, action = ("scheduled", "retry_ready") if ready else (
             ("failed", "exhausted") if exhausted else ("waiting", "held"))
+        blocked = failure_class == "policy_rejected"
+        if blocked:
+            ready, status, action = False, "failed", "held"
         if ready:
             # 首次入队即占用一次 LE 自动调度名额。
             failure = {**failure, "adjustment_round": max(
@@ -410,6 +413,8 @@ class PromiseStore:
                 "content_rejected", "prompt_too_long", "prompt_adjustment_required",
                 "reference_missing"}) else "等待核对"
         last_error = "retry_exhausted" if exhausted else failure["kind"]
+        if blocked:
+            bucket, last_error = "内容限制", "policy_rejected"
         due = now
         for key in ("next_generation_at", "retry_at", "due_at"):
             value = failure.get(key)
@@ -672,7 +677,8 @@ class PromiseStore:
                          and (kind == "rate_limited" or failure_class in {"rate_limited", "provider_transient"}
                               or (receipt.get("auto_prompt_retry") is True and kind in {
                                   "content_rejected", "prompt_too_long", "prompt_adjustment_required"})))
-                status = "sent" if sent else "scheduled" if ready else "waiting"
+                blocked = not sent and failure_class == "policy_rejected"
+                status = "sent" if sent else "failed" if blocked else "scheduled" if ready else "waiting"
                 action = "sent" if sent else "retry_ready" if ready else "held"
                 if ready:
                     artifact.pop("external_image", None)
@@ -689,8 +695,9 @@ class PromiseStore:
                          ELSE 0 END
                        WHERE promise_id=?""",
                     (status, action, json.dumps(artifact, ensure_ascii=False),
-                     text if sent else "", now if sent else None, "" if sent else kind,
-                     row["bucket"] if sent else "等待重试" if ready else (
+                     text if sent else "", now if sent else None,
+                     "" if sent else "policy_rejected" if blocked else kind,
+                     row["bucket"] if sent else "内容限制" if blocked else "等待重试" if ready else (
                          "等待调整" if failure_class == "policy_rejected" or kind in {
                              "content_rejected", "prompt_too_long",
                              "prompt_adjustment_required", "reference_missing"} else "等待核对"),
@@ -972,6 +979,17 @@ class PromiseStore:
                AND handoff_key!=''
                ORDER BY updated_at DESC,promise_id LIMIT 20""", (scope_key,))])
 
+    async def stop_policy_rejected(self, promise_id: str) -> bool:
+        """明确拒绝是终态，释放名额，保留失败回执和通知租约。"""
+        await self.ensure()
+        changed = await self.store._run(lambda db: db.execute(
+            """UPDATE promises SET status='failed',bucket='内容限制',action_state='held',
+               last_error='policy_rejected',failure_class='policy_rejected',
+               dispatch_exhausted_at=0,updated_at=?
+               WHERE promise_id=? AND status='waiting' AND action_state='held'""",
+            (self.store.clock(), promise_id)))
+        return changed.rowcount == 1
+
     async def fail_retry_exhausted(self, promise_id: str) -> bool:
         """调度次数用尽：保留可恢复等待态并记录 2h 静默取消起点。"""
         await self.ensure()
@@ -1146,7 +1164,7 @@ class PromiseStore:
                                            'rate_limited','image_action_unknown','action_interrupted',
                                            'image_rejected','image_unavailable','waiting_timeout',
                                            'reference_missing','retry_exhausted'))
-                       OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout')
+                       OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout','policy_rejected')
                            AND handoff_key!='')
                      )
                    AND (
@@ -1217,7 +1235,7 @@ class PromiseStore:
                         or row["generation"] != self.store._generation(db, context)
                         or not (row["status"] in ("waiting", "unknown")
                                 or (row["status"] == "failed"
-                                    and row["last_error"] in ("retry_exhausted", "waiting_timeout")))
+                                    and row["last_error"] in ("retry_exhausted", "waiting_timeout", "policy_rejected")))
                         or (row["last_error"] not in NOTICE_KINDS
                             and row["last_error"] != "retry_exhausted")
                         or not (row["adjustment_notice_state"] in ("", "rejected")
@@ -1242,7 +1260,7 @@ class PromiseStore:
             """UPDATE promises SET adjustment_notice_retry_at=?
                WHERE promise_id=?
                AND (status IN ('waiting','unknown')
-                    OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout')))
+                    OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout','policy_rejected')))
                AND adjustment_notice_state IN ('','rejected')""", (retry_at, promise_id)))
 
     async def finish_adjustment_notice(self, promise_id: str, attempt: int, *,
@@ -1257,7 +1275,7 @@ class PromiseStore:
                    notification_lease_until=0
                    WHERE promise_id=?
                    AND (status IN ('waiting','unknown')
-                        OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout')))
+                        OR (status='failed' AND last_error IN ('retry_exhausted','waiting_timeout','policy_rejected')))
                    AND adjustment_notice_state='sending' AND adjustment_notice_attempt=?
                    AND action_result_json=?""",
                 (state, retry_at, promise_id, attempt, payload))

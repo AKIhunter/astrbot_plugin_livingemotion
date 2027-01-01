@@ -168,6 +168,13 @@ class PromiseService:
         rows = await self.promises.list(context, limit=None)
         now = self.store.clock()
         for row in rows:
+            if row.get("status") == "waiting" and row.get("last_error") == "retry_exhausted":
+                try:
+                    saved = json.loads(row.get("action_result_json") or "{}")
+                except (ValueError, TypeError):
+                    saved = {}
+                if isinstance(saved, dict) and saved.get("failure_class") == "policy_rejected":
+                    row.update(last_error="policy_rejected", bucket="内容限制")
             row["eta_seconds"] = max(0.0, float(row["due_at"]) - now)
             row["bucket_label"] = bucket_label(row["bucket"])
             if row["status"] in ("waiting", "unknown"):
@@ -562,10 +569,8 @@ class PromiseService:
                              and artifact.get("kind") not in {"result_unknown", "delivery_unknown", "timeout"})
                 limit = self.retry_limit
                 if failure_class == "policy_rejected":
-                    # 451/内容安全不自动重画；保留等待态并进入 2h 静默期。
-                    await self.promises.fail_retry_exhausted(promise_id)
-                    current = await self.promises.get(promise_id) or {}
-                    await self._ask_adjustment(current)
+                    if await self.promises.stop_policy_rejected(promise_id):
+                        await self._ask_adjustment(await self.promises.get(promise_id))
                     return False
                 if v2 and retryable:
                     if limit > int(current.get("retry_count") or 0):
@@ -705,15 +710,18 @@ class PromiseService:
             current = await self.promises.get(pid) or {}
             return ((current.get("status") in ("waiting", "unknown")
                      or (current.get("status") == "failed"
-                         and current.get("last_error") in ("retry_exhausted", "waiting_timeout")))
+                         and current.get("last_error") in ("retry_exhausted", "waiting_timeout", "policy_rejected")))
                     and current.get("adjustment_notice_state") == "sending"
                     and current.get("adjustment_notice_attempt") == attempt
                     and current.get("action_result_json") == payload)
 
         # 额度用尽：不说「晚点给 / 先保留」，让模型按人设和上下文问改画面还是算了。
         # 尚未耗尽：保留原有的等待/核对说明，避免把未知结果伪装成改画面。
-        exhausted = (claimed.get("last_error") == "retry_exhausted"
-                     or artifact.get("failure_class") == "policy_rejected")
+        # 兼容曾误记为 retry_exhausted 的回执。明确拒绝时不让模型编造失败次数。
+        blocked = (artifact.get("failure_class") == "policy_rejected"
+                   or claimed.get("failure_class") == "policy_rejected"
+                   or claimed.get("last_error") == "policy_rejected")
+        exhausted = not blocked and claimed.get("last_error") == "retry_exhausted"
         kind = artifact.get("kind") or claimed.get("last_error")
         if claimed.get("last_error") == "waiting_timeout":
             kind = kind if kind in {"result_unknown", "delivery_unknown",
@@ -733,8 +741,8 @@ class PromiseService:
             "conversation_changed", "conversation_lookup_failed", "receipt_scope_mismatch"}
         try:
             from ..contracts import prompt_json
-            if unverified:
-                raise ValueError("unverified_image_context")
+            if unverified or blocked:
+                raise ValueError("use_factual_notice")
             if attempt >= 4:
                 # 最后一次固定兜底，不再依赖模型或上游。
                 raise ValueError("final_fallback")
@@ -778,7 +786,9 @@ class PromiseService:
             text = None
         if unverified:
             text = "这次没能核对上之前的图片任务，没开始拍。请把原图和要求一起再发我一次。"
-        if prompt_text_stopped and not exhausted:
+        if blocked:
+            text = "这张没通过图片服务的安全检查，没出图，我就停下了。你想改拍别的，还是这次就算了？"
+        elif prompt_text_stopped and not exhausted:
             text = "这张的画面描述还没准备好。你可以补一句想要的画面，我再试。"
         if not text:
             text = "这次没弄成，先不折腾了。" if exhausted else {
